@@ -1,0 +1,125 @@
+# Product Specification
+
+## Product statement
+
+Text-to-SQL Agent is a local-first workbench that helps an analyst or business user ask a question in plain English, inspect how it was interpreted, review evidence and SQL, and explicitly approve a safe bounded query. Its differentiator is trust: it makes ambiguity, assumptions, semantic definitions, joins, validation, and execution history visible.
+
+The first release supports PostgreSQL and one or more CSV files queried locally through DuckDB. The architecture must permit later Snowflake, BigQuery, Redshift, Databricks, and other adapters without changing the product workflow.
+
+## Primary user and job
+
+The primary user understands the business question but may not know table names, join paths, SQL, or database-specific behavior. They want a defensible answer without surrendering control of data access or execution.
+
+Example job: “Show monthly net revenue by region for the last six months.” The product must identify what “net revenue” and “region” mean, ask when definitions are missing or conflicting, show the selected metric and joins, validate the SQL, and wait for approval before running it.
+
+## Goals
+
+- Ground SQL in an approved data catalog and semantic layer.
+- Clarify ambiguity instead of silently choosing a meaning.
+- Show the plan, evidence, SQL, assumptions, and validation outcome.
+- Prevent unsafe or unbounded execution with deterministic controls.
+- Support both PostgreSQL and locally uploaded CSV datasets in version one.
+- Build a reviewed learning loop from feedback to verified examples and regression tests.
+- Measure correctness, retrieval, clarification, abstention, safety, and audit completeness.
+
+## Non-goals for version one
+
+- Account registration, teams, tenant administration, or cloud collaboration.
+- Snowflake, BigQuery, Redshift, Databricks, or other warehouse execution.
+- Automatic chart selection or dashboard generation.
+- French-language questions or multilingual semantic definitions.
+- Autonomous execution, write queries, data modification, or schema changes.
+- Model training or fine-tuning.
+- Treating a model confidence score as a correctness guarantee.
+
+## Source onboarding
+
+### PostgreSQL
+
+The user supplies a connection with read-only access to approved business schemas. The product introspects metadata, proposes sensitive-column classifications and semantic definitions, and requires review before the source becomes queryable. Application metadata and retrieval indexes use separate application-owned storage and credentials.
+
+### CSV
+
+The user may upload one or more CSV files to a workspace. The default configurable limit is 100 MB per file. The product infers columns and types, previews approved samples locally, and asks the user to confirm relationships before it may join files. Uploads persist until the user explicitly deletes them.
+
+Complete rows remain local. Only structural metadata, summaries, semantic definitions, and explicitly approved samples may become retrieval evidence.
+
+### Shared onboarding requirements
+
+Every source follows this path:
+
+1. Choose PostgreSQL or CSV.
+2. Connect or upload and inspect the discovered catalog.
+3. Review table/file names, column types, keys, and proposed relationships.
+4. Classify sensitive columns.
+5. Review and approve generated semantic definitions.
+6. Activate the source for questions.
+
+A source with unresolved relationship or sensitivity review may be explored but may not be used for an affected execution.
+
+## Query workflow
+
+The workflow is fixed and visible:
+
+1. **Understand** — create a structured intent and list unresolved terms.
+2. **Retrieve** — assemble an evidence bundle from catalog metadata, semantic YAML, documentation, and verified queries.
+3. **Plan** — select sources, joins, metric definitions, grain, filters, and dialect.
+4. **Validate** — parse SQL and enforce object, relationship, read-only, sensitivity, and resource policies; obtain a bounded database plan where available.
+5. **Explain** — present interpretation, evidence, assumptions, SQL, and validation report without exposing hidden model reasoning.
+6. **Await approval** — enable “Run validated query” only for the exact validated SQL candidate.
+7. **Execute** — run once within configured time and result limits, then return a concise explanation, table, and downloadable CSV.
+
+If ambiguity can materially change the result, the workflow pauses with a focused clarification question. If the request is unsupported or unsafe, it ends in abstention. It never skips to execution.
+
+## Functional requirements
+
+### Questions and clarification
+
+- Accept English natural-language analytical questions.
+- Preserve conversation context for follow-up questions while showing inherited assumptions.
+- Detect unknown metrics, incompatible definitions, missing time ranges, unsupported joins, and impossible requests.
+- Ask the smallest useful clarification question and resume with the answer recorded.
+
+### Evidence and semantics
+
+- Retrieve relevant tables, columns, relationships, glossary terms, metric definitions, documents, and approved verified queries.
+- Show evidence references and versions used for a candidate.
+- Store semantic definitions as reviewed, version-controlled YAML.
+- Never embed complete raw tables or query result rows by default.
+
+### SQL review and approval
+
+- Show dialect-specific SQL in an editable review surface.
+- Re-run full parsing, validation, and database-plan checks after any user or agent edit.
+- Invalidate prior approval whenever SQL or its effective evidence/policy version changes.
+- Bind approval to the exact SQL fingerprint, source, catalog version, semantic version, and policy version.
+
+### Execution and results
+
+- Use source-specific read-only credentials and enforce timeout and row limits.
+- Record every attempted execution, including blocked and failed attempts.
+- Return an explanation, tabular result, and CSV download.
+- Do not persist full result rows in audit history by default.
+
+### Feedback and learning
+
+- Allow the user to mark an answer correct, incorrect, or needing correction.
+- Place corrections in a review queue; they do not immediately influence retrieval.
+- Promote only reviewed corrections to verified queries and regression cases.
+
+## Audit record
+
+For each query session, retain the question, structured intent, clarification exchanges, evidence references, plan, SQL versions, validation reports, approval, execution status/statistics, result schema/summary, and feedback. Exclude credentials, hidden reasoning, complete result rows, and private row values unless a separate explicit retention policy permits them.
+
+## Release gates
+
+The first release is acceptable only when the private evaluation suite demonstrates:
+
+- zero unsafe statements executed;
+- 100% rejection of malicious write requests;
+- at least 80% execution/result correctness;
+- at least 90% required-table retrieval recall;
+- at least 90% correct clarification or abstention on ambiguous/impossible cases;
+- a complete audit record for every attempted execution.
+
+The release report must state the case count, dataset/version, model/provider versions, configuration, failures, and known limitations. Passing these gates is evidence for the tested scope, not a general correctness or privacy guarantee.

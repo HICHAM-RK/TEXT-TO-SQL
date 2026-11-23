@@ -1,17 +1,26 @@
 # Text-to-SQL Agent AI
 
-An AI agent that translates natural-language questions into SQL queries.
+A trust-first workbench that translates natural-language business questions into evidence-backed, validated SQL and waits for explicit approval before bounded execution.
 
 ## Status
 
-Initial project scaffold.
+Product, domain, architecture, security, evaluation, and delivery decisions are specified. An interactive Astryx UI prototype exists in `prototype/`; implementation will evolve it into `apps/web` and build the first complete vertical slice with CSV/DuckDB before PostgreSQL.
 
 ## Goals
 
-- Convert natural-language requests into safe, executable SQL.
-- Ground generated queries in the target database schema.
-- Validate queries and explain results clearly.
+- Ground questions in an approved data catalog and semantic layer.
+- Clarify ambiguity and expose evidence, assumptions, joins, and validation.
+- Enforce deterministic read-only controls and explicit execution approval.
+- Support CSV/DuckDB and PostgreSQL in version one through one data-source contract.
 
-## Getting started
+## Project documents
 
-Implementation and setup instructions will be added as the project evolves.
+- [Product specification](docs/product-spec.md)
+- [Domain model](docs/domain-model.md) and [glossary](GLOSSARY.md)
+- [Architecture](docs/architecture.md)
+- [Security model](docs/security-model.md)
+- [Evaluation plan](docs/evaluation-plan.md)
+- [Implementation plan](docs/implementation-plan.md)
+- [Landscape research](research/landscape-agent.md)
+
+Implementation setup instructions will be added during Stage 0 of the implementation plan.

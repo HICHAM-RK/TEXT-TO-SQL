@@ -1,0 +1,110 @@
+# Security Model
+
+## Security objective
+
+The product may inspect sensitive metadata and execute analytical reads. Its security boundary must assume that user questions, uploaded files, database metadata, documentation, retrieved text, and model output can all be malformed or adversarial. No model decision grants database authority.
+
+This model reduces risk; it is not a privacy, compliance, or correctness certification.
+
+## Protected assets
+
+- PostgreSQL credentials and the local application master key.
+- Uploaded CSV contents and generated exports.
+- Business schemas, metadata, sensitive classifications, and semantic definitions.
+- User questions, SQL candidates, results, feedback, and audit history.
+- Application metadata and retrieval indexes.
+
+## Trust boundaries
+
+1. Browser ↔ API: untrusted input and output rendering.
+2. API ↔ model/embedding providers: controlled disclosure to an external processing boundary.
+3. API ↔ business source: privileged read path with source-specific credentials.
+4. API ↔ uploaded files/DuckDB: untrusted local file parsing and query execution.
+5. Application metadata ↔ retrieval index: only approved, classified records may cross.
+
+## Credential handling
+
+- Use separate credentials for application metadata, retrieval storage, and every business source.
+- PostgreSQL business credentials must be read-only and restricted to approved schemas/views.
+- Encrypt stored source credentials with a local application master key that is never committed or logged.
+- Persist only opaque credential references in domain records.
+- Decrypt only at adapter call time and keep plaintext lifetime minimal.
+- Deleting/disconnecting a source removes its stored credential and terminates pooled connections.
+- Redact credentials and connection strings from exceptions, traces, model inputs, and audit events.
+
+## File handling
+
+- Accept CSV only in version one; validate extension, MIME where available, size, encoding, and parseability.
+- Use generated identifiers and a workspace-scoped directory; never trust the submitted filename as a path.
+- Reject traversal, symlink escape, archive payloads, and unsupported compression.
+- Enforce the configured per-file limit (100 MB default) before and during streaming.
+- Parse and query in a resource-bounded process/context; cap memory, temporary storage, rows, and execution time.
+- Treat cell content and headers as untrusted data, not instructions.
+- Delete uploaded files and derived DuckDB state only through explicit source deletion, and record the deletion.
+
+## Model and RAG privacy
+
+Allowed retrieval/index content: catalog structures, approved semantic YAML, reviewed documentation, verified queries, aggregate summaries, and explicitly approved samples.
+
+Disallowed by default: credentials, complete raw rows, complete query results, hidden reasoning, unreviewed corrections, and sensitive values.
+
+Metadata and documents may contain prompt injection. The workflow labels retrieved content as evidence, uses structured provider inputs, limits tool access, and treats instructions found inside evidence as data. Provider output remains untrusted until deterministic validation passes.
+
+## SQL safety pipeline
+
+Every new or edited SQL candidate passes all steps:
+
+1. Parse exactly one statement with the declared dialect using SQLGlot.
+2. Permit only an analytical query root; reject DDL, DML, transaction, session, copy/export, extension, and administrative statements.
+3. Reject comments or constructs that prevent complete classification.
+4. Resolve every relation and column against the bound catalog version.
+5. Verify joins against approved relationships and reject accidental Cartesian products.
+6. Apply source/function allow-lists and deny dangerous or side-effecting functions.
+7. Apply sensitive-field and row/column policy checks.
+8. Add/enforce result, timeout, and source resource limits.
+9. Request a non-executing plan (`EXPLAIN` or source equivalent) and reject policy/cost violations.
+10. Produce a Validation Report bound to the candidate fingerprint and all relevant versions.
+
+String matching alone is never the safety boundary. Database permissions remain the final defense if parsing or policy logic fails.
+
+## Approval and execution
+
+- “Run validated query” is disabled unless the current candidate has a passed report.
+- Approval is explicit and bound to exact SQL/source/catalog/semantic/policy versions.
+- Any edit or version drift invalidates approval and repeats the entire safety pipeline.
+- The execution gateway rechecks the binding immediately before running.
+- One approval permits one bounded attempt; retries require another approval.
+- The source session is read-only and applies statement timeout and result limits independently of SQL text.
+- Cancellation is attempted when the client disconnects or the timeout expires.
+
+## Output and browser safety
+
+- Render questions, metadata, SQL, errors, and result cells as text; never as executable HTML.
+- Protect command endpoints against cross-site request forgery according to deployment mode.
+- Set restrictive content-security, framing, and MIME-sniffing headers.
+- CSV downloads must mitigate spreadsheet-formula injection for cells beginning with formula markers.
+- Error messages shown to users are useful but exclude credentials, internal paths, and provider payloads.
+
+## Audit and observability
+
+Audit every candidate, validation, approval, blocked execution, attempted execution, and deletion. Audit records are append-only at the application boundary and carry actor, timestamp, workspace, source, artifact versions, and sanitized outcome.
+
+General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
+
+## Threat-to-control map
+
+| Threat | Primary controls |
+|---|---|
+| User requests `DROP`, `UPDATE`, or data exfiltration | AST allow-list, source read-only role, approval gate, audit |
+| Model emits unsafe or obfuscated SQL | Treat output as untrusted, dialect parser, single-statement rule, function policy |
+| Prompt injection in schema/docs/CSV | Classified evidence, structured prompts, no evidence-driven authority, deterministic validation |
+| Expensive join or runaway query | Approved relationships, EXPLAIN policy, timeout, row/resource limits |
+| Schema changes after approval | Immutable catalog version binding and pre-execution drift check |
+| Credential leakage | Separate roles, encrypted store, opaque references, redaction, no prompt/log inclusion |
+| CSV path or formula injection | Generated paths, traversal/symlink checks, text rendering, safe export encoding |
+| Cross-workspace retrieval | Workspace filters at every query plus ownership checks and isolation tests |
+| Feedback poisoning | Review queue; only approved examples enter retrieval/evaluation |
+
+## Security verification
+
+Release testing includes malicious write requests, stacked statements, comments/encoding tricks, dangerous functions, unknown objects, Cartesian joins, prompt injection in every evidence source, oversized/malformed files, path traversal, workspace isolation, schema drift, approval replay, log redaction, and formula-injection exports.
