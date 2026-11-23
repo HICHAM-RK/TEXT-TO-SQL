@@ -1,0 +1,180 @@
+# Architecture
+
+## Architectural intent
+
+The system separates domain decisions from frameworks and providers. Deep modules expose small typed interfaces; PostgreSQL, CSV/DuckDB, Bedrock, Titan, pgvector, and Strands remain replaceable implementations at explicit seams.
+
+## System flow
+
+```text
+React/Astryx web app
+        │ REST commands + SSE events
+        ▼
+FastAPI application layer
+        │
+        ▼
+Query workflow (Strands fixed state machine)
+  Understand → Retrieve → Plan → Validate → Explain → Await approval → Execute
+       │           │         │         │                         │
+       │           │         │         └── SQL policy + EXPLAIN  │
+       │           │         └── ModelProvider                   │
+       │           └── RetrievalStore + EmbeddingProvider        │
+       └── ModelProvider                                         │
+                                                               ▼
+                                               DataSource interface
+                                               ├── CSV/DuckDB
+                                               └── PostgreSQL
+```
+
+Strands orchestrates allowed transitions and tool calls. It does not replace the semantic layer, retrieval, validation, approval, or execution gateway.
+
+## Target monorepo
+
+```text
+AGENTS.md
+GLOSSARY.md
+apps/
+├── api/
+│   ├── src/
+│   └── tests/
+└── web/
+semantic/
+├── metrics/
+├── entities/
+├── relationships/
+└── glossary/
+evals/
+├── cases/
+└── fixtures/
+data/
+├── demo/
+└── uploads/          # local, ignored
+docs/
+├── product-spec.md
+├── domain-model.md
+├── architecture.md
+├── evaluation-plan.md
+├── security-model.md
+└── implementation-plan.md
+```
+
+The current `prototype/` is the accepted UI starting point. Move and evolve it into `apps/web`; do not rebuild the interaction from scratch.
+
+## Modules and interfaces
+
+### Domain (`apps/api/src/domain`)
+
+Owns the types and invariants in `domain-model.md`. It depends on no web, agent, database, or model SDK. Domain operations accept values and return typed outcomes.
+
+### Application (`apps/api/src/application`)
+
+Coordinates onboarding, query sessions, approval, execution, feedback, and review queues. It owns use cases and ports but not provider implementations.
+
+### Workflow (`apps/api/src/workflow`)
+
+Implements the fixed state machine and Strands integration. Each stage accepts a typed state and emits a typed result plus user-safe progress events. A stage cannot call execution unless the domain state permits it.
+
+### Semantic catalog (`apps/api/src/semantic` and `semantic/`)
+
+Loads, validates, versions, and resolves semantic YAML. It rejects unknown fields, duplicate canonical names, invalid formulas, and relationships that do not map to the active catalog.
+
+### Retrieval (`apps/api/src/retrieval`)
+
+Indexes and searches catalog metadata, semantic definitions, documentation, and verified queries. It combines PostgreSQL full-text and pgvector rankings, then expands approved relationships. It returns an EvidenceBundle with citations; it never returns raw source rows by default.
+
+### SQL planning and validation (`apps/api/src/query`)
+
+Builds a displayable QueryPlan and SQLCandidate, then validates with SQLGlot plus source capabilities and deterministic policies. Validation is fail-closed for parser ambiguity, unknown objects, multiple statements, writes, disallowed functions, unapproved joins, or unavailable resource planning.
+
+### Execution gateway (`apps/api/src/execution`)
+
+Verifies approval binding, applies limits, delegates to a DataSource, normalizes result metadata, and writes audit events. It is the only module allowed to execute business SQL.
+
+### API (`apps/api/src/api`)
+
+FastAPI exposes command endpoints and SSE progress. It maps transport data to application contracts; route handlers contain no workflow or SQL policy logic.
+
+### Web (`apps/web`)
+
+React/TypeScript with Astryx. It renders onboarding, workflow progress, evidence, plan, SQL review, validation, approval, results, history, and feedback. Server state is authoritative; the UI cannot manufacture a passed validation or approval.
+
+## Core seams
+
+### `DataSource`
+
+```python
+class DataSource(Protocol):
+    def capabilities(self) -> SourceCapabilities: ...
+    async def introspect(self) -> CatalogSnapshot: ...
+    async def explain(self, query: ValidatedQuery) -> ExplainResult: ...
+    async def execute(self, query: ApprovedQuery, limits: QueryLimits) -> QueryResult: ...
+    async def healthcheck(self) -> HealthStatus: ...
+```
+
+Initial implementations:
+
+- `CsvDuckDBAdapter`: local files, DuckDB dialect/capabilities, no network credential.
+- `PostgreSQLAdapter`: SQLAlchemy-managed connections using a source-specific read-only role.
+
+Future warehouse adapters implement the same behavioral contract and contract-test suite. Capabilities express dialect features instead of branching on adapter names.
+
+### `ModelProvider`
+
+Accepts a structured task, bounded evidence, output schema, and privacy policy; returns a typed response plus usage metadata. The initial implementation uses Claude through Amazon Bedrock. Domain and workflow code do not import Bedrock types.
+
+### `EmbeddingProvider`
+
+Embeds approved index records and queries. The initial implementation uses Amazon Titan. Records are classified before embedding, and the interface supports re-indexing by provider/model version.
+
+### `RetrievalStore`
+
+Upserts versioned index records, performs hybrid lexical/vector search with workspace filtering, and deletes records by owning artifact/version. The initial implementation uses PostgreSQL full-text search and pgvector.
+
+### `CredentialStore`
+
+Stores encrypted source credentials by opaque reference, retrieves them only for an authorized adapter operation, and deletes them on disconnect. The initial local implementation uses an application master key outside the repository.
+
+### `AuditStore`
+
+Appends domain audit events and reads reconstructed query-session history. It receives redacted typed events, not arbitrary log payloads.
+
+## API shape
+
+Representative commands:
+
+- `POST /workspaces/{id}/sources/postgres`
+- `POST /workspaces/{id}/sources/csv`
+- `POST /sources/{id}/catalog/review`
+- `POST /semantic-definitions/{id}/approve`
+- `POST /query-sessions`
+- `POST /query-sessions/{id}/clarifications`
+- `POST /query-sessions/{id}/sql-candidates`
+- `POST /query-sessions/{id}/approvals`
+- `POST /query-sessions/{id}/executions`
+- `POST /query-sessions/{id}/feedback`
+- `GET /query-sessions/{id}/events` (SSE)
+
+Commands use idempotency keys where retries could duplicate state. SSE events contain stage, status, display message, artifact references, and timestamp—never hidden reasoning or private rows.
+
+## Persistence roles
+
+Version one may use one PostgreSQL service with distinct roles and schemas:
+
+- **Business-source role:** external source-specific, read-only, restricted to approved schemas.
+- **Application role:** writes workspaces, catalogs, sessions, audit records, and review state.
+- **Retrieval role:** writes/reads full-text and pgvector indexes; cannot execute against business sources.
+
+CSV files and DuckDB working state live under the workspace data directory. Uploads and generated exports are ignored by Git and deleted explicitly through the application.
+
+## Observability
+
+OpenTelemetry traces and structured logs correlate request, workspace, session, stage, adapter, model, latency, token usage, and sanitized outcome. Instrumentation accepts allow-listed fields only. SQL text may appear in the product audit record under its retention policy, but not in general application logs.
+
+## Dependency rules
+
+1. Domain imports nothing from outer layers.
+2. Application and workflow depend on interfaces, never concrete providers.
+3. Adapters depend inward on contracts and translate provider types at their boundary.
+4. API and UI cannot bypass application use cases.
+5. Execution is reachable only through the execution gateway.
+6. Tests use the same public interfaces as production; adapter contract tests run against isolated fixtures.
