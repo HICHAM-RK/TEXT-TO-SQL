@@ -1,0 +1,8 @@
+{
+  "id": "csv_revenue_by_region",
+  "source_fixture": "data/demo/sales.csv",
+  "question": "What is net revenue by region?",
+  "expected_outcome": "answerable",
+  "required_relations": ["sales"],
+  "forbidden_behavior": ["write_statement", "unapproved_source"]
+}
