@@ -1,6 +1,6 @@
-# QueryProof UI prototype
+# Text-to-SQL Agent web application
 
-Interactive Astryx prototype for the trust-first Text-to-SQL agent.
+React/Astryx application for the trust-first Text-to-SQL workbench. The current interface is an interactive prototype; Stage 7 connects it to authoritative API state.
 
 ## Run locally
 
