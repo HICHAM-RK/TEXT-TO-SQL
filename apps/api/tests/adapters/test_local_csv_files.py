@@ -22,7 +22,7 @@ async def test_store_generates_an_owned_path_and_deletes_only_that_file(tmp_path
 
     stored = await store.save(
         workspace_id="workspace-1",
-        submitted_filename="../../sales.csv",
+        submitted_filename="sales.csv",
         content_type="text/csv",
         content_length=len(content),
         content=BytesIO(content),
@@ -74,6 +74,8 @@ async def test_store_keeps_identical_upload_ids_isolated_by_workspace(tmp_path: 
 @pytest.mark.parametrize(
     "submitted_filename, content_type, content, message",
     [
+        ("../../sales.csv", "text/csv", b"value\n1\n", "path components"),
+        ("nested\\sales.csv", "text/csv", b"value\n1\n", "path components"),
         ("sales.json", "text/csv", b"value\n1\n", "extension"),
         ("sales.csv", "application/json", b"value\n1\n", "content type"),
         ("sales.csv", "text/csv", b"", "empty"),

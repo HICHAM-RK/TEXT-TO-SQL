@@ -1,0 +1,414 @@
+"""Stage 2 reviewed-query lifecycle use cases."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+
+from text_to_sql_api.application.contracts import QueryLimits, QueryResult, ValidatedQuery
+from text_to_sql_api.application.csv_exports import render_safe_csv
+from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
+from text_to_sql_api.domain import (
+    Approval,
+    EvidenceBundle,
+    EvidenceKind,
+    EvidenceReference,
+    ExecutionContext,
+    InvalidTransitionError,
+    QueryPlan,
+    QuerySession,
+    QuerySessionState,
+    SQLCandidate,
+    SQLCandidateAuthor,
+    ValidationReport,
+    authorize_execution,
+    validate_query_plan,
+)
+
+REVIEWED_QUESTION = "What is net revenue by region?"
+REVIEWED_JOIN_QUESTION = "What is net revenue by customer segment?"
+REVIEWED_SQL = """SELECT
+  region,
+  SUM(net_revenue) AS net_revenue
+FROM uploaded_data
+GROUP BY region
+ORDER BY region"""
+_SEMANTIC_VERSION = "stage2-reviewed-query-v1"
+_POLICY_VERSION = "stage2-reviewed-read-v1"
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewedQuerySnapshot:
+    """Server-authoritative state exposed for one reviewed Query Session."""
+
+    question: str
+    session: QuerySession
+    evidence: EvidenceBundle | None
+    plan: QueryPlan | None
+    candidate: SQLCandidate | None
+    validation: ValidationReport | None
+    result: QueryResult | None
+
+
+@dataclass(slots=True)
+class _ReviewedQueryEntry:
+    snapshot: ReviewedQuerySnapshot
+    active_source: ActiveCsvSource
+
+
+@dataclass(frozen=True, slots=True)
+class _ReviewedArtifact:
+    sql: str
+    owner_id: str
+    catalog_excerpt: str
+    relation_names: tuple[str, ...]
+    relationship_ids: tuple[str, ...]
+    selected_fields: tuple[str, ...]
+
+
+class ReviewedQueryService:
+    """Run one versioned reviewed query through approval and bounded execution."""
+
+    def __init__(
+        self,
+        *,
+        csv_sources: CsvSourceService,
+        session_id_factory: Callable[[], str],
+        clock: Callable[[], datetime],
+        limits: QueryLimits,
+    ) -> None:
+        self._csv_sources = csv_sources
+        self._session_id_factory = session_id_factory
+        self._clock = clock
+        self._limits = limits
+        self._entries: dict[str, _ReviewedQueryEntry] = {}
+
+    async def start(
+        self,
+        *,
+        workspace_id: str,
+        source_id: str,
+        question: str,
+    ) -> ReviewedQuerySnapshot:
+        """Prepare the reviewed query or abstain from every unsupported question."""
+
+        active_source = self._csv_sources.resolve_active(
+            workspace_id=workspace_id,
+            source_id=source_id,
+        )
+        session_id = self._session_id_factory()
+        if not session_id or session_id in self._entries:
+            raise ValueError("Generated Query Session identifier is invalid or already exists")
+
+        session = QuerySession.create(
+            session_id=session_id,
+            workspace_id=workspace_id,
+        ).transition_to(QuerySessionState.UNDERSTANDING)
+        artifact = _reviewed_artifact(question, active_source)
+        if artifact is None:
+            session = session.transition_to(QuerySessionState.ABSTAINED)
+            snapshot = ReviewedQuerySnapshot(
+                question=question,
+                session=session,
+                evidence=None,
+                plan=None,
+                candidate=None,
+                validation=None,
+                result=None,
+            )
+            self._entries[session_id] = _ReviewedQueryEntry(snapshot, active_source)
+            return snapshot
+
+        session = session.transition_to(QuerySessionState.RETRIEVING)
+        evidence = EvidenceBundle(
+            bundle_id=f"{session_id}-evidence-1",
+            workspace_id=workspace_id,
+            references=(
+                EvidenceReference(
+                    reference_id=f"{session_id}-catalog",
+                    kind=EvidenceKind.CATALOG,
+                    owner_id=source_id,
+                    version=active_source.snapshot.catalog.version,
+                    excerpt=artifact.catalog_excerpt,
+                    retrieval_reason="Required relation and fields for the reviewed query",
+                    relevance_score=1.0,
+                ),
+                EvidenceReference(
+                    reference_id=f"{session_id}-reviewed-query",
+                    kind=EvidenceKind.VERIFIED_QUERY,
+                    owner_id=artifact.owner_id,
+                    version="v1",
+                    excerpt=question,
+                    retrieval_reason="Exact match to the approved Stage 2 query",
+                    relevance_score=1.0,
+                ),
+            ),
+        )
+
+        session = session.transition_to(QuerySessionState.PLANNING)
+        plan = validate_query_plan(
+            QueryPlan(
+                plan_id=f"{session_id}-plan-1",
+                source_id=source_id,
+                catalog_version=active_source.snapshot.catalog.version,
+                relation_names=artifact.relation_names,
+                relationship_ids=artifact.relationship_ids,
+                selected_fields=artifact.selected_fields,
+                unresolved_assumptions=(),
+            ),
+            active_source.snapshot.catalog,
+        )
+        candidate = SQLCandidate.create(
+            candidate_id=f"{session_id}-candidate-1",
+            sql=artifact.sql,
+            dialect="duckdb",
+            source_id=source_id,
+            catalog_version=active_source.snapshot.catalog.version,
+            semantic_version=_SEMANTIC_VERSION,
+            policy_version=_POLICY_VERSION,
+            evidence_bundle_id=evidence.bundle_id,
+            query_plan_id=plan.plan_id,
+            author=SQLCandidateAuthor.USER,
+        )
+        session = session.prepare_candidate(candidate)
+        relationship_checks = ("approved_relationship_path",) if artifact.relationship_ids else ()
+        provisional_validation = ValidationReport.passed_for(
+            candidate,
+            checks=(
+                "server_owned_reviewed_query",
+                "catalog_grounded_plan",
+                *relationship_checks,
+                "read_only_source_role",
+            ),
+        )
+        await active_source.adapter.explain(
+            ValidatedQuery(candidate=candidate, validation=provisional_validation)
+        )
+        validation = ValidationReport.passed_for(
+            candidate,
+            checks=(*provisional_validation.checks, "bounded_explain"),
+        )
+        session = session.record_validation(validation)
+        snapshot = ReviewedQuerySnapshot(
+            question=question,
+            session=session,
+            evidence=evidence,
+            plan=plan,
+            candidate=candidate,
+            validation=validation,
+            result=None,
+        )
+        self._entries[session_id] = _ReviewedQueryEntry(snapshot, active_source)
+        return snapshot
+
+    def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
+        """Grant approval for the exact current reviewed candidate."""
+
+        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        candidate = entry.snapshot.candidate
+        validation = entry.snapshot.validation
+        if candidate is None or validation is None:
+            raise InvalidTransitionError("Query Session has no candidate available for approval")
+        approval = Approval.grant(
+            approval_id=f"{session_id}-approval-1",
+            candidate=candidate,
+            validation=validation,
+            granted_at=self._clock(),
+        )
+        session = entry.snapshot.session.record_approval(approval)
+        entry.snapshot = _replace_session(entry.snapshot, session)
+        return entry.snapshot
+
+    async def execute(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+    ) -> ReviewedQuerySnapshot:
+        """Consume one exact approval and execute through the Data Source boundary."""
+
+        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        snapshot = entry.snapshot
+        if (
+            snapshot.session.state is not QuerySessionState.AWAITING_APPROVAL
+            or snapshot.session.approval is None
+            or snapshot.candidate is None
+            or snapshot.validation is None
+        ):
+            raise InvalidTransitionError("Query Session is not ready for execution")
+
+        active_source = self._csv_sources.resolve_active(
+            workspace_id=workspace_id,
+            source_id=snapshot.candidate.binding.source_id,
+        )
+        authorization = authorize_execution(
+            context=ExecutionContext(
+                source_id=active_source.snapshot.source.source_id,
+                source_status=active_source.snapshot.source.status,
+                catalog_version=active_source.snapshot.catalog.version,
+                semantic_version=snapshot.candidate.binding.semantic_version,
+                policy_version=snapshot.candidate.binding.policy_version,
+            ),
+            candidate=snapshot.candidate,
+            validation=snapshot.validation,
+            approval=snapshot.session.approval,
+            attempted_at=self._clock(),
+        )
+        executing = snapshot.session.begin_execution(authorization)
+        entry.snapshot = _replace_session(snapshot, executing)
+        try:
+            result = await active_source.adapter.execute(authorization, self._limits)
+        except Exception:
+            entry.snapshot = _replace_session(
+                entry.snapshot,
+                executing.transition_to(QuerySessionState.FAILED),
+            )
+            raise
+
+        completed = executing.transition_to(QuerySessionState.SUCCEEDED)
+        entry.snapshot = ReviewedQuerySnapshot(
+            question=snapshot.question,
+            session=completed,
+            evidence=snapshot.evidence,
+            plan=snapshot.plan,
+            candidate=snapshot.candidate,
+            validation=snapshot.validation,
+            result=result,
+        )
+        return entry.snapshot
+
+    def export_csv(self, *, session_id: str, workspace_id: str) -> bytes:
+        """Serialize only a completed bounded result with formula safeguards."""
+
+        snapshot = self._entry_for(
+            session_id=session_id,
+            workspace_id=workspace_id,
+        ).snapshot
+        if snapshot.session.state is not QuerySessionState.SUCCEEDED or snapshot.result is None:
+            raise InvalidTransitionError("Query Session has no completed result to export")
+        return render_safe_csv(snapshot.result)
+
+    def get(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
+        """Return the current server-authoritative Query Session state."""
+
+        return self._entry_for(
+            session_id=session_id,
+            workspace_id=workspace_id,
+        ).snapshot
+
+    def _entry_for(self, *, session_id: str, workspace_id: str) -> _ReviewedQueryEntry:
+        entry = self._entries.get(session_id)
+        if entry is None or entry.snapshot.session.workspace_id != workspace_id:
+            raise LookupError("Query Session was not found in this workspace")
+        return entry
+
+
+def _normalized(question: str) -> str:
+    return " ".join(question.split()).casefold()
+
+
+def _reviewed_artifact(
+    question: str,
+    active_source: ActiveCsvSource,
+) -> _ReviewedArtifact | None:
+    catalog = active_source.snapshot.catalog
+    relation_fields = {
+        relation.name: {field.name for field in relation.fields} for relation in catalog.relations
+    }
+    if _normalized(question) == _normalized(REVIEWED_QUESTION):
+        relation_name = next(
+            (
+                name
+                for name, fields in relation_fields.items()
+                if {"region", "net_revenue"}.issubset(fields)
+            ),
+            None,
+        )
+        if relation_name is None:
+            return None
+        sql = f"""SELECT
+  region,
+  SUM(net_revenue) AS net_revenue
+FROM {relation_name}
+GROUP BY region
+ORDER BY region"""
+        return _ReviewedArtifact(
+            sql=sql,
+            owner_id="csv-revenue-by-region",
+            catalog_excerpt=f"{relation_name}(region, net_revenue)",
+            relation_names=(relation_name,),
+            relationship_ids=(),
+            selected_fields=(
+                f"{relation_name}.region",
+                f"{relation_name}.net_revenue",
+            ),
+        )
+
+    if _normalized(question) != _normalized(REVIEWED_JOIN_QUESTION):
+        return None
+    for relationship in catalog.relationships:
+        if relationship.left_fields != ("customer_id",) or relationship.right_fields != (
+            "customer_id",
+        ):
+            continue
+        for revenue_relation, segment_relation in (
+            (relationship.left_relation, relationship.right_relation),
+            (relationship.right_relation, relationship.left_relation),
+        ):
+            if not {"customer_id", "net_revenue"}.issubset(
+                relation_fields.get(revenue_relation, set())
+            ) or not {"customer_id", "segment"}.issubset(
+                relation_fields.get(segment_relation, set())
+            ):
+                continue
+            sql = f"""SELECT
+  customer.segment,
+  SUM(revenue.net_revenue) AS net_revenue
+FROM {revenue_relation} AS revenue
+JOIN {segment_relation} AS customer
+  ON revenue.customer_id = customer.customer_id
+GROUP BY customer.segment
+ORDER BY customer.segment"""
+            return _ReviewedArtifact(
+                sql=sql,
+                owner_id="csv-revenue-by-customer-segment",
+                catalog_excerpt=(
+                    f"{revenue_relation}(customer_id, net_revenue); "
+                    f"{segment_relation}(customer_id, segment); "
+                    f"relationship={relationship.relationship_id}"
+                ),
+                relation_names=(revenue_relation, segment_relation),
+                relationship_ids=(relationship.relationship_id,),
+                selected_fields=(
+                    f"{revenue_relation}.customer_id",
+                    f"{revenue_relation}.net_revenue",
+                    f"{segment_relation}.customer_id",
+                    f"{segment_relation}.segment",
+                ),
+            )
+    return None
+
+
+def _replace_session(
+    snapshot: ReviewedQuerySnapshot,
+    session: QuerySession,
+) -> ReviewedQuerySnapshot:
+    return ReviewedQuerySnapshot(
+        question=snapshot.question,
+        session=session,
+        evidence=snapshot.evidence,
+        plan=snapshot.plan,
+        candidate=snapshot.candidate,
+        validation=snapshot.validation,
+        result=snapshot.result,
+    )
+
+
+__all__ = [
+    "REVIEWED_JOIN_QUESTION",
+    "REVIEWED_QUESTION",
+    "REVIEWED_SQL",
+    "ReviewedQueryService",
+    "ReviewedQuerySnapshot",
+]

@@ -1,0 +1,327 @@
+"""Stage 2 reviewed Query Session commands."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import cast
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from pydantic import BaseModel
+
+from text_to_sql_api.application.reviewed_queries import (
+    ReviewedQueryService,
+    ReviewedQuerySnapshot,
+)
+from text_to_sql_api.domain import DomainError
+
+router = APIRouter(tags=["query-sessions"])
+
+type ApiScalar = str | int | float | bool | date | datetime | Decimal | None
+
+
+class StartReviewedQueryRequest(BaseModel):
+    workspace_id: str
+    source_id: str
+    question: str
+
+
+class WorkspaceCommand(BaseModel):
+    workspace_id: str
+
+
+class QuerySessionResponse(BaseModel):
+    session_id: str
+    workspace_id: str
+    state: str
+    candidate_revision: int
+
+
+class EvidenceReferenceResponse(BaseModel):
+    reference_id: str
+    kind: str
+    owner_id: str
+    version: str
+    excerpt: str
+    retrieval_reason: str
+
+
+class EvidenceResponse(BaseModel):
+    bundle_id: str
+    references: list[EvidenceReferenceResponse]
+
+
+class QueryPlanResponse(BaseModel):
+    plan_id: str
+    source_id: str
+    catalog_version: str
+    relation_names: list[str]
+    relationship_ids: list[str]
+    selected_fields: list[str]
+    unresolved_assumptions: list[str]
+
+
+class CandidateResponse(BaseModel):
+    candidate_id: str
+    sql: str
+    dialect: str
+    fingerprint: str
+    source_id: str
+    catalog_version: str
+    semantic_version: str
+    policy_version: str
+
+
+class ValidationResponse(BaseModel):
+    disposition: str
+    checks: list[str]
+    warnings: list[str]
+
+
+class ApprovalResponse(BaseModel):
+    approval_id: str
+    status: str
+    granted_at: datetime
+    consumed_at: datetime | None
+
+
+class ResultResponse(BaseModel):
+    columns: list[str]
+    rows: list[list[ApiScalar]]
+    is_truncated: bool
+
+
+class ReviewedQueryResponse(BaseModel):
+    question: str
+    session: QuerySessionResponse
+    evidence: EvidenceResponse | None
+    plan: QueryPlanResponse | None
+    candidate: CandidateResponse | None
+    validation: ValidationResponse | None
+    approval: ApprovalResponse | None
+    result: ResultResponse | None
+
+
+@router.post(
+    "/query-sessions",
+    response_model=ReviewedQueryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def start_reviewed_query(
+    command: StartReviewedQueryRequest,
+    request: Request,
+) -> ReviewedQueryResponse:
+    """Prepare the reviewed query or return a visible abstention."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        snapshot = await service.start(
+            workspace_id=command.workspace_id,
+            source_id=command.source_id,
+            question=command.question,
+        )
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    return _response_from(snapshot)
+
+
+@router.post(
+    "/query-sessions/{session_id}/approvals",
+    response_model=ReviewedQueryResponse,
+)
+def approve_reviewed_query(
+    session_id: str,
+    command: WorkspaceCommand,
+    request: Request,
+) -> ReviewedQueryResponse:
+    """Approve the exact server-side candidate for one execution."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        snapshot = service.approve(
+            session_id=session_id,
+            workspace_id=command.workspace_id,
+        )
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    return _response_from(snapshot)
+
+
+@router.post(
+    "/query-sessions/{session_id}/executions",
+    response_model=ReviewedQueryResponse,
+)
+async def execute_reviewed_query(
+    session_id: str,
+    command: WorkspaceCommand,
+    request: Request,
+) -> ReviewedQueryResponse:
+    """Execute one consumed Approval through the bounded source adapter."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        snapshot = await service.execute(
+            session_id=session_id,
+            workspace_id=command.workspace_id,
+        )
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    return _response_from(snapshot)
+
+
+@router.get(
+    "/query-sessions/{session_id}",
+    response_model=ReviewedQueryResponse,
+)
+def get_reviewed_query(
+    session_id: str,
+    workspace_id: str,
+    request: Request,
+) -> ReviewedQueryResponse:
+    """Read the current authoritative state after a command or network failure."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        snapshot = service.get(
+            session_id=session_id,
+            workspace_id=workspace_id,
+        )
+    except LookupError:
+        raise _not_found() from None
+    return _response_from(snapshot)
+
+
+@router.get("/query-sessions/{session_id}/export.csv")
+def export_reviewed_query(
+    session_id: str,
+    workspace_id: str,
+    request: Request,
+) -> Response:
+    """Download one completed bounded result as a spreadsheet-safe CSV."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        content = service.export_csv(
+            session_id=session_id,
+            workspace_id=workspace_id,
+        )
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="query-result.csv"'},
+    )
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Query Session was not found in this workspace",
+    )
+
+
+def _conflict(error: Exception) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+
+
+def _response_from(snapshot: ReviewedQuerySnapshot) -> ReviewedQueryResponse:
+    evidence = snapshot.evidence
+    plan = snapshot.plan
+    candidate = snapshot.candidate
+    validation = snapshot.validation
+    approval = snapshot.session.approval
+    result = snapshot.result
+    return ReviewedQueryResponse(
+        question=snapshot.question,
+        session=QuerySessionResponse(
+            session_id=snapshot.session.session_id,
+            workspace_id=snapshot.session.workspace_id,
+            state=snapshot.session.state,
+            candidate_revision=snapshot.session.candidate_revision,
+        ),
+        evidence=(
+            EvidenceResponse(
+                bundle_id=evidence.bundle_id,
+                references=[
+                    EvidenceReferenceResponse(
+                        reference_id=reference.reference_id,
+                        kind=reference.kind,
+                        owner_id=reference.owner_id,
+                        version=reference.version,
+                        excerpt=reference.excerpt,
+                        retrieval_reason=reference.retrieval_reason,
+                    )
+                    for reference in evidence.references
+                ],
+            )
+            if evidence is not None
+            else None
+        ),
+        plan=(
+            QueryPlanResponse(
+                plan_id=plan.plan_id,
+                source_id=plan.source_id,
+                catalog_version=plan.catalog_version,
+                relation_names=list(plan.relation_names),
+                relationship_ids=list(plan.relationship_ids),
+                selected_fields=list(plan.selected_fields),
+                unresolved_assumptions=list(plan.unresolved_assumptions),
+            )
+            if plan is not None
+            else None
+        ),
+        candidate=(
+            CandidateResponse(
+                candidate_id=candidate.candidate_id,
+                sql=candidate.sql,
+                dialect=candidate.dialect,
+                fingerprint=candidate.binding.candidate_fingerprint,
+                source_id=candidate.binding.source_id,
+                catalog_version=candidate.binding.catalog_version,
+                semantic_version=candidate.binding.semantic_version,
+                policy_version=candidate.binding.policy_version,
+            )
+            if candidate is not None
+            else None
+        ),
+        validation=(
+            ValidationResponse(
+                disposition=validation.disposition,
+                checks=list(validation.checks),
+                warnings=list(validation.warnings),
+            )
+            if validation is not None
+            else None
+        ),
+        approval=(
+            ApprovalResponse(
+                approval_id=approval.approval_id,
+                status=approval.status,
+                granted_at=approval.granted_at,
+                consumed_at=approval.consumed_at,
+            )
+            if approval is not None
+            else None
+        ),
+        result=(
+            ResultResponse(
+                columns=list(result.columns),
+                rows=[list(row) for row in result.rows],
+                is_truncated=result.is_truncated,
+            )
+            if result is not None
+            else None
+        ),
+    )
+
+
+__all__ = ["router"]

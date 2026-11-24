@@ -1,5 +1,6 @@
 """Application configuration loaded from environment variables."""
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,3 +16,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
+    csv_upload_root: Path = Path("data/uploads")
+    csv_max_file_bytes: int = 100 * 1024 * 1024
+    query_timeout_seconds: float = 10.0
+    query_max_rows: int = 1_000
