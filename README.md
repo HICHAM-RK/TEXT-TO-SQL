@@ -4,7 +4,7 @@ A trust-first workbench that translates natural-language business questions into
 
 ## Status
 
-Stage 0 is complete. The accepted Astryx prototype is the web application in `apps/web`; the typed FastAPI foundation, local PostgreSQL/pgvector services, evaluation smoke test, and CI quality gates are operational. Stage 1 implements the framework-independent domain contracts and provider interfaces before the first CSV/DuckDB vertical slice.
+Stages 0 and 1 are complete. The monorepo foundation, local PostgreSQL/pgvector services, CI gates, framework-independent domain model, exact validation/approval binding, provider-neutral ports, and reviewed CSV/PostgreSQL evaluation fixtures are operational. Stage 2 builds the first executable vertical slice with safe CSV onboarding and DuckDB.
 
 ## Goals
 
