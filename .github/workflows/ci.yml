@@ -64,6 +64,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+      - name: Guard project constraints
+        run: node scripts/floor-guard.mjs --base "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}"
       - run: uv run --project apps/api python scripts/check_markdown_links.py
       - uses: gitleaks/gitleaks-action@v2
         env:

@@ -9,6 +9,7 @@ from text_to_sql_api.application.contracts import (
     IndexRecord,
     ModelResponse,
     ModelTask,
+    ModelUsage,
     QueryLimits,
     QueryResult,
     RetrievalQuery,
@@ -29,44 +30,55 @@ from text_to_sql_api.domain.evidence import EvidenceBundle
 
 class _DataSourceFake:
     def capabilities(self) -> SourceCapabilities:
-        raise NotImplementedError
+        return SourceCapabilities(
+            dialect="fixture",
+            supports_explain=True,
+            supports_cancellation=True,
+            supports_bytes_estimate=False,
+        )
 
     async def introspect(self) -> DataCatalog:
-        raise NotImplementedError
+        return DataCatalog(
+            source_id="source-1",
+            version="catalog-v1",
+            relations=(),
+            relationships=(),
+            sensitive_fields=frozenset(),
+        )
 
     async def explain(self, query: ValidatedQuery) -> ExplainResult:
-        raise NotImplementedError
+        return ExplainResult(estimated_rows=0, estimated_bytes=None)
 
     async def execute(
         self,
         query: ExecutionAuthorization,
         limits: QueryLimits,
     ) -> QueryResult:
-        raise NotImplementedError
+        return QueryResult(columns=(), rows=(), is_truncated=False)
 
     async def healthcheck(self) -> HealthStatus:
-        raise NotImplementedError
+        return HealthStatus(is_healthy=True, message="fixture")
 
 
 class _ModelProviderFake:
     async def complete(self, task: ModelTask) -> ModelResponse:
-        raise NotImplementedError
+        return ModelResponse(content=task.input_text, usage=ModelUsage(0, 0))
 
 
 class _EmbeddingProviderFake:
     async def embed(self, texts: tuple[str, ...]) -> tuple[Embedding, ...]:
-        raise NotImplementedError
+        return tuple(Embedding(values=(), model_version="fixture") for _ in texts)
 
 
 class _RetrievalStoreFake:
     async def upsert(self, records: tuple[IndexRecord, ...]) -> None:
-        raise NotImplementedError
+        del records
 
     async def search(self, query: RetrievalQuery) -> EvidenceBundle:
-        raise NotImplementedError
+        return EvidenceBundle(bundle_id="bundle-1", workspace_id=query.workspace_id, references=())
 
     async def delete_owner_version(self, owner_id: str, version: str) -> None:
-        raise NotImplementedError
+        del owner_id, version
 
 
 class _CredentialStoreFake:
@@ -75,21 +87,23 @@ class _CredentialStoreFake:
         source_id: str,
         credential: CredentialMaterial,
     ) -> CredentialReference:
-        raise NotImplementedError
+        del credential
+        return CredentialReference(reference_id="credential-1", source_id=source_id)
 
     async def get(self, reference: CredentialReference) -> CredentialMaterial:
-        raise NotImplementedError
+        del reference
+        return CredentialMaterial("fixture")
 
     async def delete(self, reference: CredentialReference) -> None:
-        raise NotImplementedError
+        del reference
 
 
 class _AuditStoreFake:
     async def append(self, event: AuditEvent) -> None:
-        raise NotImplementedError
+        del event
 
     async def read(self, session_id: str) -> AuditTrail:
-        raise NotImplementedError
+        return AuditTrail.empty(session_id=session_id)
 
 
 _DATA_SOURCE: DataSource = _DataSourceFake()
