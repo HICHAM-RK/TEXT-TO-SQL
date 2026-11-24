@@ -70,9 +70,9 @@ def test_domain_values_are_immutable_and_result_summary_has_no_rows() -> None:
     )
 
     with pytest.raises(FrozenInstanceError):
-        workspace.name = "Changed"  # type: ignore[misc]
+        workspace.__setattr__("name", "Changed")
     with pytest.raises(FrozenInstanceError):
-        intent.metrics = ()  # type: ignore[misc]
+        intent.__setattr__("metrics", ())
     assert "rows" not in signature(QueryResultSummary).parameters
 
 

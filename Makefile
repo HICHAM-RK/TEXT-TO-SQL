@@ -1,10 +1,11 @@
-.PHONY: help install install-api install-web dev-api dev-web lint-api test-api eval-smoke lint-web build-web doctor-web check-links audit check compose-up compose-test-up compose-down
+.PHONY: help install install-api install-web dev-api dev-web floor lint-api test-api eval-smoke lint-web build-web doctor-web check-links audit check compose-up compose-test-up compose-down
 
 help:
 	@echo "install          Install backend and frontend dependencies"
 	@echo "dev-api          Run the FastAPI development server"
 	@echo "dev-web          Run the Vite development server"
 	@echo "check            Run all local quality gates"
+	@echo "floor            Guard constraints against being weakened"
 	@echo "compose-up       Start PostgreSQL/pgvector for development"
 	@echo "compose-test-up  Start the isolated test database"
 	@echo "compose-down     Stop local infrastructure"
@@ -22,6 +23,9 @@ dev-api:
 
 dev-web:
 	npm --prefix apps/web run dev
+
+floor:
+	node scripts/floor-guard.mjs --base origin/main
 
 lint-api:
 	cd apps/api && uv run ruff check .
@@ -50,7 +54,7 @@ audit:
 	cd apps/api && uv run pip-audit
 	npm audit --prefix apps/web --audit-level=high
 
-check: lint-api test-api eval-smoke lint-web build-web doctor-web check-links audit
+check: floor lint-api test-api eval-smoke lint-web build-web doctor-web check-links audit
 
 compose-up:
 	docker compose up -d postgres
