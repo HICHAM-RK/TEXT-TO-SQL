@@ -58,7 +58,7 @@ docs/
 └── implementation-plan.md
 ```
 
-The current `prototype/` is the accepted UI starting point. Move and evolve it into `apps/web`; do not rebuild the interaction from scratch.
+`apps/web` contains the accepted UI starting point. Evolve it in place; do not rebuild the interaction from scratch.
 
 ## Modules and interfaces
 

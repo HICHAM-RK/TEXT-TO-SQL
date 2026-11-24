@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+// Diff-scoped enforcement of the repository floor in CONSTRAINTS.md.
+
+import { execFileSync } from "node:child_process";
+
+const baseIndex = process.argv.indexOf("--base");
+const base = baseIndex >= 0 ? process.argv[baseIndex + 1] : "origin/main";
+
+const git = (args, { allowDiffExit = false } = {}) => {
+  try {
+    return execFileSync("git", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    if (allowDiffExit && error.status === 1 && typeof error.stdout === "string") {
+      return error.stdout;
+    }
+    return null;
+  }
+};
+
+const bail = (message) => {
+  console.error(`floor-guard: ${message}`);
+  process.exit(2);
+};
+
+const repositoryRoot = git(["rev-parse", "--show-toplevel"])?.trim();
+if (!repositoryRoot) bail("not inside a git work tree");
+process.chdir(repositoryRoot);
+
+const mergeBase = git(["merge-base", base, "HEAD"])?.trim();
+if (!mergeBase) bail(`no merge base against ${base}`);
+
+const trackedDiff = git(["diff", "--unified=0", mergeBase, "--"]);
+if (trackedDiff === null) bail(`could not diff against ${mergeBase}`);
+
+const untrackedFiles = git(["ls-files", "--others", "--exclude-standard"]);
+if (untrackedFiles === null) bail("could not list untracked files");
+const untrackedDiff = untrackedFiles
+  .split("\n")
+  .filter(Boolean)
+  .map((file) => {
+    const diff = git(["diff", "--no-index", "--unified=0", "/dev/null", file], {
+      allowDiffExit: true,
+    });
+    if (diff === null) bail(`could not diff untracked file ${file}`);
+    return diff;
+  })
+  .join("\n");
+
+const added = [];
+const removed = [];
+const deleted = [];
+const stripPrefix = (path) => path.replace(/^[ab]\//, "");
+let currentFile = "";
+let oldFile = "";
+let inHeader = false;
+
+for (const line of `${trackedDiff}\n${untrackedDiff}`.split("\n")) {
+  if (line.startsWith("diff ")) inHeader = true;
+  else if (line.startsWith("@@")) inHeader = false;
+  else if (inHeader && line.startsWith("--- ")) oldFile = stripPrefix(line.slice(4));
+  else if (inHeader && line.startsWith("+++ ")) {
+    const newFile = stripPrefix(line.slice(4));
+    currentFile = newFile === "/dev/null" ? oldFile : newFile;
+    if (newFile === "/dev/null") deleted.push(currentFile);
+  } else if (!inHeader && line.startsWith("+")) {
+    added.push({ file: currentFile, text: line.slice(1) });
+  } else if (!inHeader && line.startsWith("-")) {
+    removed.push({ file: currentFile, text: line.slice(1) });
+  }
+}
+
+const findings = [];
+const flag = (rule, file, text) => {
+  findings.push({ rule, file, text: text.trim().slice(0, 120) });
+};
+const isTest = (file) => /\.(test|spec)\.|_test\.|test_/.test(file);
+const isConstraints = (file) => /CONSTRAINTS\.md$/.test(file);
+const isGuardMetadata = (file) =>
+  file === "scripts/floor-guard.mjs" ||
+  file === "CONSTRAINTS.md" ||
+  file.endsWith("package-lock.json") ||
+  file.endsWith("uv.lock");
+
+const suppressions = /@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
+const stubs = /raise +NotImplementedError|throw new (Error|NotImplemented).*[Nn]ot implemented|catch\s*\([^)]*\)\s*\{\s*\}|catch\s*\{\s*\}|\bTODO\b|\bpass\s*# *stub/;
+const skips = /\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(/;
+
+for (const { file, text } of added) {
+  if (!isGuardMetadata(file)) {
+    if (suppressions.test(text)) flag("silenced-checker", file, text);
+    if (stubs.test(text)) flag("unfinished-work", file, text);
+    if (skips.test(text)) flag("test-made-easier", file, text);
+  }
+  if (isConstraints(file) && /^\| *(W|E)\d+ *\|/.test(text)) {
+    flag("new-exception", file, text);
+  }
+}
+
+for (const file of deleted) {
+  if (isTest(file)) flag("test-deleted", file, "file deleted");
+}
+for (const { file, text } of removed) {
+  if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
+    flag("assertion-removed", file, text);
+  }
+}
+
+const ruleKey = (text) => {
+  const value = text.trim();
+  if (value.startsWith("|")) {
+    return value.split("|").map((cell) => cell.trim()).filter(Boolean)[0] ?? null;
+  }
+  if (/^[-*] /.test(value)) return value.slice(2).split(":")[0].trim();
+  return null;
+};
+const removedRules = removed.filter(
+  (line) => isConstraints(line.file) && ruleKey(line.text) !== null,
+);
+const addedRules = added.filter(
+  (line) => isConstraints(line.file) && ruleKey(line.text) !== null,
+);
+
+const minimumBefore = /(>=|>|≥|at least|minimum|no less than|not fall|not drop)\s*$/;
+const maximumBefore = /(<=|<|≤|at most|maximum|no more than|under|below|not grow|not exceed)\s*$/;
+const minimumAfter = /^\s*\S*\s*(or more|or higher|must not fall|must not drop)/;
+const maximumAfter = /^\s*\S*\s*(or less|or lower|must not grow|must not exceed)/;
+const thresholds = (text) => {
+  const values = [];
+  const pattern = /\d+(?:\.\d+)?/g;
+  for (const match of text.matchAll(pattern)) {
+    const before = text.slice(Math.max(0, match.index - 24), match.index).toLowerCase();
+    const after = text
+      .slice(match.index + match[0].length, match.index + match[0].length + 40)
+      .toLowerCase();
+    const direction =
+      minimumBefore.test(before) || minimumAfter.test(after)
+        ? "minimum"
+        : maximumBefore.test(before) || maximumAfter.test(after)
+          ? "maximum"
+          : null;
+    values.push({ value: Number(match[0]), direction });
+  }
+  return values;
+};
+
+for (const previous of removedRules) {
+  const replacement = addedRules.find((line) => ruleKey(line.text) === ruleKey(previous.text));
+  if (!replacement) {
+    if (!/^\| *(W|E)\d+ *\|/.test(previous.text.trim())) {
+      flag("rule-removed", previous.file, previous.text);
+    }
+    continue;
+  }
+  const before = thresholds(previous.text);
+  const after = thresholds(replacement.text);
+  for (const direction of ["minimum", "maximum", null]) {
+    const oldValues = before.filter((item) => item.direction === direction);
+    const newValues = after.filter((item) => item.direction === direction);
+    oldValues.forEach((oldItem, index) => {
+      const newItem = newValues[index];
+      if (!newItem) {
+        flag("threshold-removed", previous.file, previous.text);
+      } else if (
+        (direction === "minimum" && newItem.value < oldItem.value) ||
+        (direction === "maximum" && newItem.value > oldItem.value) ||
+        (direction === null && newItem.value !== oldItem.value)
+      ) {
+        flag("threshold-loosened", previous.file, `${previous.text} -> ${replacement.text}`);
+      }
+    });
+  }
+}
+
+if (findings.length === 0) {
+  console.log("floor-guard: clean");
+  process.exit(0);
+}
+
+console.error(`floor-guard: ${findings.length} floor violation(s):`);
+for (const finding of findings) {
+  console.error(`  [${finding.rule}] ${finding.file}: ${finding.text}`);
+}
+console.error("Fix the code or add a reviewed, owned, expiring exception.");
+process.exit(1);
