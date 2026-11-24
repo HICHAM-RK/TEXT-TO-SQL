@@ -1,6 +1,7 @@
 """Small provider-neutral interfaces at application seams."""
 
-from typing import Protocol, runtime_checkable
+from pathlib import Path
+from typing import BinaryIO, Protocol, runtime_checkable
 
 from text_to_sql_api.application.contracts import (
     CredentialMaterial,
@@ -15,6 +16,7 @@ from text_to_sql_api.application.contracts import (
     QueryResult,
     RetrievalQuery,
     SourceCapabilities,
+    StoredCsvFile,
     ValidatedQuery,
 )
 from text_to_sql_api.domain import AuditEvent, AuditTrail, DataCatalog, ExecutionAuthorization
@@ -38,6 +40,25 @@ class DataSource(Protocol):
     ) -> QueryResult: ...
 
     async def healthcheck(self) -> HealthStatus: ...
+
+
+@runtime_checkable
+class CsvFileStore(Protocol):
+    """Workspace-scoped persistence for validated local CSV uploads."""
+
+    async def save(
+        self,
+        *,
+        workspace_id: str,
+        submitted_filename: str,
+        content_type: str | None,
+        content_length: int | None,
+        content: BinaryIO,
+    ) -> StoredCsvFile: ...
+
+    async def delete(self, *, workspace_id: str, upload_id: str) -> bool: ...
+
+    def path_for(self, *, workspace_id: str, upload_id: str) -> Path: ...
 
 
 @runtime_checkable
@@ -92,6 +113,7 @@ class AuditStore(Protocol):
 __all__ = [
     "AuditStore",
     "CredentialStore",
+    "CsvFileStore",
     "DataSource",
     "EmbeddingProvider",
     "ModelProvider",

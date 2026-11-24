@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 from text_to_sql_api.domain import (
     ExecutionAuthorization,
@@ -67,6 +68,18 @@ class HealthStatus:
 
     is_healthy: bool
     message: str
+
+
+@dataclass(frozen=True, slots=True)
+class StoredCsvFile:
+    """Metadata for one application-owned, workspace-scoped CSV upload."""
+
+    upload_id: str
+    workspace_id: str
+    original_name: str
+    path: Path
+    size_bytes: int
+    sha256_hex: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,5 +178,6 @@ __all__ = [
     "QueryResult",
     "RetrievalQuery",
     "SourceCapabilities",
+    "StoredCsvFile",
     "ValidatedQuery",
 ]

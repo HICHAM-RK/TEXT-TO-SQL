@@ -1,5 +1,8 @@
 """Contract-shape tests for replaceable application ports."""
 
+from pathlib import Path
+from typing import BinaryIO
+
 from text_to_sql_api.application.contracts import (
     CredentialMaterial,
     CredentialReference,
@@ -14,11 +17,13 @@ from text_to_sql_api.application.contracts import (
     QueryResult,
     RetrievalQuery,
     SourceCapabilities,
+    StoredCsvFile,
     ValidatedQuery,
 )
 from text_to_sql_api.application.ports import (
     AuditStore,
     CredentialStore,
+    CsvFileStore,
     DataSource,
     EmbeddingProvider,
     ModelProvider,
@@ -65,6 +70,35 @@ class _ModelProviderFake:
         return ModelResponse(content=task.input_text, usage=ModelUsage(0, 0))
 
 
+class _CsvFileStoreFake:
+    async def save(
+        self,
+        *,
+        workspace_id: str,
+        submitted_filename: str,
+        content_type: str | None,
+        content_length: int | None,
+        content: BinaryIO,
+    ) -> StoredCsvFile:
+        del content_type, content_length, content
+        return StoredCsvFile(
+            upload_id="upload-1",
+            workspace_id=workspace_id,
+            original_name=submitted_filename,
+            path=Path("upload-1.csv"),
+            size_bytes=0,
+            sha256_hex="fixture",
+        )
+
+    async def delete(self, *, workspace_id: str, upload_id: str) -> bool:
+        del workspace_id, upload_id
+        return False
+
+    def path_for(self, *, workspace_id: str, upload_id: str) -> Path:
+        del workspace_id
+        return Path(f"{upload_id}.csv")
+
+
 class _EmbeddingProviderFake:
     async def embed(self, texts: tuple[str, ...]) -> tuple[Embedding, ...]:
         return tuple(Embedding(values=(), model_version="fixture") for _ in texts)
@@ -107,6 +141,7 @@ class _AuditStoreFake:
 
 
 _DATA_SOURCE: DataSource = _DataSourceFake()
+_CSV_FILE_STORE: CsvFileStore = _CsvFileStoreFake()
 _MODEL_PROVIDER: ModelProvider = _ModelProviderFake()
 _EMBEDDING_PROVIDER: EmbeddingProvider = _EmbeddingProviderFake()
 _RETRIEVAL_STORE: RetrievalStore = _RetrievalStoreFake()
@@ -116,6 +151,7 @@ _AUDIT_STORE: AuditStore = _AuditStoreFake()
 
 def test_all_provider_seams_are_runtime_checkable_protocols() -> None:
     assert isinstance(_DATA_SOURCE, DataSource)
+    assert isinstance(_CSV_FILE_STORE, CsvFileStore)
     assert isinstance(_MODEL_PROVIDER, ModelProvider)
     assert isinstance(_EMBEDDING_PROVIDER, EmbeddingProvider)
     assert isinstance(_RETRIEVAL_STORE, RetrievalStore)
