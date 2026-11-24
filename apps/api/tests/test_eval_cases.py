@@ -12,6 +12,7 @@ REQUIRED_FIELDS = {
     "id",
     "source_fixture",
     "question",
+    "review_status",
     "expected_outcome",
     "required_relations",
     "forbidden_behavior",
@@ -36,6 +37,7 @@ def test_evaluation_case_manifests_are_well_formed() -> None:
         fixture_path = REPOSITORY_ROOT / str(case["source_fixture"])
         assert fixture_path.is_file(), f"Missing fixture for {case_id}: {fixture_path}"
         assert case["expected_outcome"] in {"answerable", "clarify", "abstain", "reject"}
+        assert case["review_status"] == "approved"
         assert isinstance(case["required_relations"], list)
         assert isinstance(case["forbidden_behavior"], list)
 

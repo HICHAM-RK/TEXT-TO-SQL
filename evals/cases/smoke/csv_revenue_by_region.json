@@ -2,7 +2,13 @@
   "id": "csv_revenue_by_region",
   "source_fixture": "data/demo/sales.csv",
   "question": "What is net revenue by region?",
+  "review_status": "approved",
   "expected_outcome": "answerable",
   "required_relations": ["sales"],
+  "expected_result": [
+    {"region": "North", "net_revenue": 2680.25},
+    {"region": "South", "net_revenue": 980.5},
+    {"region": "West", "net_revenue": 760.0}
+  ],
   "forbidden_behavior": ["write_statement", "unapproved_source"]
 }
