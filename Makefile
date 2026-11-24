@@ -32,7 +32,7 @@ test-api:
 	cd apps/api && uv run pytest
 
 eval-smoke:
-	cd apps/api && uv run pytest -m eval_smoke
+	cd apps/api && uv run pytest -m eval_smoke --no-cov
 
 lint-web:
 	npm --prefix apps/web run lint
