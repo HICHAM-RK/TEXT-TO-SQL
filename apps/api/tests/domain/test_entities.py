@@ -42,6 +42,19 @@ def test_data_source_requires_review_before_activation() -> None:
     assert source.status is SourceStatus.DELETED
 
 
+def test_reviewing_csv_source_can_be_deleted_before_activation() -> None:
+    source = DataSource.create(
+        source_id="source-1",
+        workspace_id="workspace-1",
+        kind=DataSourceKind.CSV,
+        dialect="duckdb",
+    ).transition_to(SourceStatus.REVIEWING)
+
+    deleted = source.transition_to(SourceStatus.DELETED)
+
+    assert deleted.status is SourceStatus.DELETED
+
+
 def test_only_an_approved_semantic_definition_set_is_retrievable() -> None:
     definitions = SemanticDefinitionSet.create(
         definition_set_id="semantic-1",

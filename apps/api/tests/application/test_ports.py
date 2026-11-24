@@ -64,6 +64,9 @@ class _DataSourceFake:
     async def healthcheck(self) -> HealthStatus:
         return HealthStatus(is_healthy=True, message="fixture")
 
+    async def close(self) -> None:
+        return None
+
 
 class _ModelProviderFake:
     async def complete(self, task: ModelTask) -> ModelResponse:

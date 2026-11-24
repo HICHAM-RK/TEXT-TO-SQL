@@ -41,6 +41,8 @@ class DataSource(Protocol):
 
     async def healthcheck(self) -> HealthStatus: ...
 
+    async def close(self) -> None: ...
+
 
 @runtime_checkable
 class CsvFileStore(Protocol):

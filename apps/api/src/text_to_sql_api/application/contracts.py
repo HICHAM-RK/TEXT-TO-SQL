@@ -178,6 +178,7 @@ __all__ = [
     "QueryResult",
     "RetrievalQuery",
     "SourceCapabilities",
+    "ScalarValue",
     "StoredCsvFile",
     "ValidatedQuery",
 ]

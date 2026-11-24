@@ -109,6 +109,7 @@ class DataSource(Protocol):
     async def explain(self, query: ValidatedQuery) -> ExplainResult: ...
     async def execute(self, query: ApprovedQuery, limits: QueryLimits) -> QueryResult: ...
     async def healthcheck(self) -> HealthStatus: ...
+    async def close(self) -> None: ...
 ```
 
 Initial implementations:
@@ -138,23 +139,35 @@ Stores encrypted source credentials by opaque reference, retrieves them only for
 
 Appends domain audit events and reads reconstructed query-session history. It receives redacted typed events, not arbitrary log payloads.
 
+The Stage 2 local slice uses a process-local implementation for typed source-deletion events. Durable query-session and execution audit persistence remains Stage 6 work; the process-local store must not be presented as durable history.
+
 ## API shape
 
 Representative commands:
 
 - `POST /workspaces/{id}/sources/postgres`
 - `POST /workspaces/{id}/sources/csv`
+- `POST /workspaces/{id}/sources/{source_id}/csv-files`
 - `POST /sources/{id}/catalog/review`
+- `POST /sources/{id}/deletion`
 - `POST /semantic-definitions/{id}/approve`
 - `POST /query-sessions`
 - `POST /query-sessions/{id}/clarifications`
 - `POST /query-sessions/{id}/sql-candidates`
 - `POST /query-sessions/{id}/approvals`
 - `POST /query-sessions/{id}/executions`
+- `GET /query-sessions/{id}`
+- `GET /query-sessions/{id}/export.csv`
 - `POST /query-sessions/{id}/feedback`
 - `GET /query-sessions/{id}/events` (SSE)
 
 Commands use idempotency keys where retries could duplicate state. SSE events contain stage, status, display message, artifact references, and timestamp—never hidden reasoning or private rows.
+
+During Stage 2, a CSV source remains in `reviewing` while files are added. Each
+addition creates a new immutable catalog version and may return structural
+relationship proposals. The catalog-review command activates only the exact
+proposal identifiers the user selected; field-name similarity never activates
+a relationship by itself.
 
 ## Persistence roles
 
@@ -164,7 +177,7 @@ Version one may use one PostgreSQL service with distinct roles and schemas:
 - **Application role:** writes workspaces, catalogs, sessions, audit records, and review state.
 - **Retrieval role:** writes/reads full-text and pgvector indexes; cannot execute against business sources.
 
-CSV files and DuckDB working state live under the workspace data directory. Uploads and generated exports are ignored by Git and deleted explicitly through the application.
+CSV files and DuckDB working state live under the workspace data directory. Uploads are deleted only through the explicit workspace-scoped source-deletion use case. Stage 2 result exports are generated from bounded completed results, neutralize spreadsheet-formula markers, and are returned without being persisted.
 
 ## Observability
 

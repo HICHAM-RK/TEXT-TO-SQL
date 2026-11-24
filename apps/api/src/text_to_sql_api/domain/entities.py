@@ -27,7 +27,7 @@ class DataSourceKind(StrEnum):
 
 _SOURCE_TRANSITIONS: dict[SourceStatus, frozenset[SourceStatus]] = {
     SourceStatus.DRAFT: frozenset({SourceStatus.REVIEWING}),
-    SourceStatus.REVIEWING: frozenset(),
+    SourceStatus.REVIEWING: frozenset({SourceStatus.DELETED}),
     SourceStatus.ACTIVE: frozenset({SourceStatus.DISABLED}),
     SourceStatus.DISABLED: frozenset({SourceStatus.DELETED}),
     SourceStatus.DELETED: frozenset(),
