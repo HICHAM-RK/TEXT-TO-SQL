@@ -1,0 +1,49 @@
+name: text-to-sql-agent
+
+x-postgres-base: &postgres-base
+  image: pgvector/pgvector:pg16
+  restart: unless-stopped
+  volumes:
+    - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 10s
+
+services:
+  postgres:
+    <<: *postgres-base
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env and set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      APP_DB_USER: ${APP_DB_USER:?Set APP_DB_USER in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      RETRIEVAL_DB_USER: ${RETRIEVAL_DB_USER:?Set RETRIEVAL_DB_USER in .env}
+      RETRIEVAL_DB_PASSWORD: ${RETRIEVAL_DB_PASSWORD:?Set RETRIEVAL_DB_PASSWORD in .env}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+
+  postgres-test:
+    <<: *postgres-base
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: ${TEST_POSTGRES_DB:?Set TEST_POSTGRES_DB in .env}
+      POSTGRES_USER: ${TEST_POSTGRES_USER:?Set TEST_POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:?Set TEST_POSTGRES_PASSWORD in .env}
+      APP_DB_USER: ${TEST_APP_DB_USER:?Set TEST_APP_DB_USER in .env}
+      APP_DB_PASSWORD: ${TEST_APP_DB_PASSWORD:?Set TEST_APP_DB_PASSWORD in .env}
+      RETRIEVAL_DB_USER: ${TEST_RETRIEVAL_DB_USER:?Set TEST_RETRIEVAL_DB_USER in .env}
+      RETRIEVAL_DB_PASSWORD: ${TEST_RETRIEVAL_DB_PASSWORD:?Set TEST_RETRIEVAL_DB_PASSWORD in .env}
+    ports:
+      - "${TEST_POSTGRES_PORT:-5433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+
+volumes:
+  postgres-data:

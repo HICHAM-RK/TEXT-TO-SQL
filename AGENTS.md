@@ -2,6 +2,8 @@
 
 This repository builds a trust-first Text-to-SQL workbench. Optimize for semantic correctness, visible uncertainty, deterministic safety, and auditable execution—not for producing SQL at any cost.
 
+Read `CONSTRAINTS.md` before writing code. Preserve its floor and thresholds; route any genuine exception through its Exceptions section with an owner and expiry.
+
 ## Read before changing code
 
 - User-visible behavior or scope: read `docs/product-spec.md`.
@@ -10,7 +12,7 @@ This repository builds a trust-first Text-to-SQL workbench. Optimize for semanti
 - Database, file, model, credential, execution, or logging behavior: read `docs/security-model.md`.
 - Prompts, retrieval, validation, models, or quality claims: read `docs/evaluation-plan.md`.
 - Task sequencing and completion criteria: read `docs/implementation-plan.md`.
-- Frontend work: also read the nearest frontend `AGENTS.md`; the current prototype has Astryx-specific rules in `prototype/AGENTS.md`.
+- Frontend work: also read `apps/web/AGENTS.md` for Astryx-specific rules.
 
 ## Non-negotiable invariants
 

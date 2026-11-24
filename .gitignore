@@ -13,6 +13,7 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.vite/
 .coverage
 htmlcov/
 
@@ -22,6 +23,13 @@ htmlcov/
 .vscode/
 
 # Local data and generated artifacts
-data/
+data/*
+!data/demo/
+!data/demo/**
 outputs/
 logs/
+*.duckdb
+*.duckdb.wal
+
+# Local infrastructure
+.docker/

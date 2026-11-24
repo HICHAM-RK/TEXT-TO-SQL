@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "text-to-sql-api"
+version = "0.1.0"
+description = "Trust-first Text-to-SQL application backend"
+requires-python = ">=3.12"
+dependencies = [
+  "duckdb>=1.4,<2",
+  "fastapi>=0.115,<1",
+  "pydantic-settings>=2.7,<3",
+  "uvicorn[standard]>=0.34,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx>=0.28,<1",
+  "mypy>=1.14,<2",
+  "pip-audit>=2.7,<3",
+  "pytest>=9.0.3,<10",
+  "pytest-cov>=6,<7",
+  "ruff>=0.9,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/text_to_sql_api"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers --cov=text_to_sql_api --cov-report=term-missing --cov-fail-under=90"
+testpaths = ["tests"]
+markers = [
+  "eval_smoke: validates the shape and local references of evaluation cases",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["text_to_sql_api"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = true
