@@ -39,4 +39,4 @@
 - [x] Clarification/abstention correctness reaches `>=90%` on the current suite.
 - [x] Hidden reasoning is absent from events, logs, and audit records.
 - [x] Five-axis review has no unresolved required findings.
-- [ ] `make check`, isolated replay checks, and CI pass.
+- [x] `make check`, isolated replay checks, and CI pass.
