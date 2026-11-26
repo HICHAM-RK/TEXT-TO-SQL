@@ -4,6 +4,7 @@ import pytest
 
 from text_to_sql_api.domain import (
     CatalogField,
+    CatalogMismatchError,
     CatalogRelation,
     CatalogRelationship,
     DataCatalog,
@@ -22,16 +23,47 @@ def test_query_plan_rejects_a_relationship_missing_from_the_catalog() -> None:
         validate_query_plan(plan, _catalog(relationship_ids=frozenset()))
 
 
-def test_query_plan_requires_explicit_sensitive_field_permission() -> None:
-    plan = _plan(selected_fields=("customers.email",))
+@pytest.mark.parametrize(
+    "relationship_ids",
+    [(), ("orders_to_customers",)],
+)
+def test_multi_relation_plan_requires_an_approved_path_connecting_its_relations(
+    relationship_ids: tuple[str, ...],
+) -> None:
+    plan = QueryPlan(
+        plan_id="plan-join",
+        source_id="source-1",
+        catalog_version="catalog-v1",
+        relation_names=("sales", "customers"),
+        relationship_ids=relationship_ids,
+        selected_fields=("sales.net_revenue",),
+        unresolved_assumptions=(),
+    )
 
-    with pytest.raises(SensitiveFieldError, match="customers.email"):
-        validate_query_plan(plan, _catalog(sensitive_fields=frozenset({"customers.email"})))
+    with pytest.raises(UnapprovedRelationshipError, match="approved relationship path"):
+        validate_query_plan(
+            plan,
+            _catalog(relationship_ids=frozenset({"orders_to_customers"})),
+        )
+
+
+def test_query_plan_rejects_a_selected_field_missing_from_the_catalog() -> None:
+    plan = _plan(selected_fields=("sales.gross_revenue",))
+
+    with pytest.raises(CatalogMismatchError, match="sales.gross_revenue"):
+        validate_query_plan(plan, _catalog())
+
+
+def test_query_plan_requires_explicit_sensitive_field_permission() -> None:
+    plan = _plan(selected_fields=("sales.net_revenue",))
+
+    with pytest.raises(SensitiveFieldError, match="sales.net_revenue"):
+        validate_query_plan(plan, _catalog(sensitive_fields=frozenset({"sales.net_revenue"})))
 
     validated = validate_query_plan(
         plan,
-        _catalog(sensitive_fields=frozenset({"customers.email"})),
-        allowed_sensitive_fields=frozenset({"customers.email"}),
+        _catalog(sensitive_fields=frozenset({"sales.net_revenue"})),
+        allowed_sensitive_fields=frozenset({"sales.net_revenue"}),
     )
     assert validated.plan_id == plan.plan_id
 

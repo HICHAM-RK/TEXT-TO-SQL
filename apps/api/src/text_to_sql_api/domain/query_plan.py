@@ -89,10 +89,36 @@ def validate_query_plan(
         names = ", ".join(sorted(unknown_relations))
         raise CatalogMismatchError(f"Unknown relations in Query Plan: {names}")
 
+    catalog_fields = {
+        f"{relation.name}.{field.name}"
+        for relation in catalog.relations
+        for field in relation.fields
+    }
+    unknown_fields = set(plan.selected_fields).difference(catalog_fields)
+    if unknown_fields:
+        names = ", ".join(sorted(unknown_fields))
+        raise CatalogMismatchError(f"Unknown fields in Query Plan: {names}")
+
     unapproved_relationships = set(plan.relationship_ids).difference(catalog.relationship_ids)
     if unapproved_relationships:
         names = ", ".join(sorted(unapproved_relationships))
         raise UnapprovedRelationshipError(f"Unapproved relationships: {names}")
+
+    planned_relations = set(plan.relation_names)
+    if len(planned_relations) > 1:
+        relationships_by_id = {
+            relationship.relationship_id: relationship for relationship in catalog.relationships
+        }
+        connected = _connected_relations(
+            planned_relations,
+            tuple(
+                relationships_by_id[relationship_id] for relationship_id in plan.relationship_ids
+            ),
+        )
+        if connected != planned_relations:
+            raise UnapprovedRelationshipError(
+                "Multi-relation Query Plan requires an approved relationship path"
+            )
 
     disallowed_sensitive_fields = (
         set(plan.selected_fields)
@@ -108,3 +134,22 @@ def validate_query_plan(
         raise UnresolvedAssumptionError(f"Query Plan requires clarification: {assumptions}")
 
     return plan
+
+
+def _connected_relations(
+    planned_relations: set[str],
+    relationships: tuple[CatalogRelationship, ...],
+) -> set[str]:
+    start = next(iter(planned_relations))
+    connected = {start}
+    changed = True
+    while changed:
+        changed = False
+        for relationship in relationships:
+            endpoints = {relationship.left_relation, relationship.right_relation}
+            if not endpoints.issubset(planned_relations):
+                continue
+            if connected.intersection(endpoints) and not endpoints.issubset(connected):
+                connected.update(endpoints)
+                changed = True
+    return connected

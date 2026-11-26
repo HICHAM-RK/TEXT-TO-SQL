@@ -1,0 +1,135 @@
+"""HTTP contract tests for the Stage 2 reviewed-query lifecycle."""
+
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+
+from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
+from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
+from text_to_sql_api.api.main import create_app
+from text_to_sql_api.application.contracts import QueryLimits
+from text_to_sql_api.application.csv_sources import CsvSourceService
+from text_to_sql_api.application.reviewed_queries import ReviewedQueryService
+from text_to_sql_api.config import Settings
+
+
+@pytest.mark.anyio
+async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path: Path) -> None:
+    source_service = CsvSourceService(
+        file_store=LocalCsvFileStore(
+            root=tmp_path / "uploads",
+            max_file_bytes=1024,
+            id_factory=lambda: "upload-1",
+        ),
+        adapter_factory=CsvDuckDBAdapter,
+        source_id_factory=lambda: "source-1",
+        catalog_version_factory=lambda: "catalog-v1",
+    )
+    query_service = ReviewedQueryService(
+        csv_sources=source_service,
+        session_id_factory=lambda: "session-1",
+        clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
+        limits=QueryLimits(timeout_seconds=2, max_rows=100),
+    )
+    app = create_app(
+        Settings(environment="test", csv_max_file_bytes=1024),
+        csv_source_service=source_service,
+        reviewed_query_service=query_service,
+    )
+    transport = httpx.ASGITransport(app=app)
+
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            upload = await client.post(
+                "/api/v1/workspaces/workspace-1/sources/csv",
+                content=(
+                    b"region,net_revenue\nNorth,1250.00\nSouth,980.50\nNorth,1430.25\nWest,760.00\n"
+                ),
+                headers={"content-type": "text/csv", "x-filename": "sales.csv"},
+            )
+            review = await client.post(
+                "/api/v1/sources/source-1/catalog/review",
+                json={"workspace_id": "workspace-1", "catalog_version": "catalog-v1"},
+            )
+            started = await client.post(
+                "/api/v1/query-sessions",
+                json={
+                    "workspace_id": "workspace-1",
+                    "source_id": "source-1",
+                    "question": "What is net revenue by region?",
+                },
+            )
+            before_approval = await client.post(
+                "/api/v1/query-sessions/session-1/executions",
+                json={"workspace_id": "workspace-1"},
+            )
+            export_before_execution = await client.get(
+                "/api/v1/query-sessions/session-1/export.csv",
+                params={"workspace_id": "workspace-1"},
+            )
+            approval = await client.post(
+                "/api/v1/query-sessions/session-1/approvals",
+                json={"workspace_id": "workspace-1"},
+            )
+            execution = await client.post(
+                "/api/v1/query-sessions/session-1/executions",
+                json={"workspace_id": "workspace-1"},
+            )
+            current = await client.get(
+                "/api/v1/query-sessions/session-1",
+                params={"workspace_id": "workspace-1"},
+            )
+            export = await client.get(
+                "/api/v1/query-sessions/session-1/export.csv",
+                params={"workspace_id": "workspace-1"},
+            )
+            replay = await client.post(
+                "/api/v1/query-sessions/session-1/executions",
+                json={"workspace_id": "workspace-1"},
+            )
+    finally:
+        await source_service.close()
+
+    assert upload.status_code == 201
+    assert review.status_code == 200
+    assert started.status_code == 201
+    started_payload = started.json()
+    assert started_payload["session"]["state"] == "awaiting_approval"
+    assert started_payload["validation"] == {
+        "disposition": "passed",
+        "checks": [
+            "server_owned_reviewed_query",
+            "catalog_grounded_plan",
+            "read_only_source_role",
+            "bounded_explain",
+        ],
+        "warnings": [],
+    }
+    assert started_payload["candidate"]["sql"].startswith("SELECT\n")
+    assert started_payload["approval"] is None
+    assert before_approval.status_code == 409
+    assert export_before_execution.status_code == 409
+    assert approval.status_code == 200
+    assert approval.json()["approval"]["status"] == "granted"
+    assert execution.status_code == 200
+    assert execution.json()["session"]["state"] == "succeeded"
+    assert execution.json()["approval"]["status"] == "consumed"
+    assert execution.json()["result"] == {
+        "columns": ["region", "net_revenue"],
+        "rows": [
+            ["North", 2680.25],
+            ["South", 980.5],
+            ["West", 760.0],
+        ],
+        "is_truncated": False,
+    }
+    assert current.status_code == 200
+    assert current.json() == execution.json()
+    assert replay.status_code == 409
+    assert export.status_code == 200
+    assert export.headers["content-type"].startswith("text/csv")
+    assert export.headers["content-disposition"] == 'attachment; filename="query-result.csv"'
+    assert export.content.startswith(b"\xef\xbb\xbfregion,net_revenue\r\n")
+    assert b"North,2680.25\r\n" in export.content
