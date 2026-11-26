@@ -8,12 +8,24 @@ from text_to_sql_api.workflow.contracts import (
     WorkflowStage,
 )
 from text_to_sql_api.workflow.service import WorkflowService
+from text_to_sql_api.workflow.strands_orchestrator import (
+    StrandsWorkflowOrchestrator,
+    WorkflowOrchestrationError,
+    WorkflowOrchestrationResult,
+    WorkflowResumeRequest,
+    WorkflowRunRequest,
+)
 
 __all__ = [
     "ClarificationExchange",
     "WorkflowEvent",
     "WorkflowEventStatus",
+    "WorkflowOrchestrationError",
+    "WorkflowOrchestrationResult",
+    "WorkflowResumeRequest",
+    "WorkflowRunRequest",
     "WorkflowService",
     "WorkflowSnapshot",
     "WorkflowStage",
+    "StrandsWorkflowOrchestrator",
 ]

@@ -31,12 +31,12 @@
 
 - [x] Implement Claude through Bedrock behind `ModelProvider`.
 - [x] Add deterministic provider fakes and sanitized failure behavior.
-- [ ] Integrate Strands as fixed orchestration only.
+- [x] Integrate Strands as fixed orchestration only.
 - [x] Add recorded answerable, clarification, abstention, and provider-error replays.
 
 ## Stage checkpoint
 
-- [ ] Clarification/abstention correctness reaches `>=90%` on the current suite.
-- [ ] Hidden reasoning is absent from events, logs, and audit records.
-- [ ] Five-axis review has no unresolved required findings.
+- [x] Clarification/abstention correctness reaches `>=90%` on the current suite.
+- [x] Hidden reasoning is absent from events, logs, and audit records.
+- [x] Five-axis review has no unresolved required findings.
 - [ ] `make check`, isolated replay checks, and CI pass.
