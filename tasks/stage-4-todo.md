@@ -15,17 +15,17 @@
 
 ## Slice 3 — Retrieve, plan, and generate
 
-- [ ] Retrieve workspace-scoped evidence.
-- [ ] Parse catalog-grounded Query Plans.
-- [ ] Generate immutable SQL Candidates bound to exact evidence and versions.
-- [ ] Reject unsupported relations, fields, and assumptions before validation.
+- [x] Retrieve workspace-scoped evidence.
+- [x] Parse catalog-grounded Query Plans.
+- [x] Generate immutable SQL Candidates bound to exact evidence and versions.
+- [x] Reject unsupported relations, fields, and assumptions before validation.
 
 ## Slice 4 — Validate, explain, await approval
 
-- [ ] Hand candidates to deterministic validation only.
-- [ ] Produce a user-safe explanation without hidden reasoning.
-- [ ] Reach `awaiting_approval` only with a matching passed Validation Report.
-- [ ] Prove no workflow method can execute business SQL.
+- [x] Hand candidates to deterministic validation only.
+- [x] Produce a user-safe explanation without hidden reasoning.
+- [x] Reach `awaiting_approval` only with a matching passed Validation Report.
+- [x] Prove no workflow method can execute business SQL.
 
 ## Slice 5 — Providers and replay
 

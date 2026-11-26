@@ -6,7 +6,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from text_to_sql_api.domain import Intent, QuerySession, SQLCandidate
+from text_to_sql_api.domain import (
+    EvidenceBundle,
+    Intent,
+    QueryPlan,
+    QuerySession,
+    SQLCandidate,
+    ValidationReport,
+)
 
 
 class WorkflowStage(StrEnum):
@@ -53,6 +60,15 @@ class ClarificationExchange:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkflowExplanation:
+    """Displayable explanation of a deterministically validated candidate."""
+
+    summary: str
+    assumptions: tuple[str, ...]
+    validation_summary: str
+
+
+@dataclass(frozen=True, slots=True)
 class WorkflowSnapshot:
     """Server-authoritative artifacts for the current workflow position."""
 
@@ -62,5 +78,9 @@ class WorkflowSnapshot:
     clarification_question: str | None
     clarifications: tuple[ClarificationExchange, ...]
     abstention_reason: str | None
+    evidence: EvidenceBundle | None
+    plan: QueryPlan | None
     candidate: SQLCandidate | None
+    validation: ValidationReport | None
+    explanation: WorkflowExplanation | None
     events: tuple[WorkflowEvent, ...]

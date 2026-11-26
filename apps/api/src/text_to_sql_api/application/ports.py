@@ -19,7 +19,15 @@ from text_to_sql_api.application.contracts import (
     StoredCsvFile,
     ValidatedQuery,
 )
-from text_to_sql_api.domain import AuditEvent, AuditTrail, DataCatalog, ExecutionAuthorization
+from text_to_sql_api.domain import (
+    AuditEvent,
+    AuditTrail,
+    DataCatalog,
+    ExecutionAuthorization,
+    QueryPlan,
+    SQLCandidate,
+    ValidationReport,
+)
 from text_to_sql_api.domain.evidence import EvidenceBundle
 
 
@@ -94,6 +102,18 @@ class RetrievalStore(Protocol):
 
 
 @runtime_checkable
+class CandidateValidator(Protocol):
+    """Deterministically validate one candidate against its plan and catalog."""
+
+    async def validate(
+        self,
+        candidate: SQLCandidate,
+        plan: QueryPlan,
+        catalog: DataCatalog,
+    ) -> ValidationReport: ...
+
+
+@runtime_checkable
 class CredentialStore(Protocol):
     """Encrypted credential persistence behind opaque references."""
 
@@ -119,6 +139,7 @@ class AuditStore(Protocol):
 
 __all__ = [
     "AuditStore",
+    "CandidateValidator",
     "CredentialStore",
     "CsvFileStore",
     "DataSource",
