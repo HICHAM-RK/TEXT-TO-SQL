@@ -19,7 +19,7 @@ import {LockClosedIcon, ShieldCheckIcon} from '@heroicons/react/24/outline';
 
 export type WorkspaceView = 'conversation' | 'review';
 
-export function ProductNav() {
+export function ProductNav({route}: {route: string}) {
   return (
     <SideNav
       header={
@@ -43,18 +43,11 @@ export function ProductNav() {
         </Section>
       }>
       <SideNavSection title="Workspace">
-        <SideNavItem label="Ask data" href="#ask" isSelected />
-        <SideNavItem label="Query history" href="#history" />
-        <SideNavItem label="Verified queries" href="#verified" endContent="1" />
+        <SideNavItem label="Analysis" href="#ask" isSelected={route !== '#sources'} />
+        <SideNavItem label="Data source" href="#sources" isSelected={route === '#sources'} />
       </SideNavSection>
-      <SideNavSection title="Knowledge">
-        <SideNavItem label="Semantic layer" href="#semantic" />
-        <SideNavItem label="Schema explorer" href="#schema" />
-        <SideNavItem label="Evaluation suite" href="#evaluation" />
-      </SideNavSection>
-      <SideNavSection title="Admin">
-        <SideNavItem label="Connections" href="#connections" />
-        <SideNavItem label="Policies" href="#policies" />
+      <SideNavSection title="QueryProof">
+        <SideNavItem label="About the product" href="#home" />
       </SideNavSection>
     </SideNav>
   );
@@ -79,7 +72,7 @@ export function WorkflowSummary({
         <HStack gap={3} vAlign="center" wrap="wrap">
           <StackItem size="fill">
             <VStack gap={0}>
-              <Heading level={1}>Ask your data</Heading>
+              <Heading level={1} type={hasQuery ? undefined : 'display-3'}>{hasQuery ? 'Your analysis' : 'What would you like to understand?'}</Heading>
               <Text color="secondary">
                 Review the evidence and execution bounds before anything runs.
               </Text>

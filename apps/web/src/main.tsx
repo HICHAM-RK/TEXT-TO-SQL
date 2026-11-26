@@ -11,7 +11,7 @@ import {defaultThemeSlug, themes} from './astryx-themes';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Theme theme={themes[defaultThemeSlug]} mode="dark">
+    <Theme theme={themes[defaultThemeSlug]} mode="light">
       <App />
     </Theme>
   </StrictMode>,

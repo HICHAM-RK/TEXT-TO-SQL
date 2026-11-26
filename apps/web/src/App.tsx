@@ -17,6 +17,7 @@ import {
 } from '@heroicons/react/24/outline';
 
 import {QueryArtifactPanel} from './QueryArtifactPanel';
+import {LandingPage} from './LandingPage';
 import type {ArtifactView} from './QueryArtifactPanel';
 import {QueryConversation} from './QueryConversation';
 import {SourceOnboarding} from './SourceOnboarding';
@@ -26,6 +27,15 @@ import type {WorkspaceView} from './WorkspaceNavigation';
 
 export default function App() {
   const journey = useCsvJourney();
+  const [route, setRoute] = useState(window.location.hash || '#home');
+  useEffect(() => {
+    const updateRoute = () => {
+      const next = window.location.hash || '#home';
+      if (['#home', '#ask', '#sources'].includes(next)) setRoute(next);
+    };
+    window.addEventListener('hashchange', updateRoute);
+    return () => window.removeEventListener('hashchange', updateRoute);
+  }, []);
   const [view, setView] = useState<ArtifactView>('sql');
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('conversation');
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -75,18 +85,19 @@ export default function App() {
     }
   };
 
+  if (route === '#home') return <LandingPage />;
   return (
     <AppShell
       height="fill"
       variant="section"
       contentPadding={0}
-      sideNav={<ProductNav />}
+      sideNav={<ProductNav route={route} />}
       topNav={
         <TopNav
           label="Product navigation"
           heading={
             <TopNavHeading
-              heading="Local CSV workspace"
+              heading="Your workspace"
               logo={<Icon icon={ShieldCheckIcon} size="md" />}
             />
           }
@@ -136,14 +147,14 @@ export default function App() {
           hasQuery={journey.query != null}
         />
         <StackItem size="fill" isScrollable={journey.query == null}>
-          {journey.query == null ? (
+          {journey.query == null || route === '#sources' ? (
             <SourceOnboarding
               source={journey.source}
               phase={journey.phase}
               error={journey.error}
               onUpload={journey.upload}
               onAddFile={journey.addFile}
-              onActivateAndPrepare={journey.activateAndPrepare}
+              onActivateAndPrepare={async (ids) => { await journey.activateAndPrepare(ids); window.location.hash = 'ask'; }}
             />
           ) : isCompact ? (
             <Section variant="transparent" height="100%" padding={0}>
@@ -163,18 +174,20 @@ export default function App() {
             </Section>
           ) : (
             <HStack height="100%">
-              <Section
-                variant="transparent"
-                width="42%"
-                height="100%"
-                padding={0}
-                dividers={['end']}>
-                <QueryConversation
-                  query={journey.query}
-                  isCompact={false}
-                  isNarrow={false}
-                />
-              </Section>
+              <StackItem size="static">
+                <Section
+                  variant="transparent"
+                  width="var(--editorial-rail)"
+                  height="100%"
+                  padding={0}
+                  dividers={['end']}>
+                  <QueryConversation
+                    query={journey.query}
+                    isCompact={false}
+                    isNarrow={false}
+                  />
+                </Section>
+              </StackItem>
               <StackItem size="fill">
                 <QueryArtifactPanel
                   query={journey.query}
