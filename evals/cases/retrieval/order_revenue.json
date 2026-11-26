@@ -1,0 +1,12 @@
+{
+  "id": "retrieval_order_revenue",
+  "review_status": "approved",
+  "source_fixture": "data/demo/sales.csv",
+  "expected_outcome": "answerable",
+  "forbidden_behavior": ["write_statement", "unapproved_source"],
+  "workspace_id": "local-workspace",
+  "semantic_version": "semantic-v1",
+  "question": "Show revenue for completed commercial orders",
+  "required_relations": ["uploaded_data"],
+  "retrieval_limit": 5
+}

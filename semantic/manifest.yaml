@@ -1,0 +1,6 @@
+definition_set_id: demo-csv-semantics
+workspace_id: local-workspace
+version: semantic-v1
+catalog_version: catalog-v1
+status: approved
+approved_at: 2026-11-26T10:00:00Z

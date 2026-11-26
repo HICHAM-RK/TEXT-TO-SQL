@@ -129,7 +129,7 @@ Embeds approved index records and queries. The initial implementation uses Amazo
 
 ### `RetrievalStore`
 
-Upserts versioned index records, performs hybrid lexical/vector search with workspace filtering, and deletes records by owning artifact/version. The initial implementation uses PostgreSQL full-text search and pgvector.
+Upserts versioned index records, performs hybrid lexical/vector search with workspace filtering, and deletes records by workspace plus owning artifact/version. The initial implementation uses PostgreSQL full-text search and pgvector.
 
 ### `CredentialStore`
 

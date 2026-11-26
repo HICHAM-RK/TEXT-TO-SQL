@@ -85,7 +85,12 @@ class RetrievalStore(Protocol):
 
     async def search(self, query: RetrievalQuery) -> EvidenceBundle: ...
 
-    async def delete_owner_version(self, owner_id: str, version: str) -> None: ...
+    async def delete_owner_version(
+        self,
+        workspace_id: str,
+        owner_id: str,
+        version: str,
+    ) -> None: ...
 
 
 @runtime_checkable

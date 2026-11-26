@@ -1,0 +1,10 @@
+kind: metric
+name: net_revenue
+description: Revenue remaining after approved deductions.
+aggregation: sum
+field: uploaded_data.net_revenue
+grain:
+  - region
+filters: []
+synonyms:
+  - revenue
