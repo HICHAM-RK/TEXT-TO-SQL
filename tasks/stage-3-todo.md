@@ -42,4 +42,4 @@
 
 - [x] All Stage 3 “Done when” criteria in `docs/implementation-plan.md` are proven.
 - [x] Five-axis review has no unresolved required findings.
-- [ ] `make check` and CI pass.
+- [x] `make check` and CI pass.
