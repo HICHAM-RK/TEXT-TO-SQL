@@ -29,10 +29,10 @@
 
 ## Slice 5 — Providers and replay
 
-- [ ] Implement Claude through Bedrock behind `ModelProvider`.
-- [ ] Add deterministic provider fakes and sanitized failure behavior.
+- [x] Implement Claude through Bedrock behind `ModelProvider`.
+- [x] Add deterministic provider fakes and sanitized failure behavior.
 - [ ] Integrate Strands as fixed orchestration only.
-- [ ] Add recorded answerable, clarification, abstention, and provider-error replays.
+- [x] Add recorded answerable, clarification, abstention, and provider-error replays.
 
 ## Stage checkpoint
 
