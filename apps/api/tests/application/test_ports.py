@@ -114,8 +114,13 @@ class _RetrievalStoreFake:
     async def search(self, query: RetrievalQuery) -> EvidenceBundle:
         return EvidenceBundle(bundle_id="bundle-1", workspace_id=query.workspace_id, references=())
 
-    async def delete_owner_version(self, owner_id: str, version: str) -> None:
-        del owner_id, version
+    async def delete_owner_version(
+        self,
+        workspace_id: str,
+        owner_id: str,
+        version: str,
+    ) -> None:
+        del workspace_id, owner_id, version
 
 
 class _CredentialStoreFake:
