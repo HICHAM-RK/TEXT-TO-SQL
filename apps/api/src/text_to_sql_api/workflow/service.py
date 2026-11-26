@@ -100,6 +100,7 @@ class WorkflowService:
                 input_text=question,
                 evidence=empty_evidence,
                 output_contract=json.dumps(UnderstandingOutput.model_json_schema(), sort_keys=True),
+                output_type=UnderstandingOutput,
             )
         )
         output = parse_understanding_output(response.content)
@@ -182,6 +183,7 @@ class WorkflowService:
                     references=(),
                 ),
                 output_contract=json.dumps(UnderstandingOutput.model_json_schema(), sort_keys=True),
+                output_type=UnderstandingOutput,
             )
         )
         output = parse_understanding_output(response.content)
@@ -296,6 +298,7 @@ class WorkflowService:
                 ),
                 evidence=evidence,
                 output_contract=json.dumps(PlanningOutput.model_json_schema(), sort_keys=True),
+                output_type=PlanningOutput,
             )
         )
         output = parse_planning_output(response.content)
@@ -418,6 +421,7 @@ class WorkflowService:
                     SQLGenerationOutput.model_json_schema(),
                     sort_keys=True,
                 ),
+                output_type=SQLGenerationOutput,
             )
         )
         output = parse_sql_generation_output(response.content)
@@ -572,6 +576,7 @@ class WorkflowService:
                     ExplanationOutput.model_json_schema(),
                     sort_keys=True,
                 ),
+                output_type=ExplanationOutput,
             )
         )
         output = parse_explanation_output(response.content)
