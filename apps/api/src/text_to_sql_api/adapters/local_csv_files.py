@@ -7,7 +7,7 @@ import csv
 import re
 from collections.abc import Callable
 from hashlib import sha256
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
 
@@ -147,9 +147,11 @@ class LocalCsvFileStore:
         content_type: str | None,
         content_length: int | None,
     ) -> str:
-        original_name = PurePosixPath(submitted_filename.replace("\\", "/")).name
-        if not original_name or "\x00" in original_name:
+        if not submitted_filename or "\x00" in submitted_filename:
             raise ValueError("CSV filename is invalid")
+        if "/" in submitted_filename or "\\" in submitted_filename:
+            raise ValueError("CSV filename must not contain path components")
+        original_name = submitted_filename
         if Path(original_name).suffix.casefold() != ".csv":
             raise ValueError("CSV upload requires a .csv extension")
         if content_type is not None:

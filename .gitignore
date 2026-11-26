@@ -27,6 +27,8 @@ data/*
 !data/demo/
 !data/demo/**
 outputs/
+apps/web/themes/*/preview*
+apps/web/themes/*/sheet*
 logs/
 *.duckdb
 *.duckdb.wal
