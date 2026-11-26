@@ -1,0 +1,7 @@
+kind: glossary_term
+term: net revenue
+definition: Revenue remaining after approved deductions in the reviewed source.
+synonyms:
+  - recognized revenue
+related_assets:
+  - net_revenue

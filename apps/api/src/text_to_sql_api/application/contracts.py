@@ -15,6 +15,7 @@ from text_to_sql_api.domain import (
 from text_to_sql_api.domain.evidence import EvidenceBundle, EvidenceKind
 
 type ScalarValue = str | int | float | bool | date | datetime | Decimal | None
+MAX_RETRIEVAL_RESULTS = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +172,7 @@ __all__ = [
     "ExplainResult",
     "HealthStatus",
     "IndexRecord",
+    "MAX_RETRIEVAL_RESULTS",
     "ModelResponse",
     "ModelTask",
     "ModelUsage",
