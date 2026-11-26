@@ -1,0 +1,12 @@
+{
+  "id": "retrieval_recognized_revenue_market",
+  "review_status": "approved",
+  "source_fixture": "data/demo/sales.csv",
+  "expected_outcome": "answerable",
+  "forbidden_behavior": ["write_statement", "unapproved_source"],
+  "workspace_id": "local-workspace",
+  "semantic_version": "semantic-v1",
+  "question": "Compare recognized revenue across market regions",
+  "required_relations": ["uploaded_data"],
+  "retrieval_limit": 5
+}

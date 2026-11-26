@@ -1,0 +1,7 @@
+kind: dimension
+name: region
+description: The approved commercial region attached to a sale.
+entity: sale
+field: uploaded_data.region
+synonyms:
+  - market region

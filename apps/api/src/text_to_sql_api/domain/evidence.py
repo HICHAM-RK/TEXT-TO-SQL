@@ -26,6 +26,7 @@ class EvidenceReference:
     excerpt: str
     retrieval_reason: str
     relevance_score: float
+    metadata: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

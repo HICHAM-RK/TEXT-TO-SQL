@@ -1,0 +1,7 @@
+kind: entity
+name: sale
+description: A completed commercial order in the reviewed CSV fixture.
+relation: uploaded_data
+identifier: order_id
+synonyms:
+  - order
