@@ -79,7 +79,7 @@ export function SourceOnboarding({
     <Section variant="transparent" padding={5}>
       <VStack gap={5} maxWidth={920}>
         <VStack gap={1}>
-          <Heading level={2}>Connect your first data source</Heading>
+          <Heading level={2}>{source == null ? 'Start with your data' : 'Review your data source'}</Heading>
           <Text color="secondary">
             Upload a CSV, verify its inferred structure, then approve that exact
             catalog before a query can be prepared.

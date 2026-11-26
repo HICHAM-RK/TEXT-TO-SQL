@@ -128,7 +128,7 @@ function columnLabel(column: string): string {
 function formatCell(value: string | number | boolean | null): string {
   if (value == null) return '—';
   if (typeof value === 'number') {
-    return new Intl.NumberFormat('en', {maximumFractionDigits: 2}).format(value);
+    return String(value);
   }
   return String(value);
 }

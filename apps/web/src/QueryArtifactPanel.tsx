@@ -15,6 +15,7 @@ import {
 } from '@astryxdesign/core/SegmentedControl';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Toolbar} from '@astryxdesign/core/Toolbar';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 
 import {
   CheckCircleIcon,
@@ -51,6 +52,8 @@ export function QueryArtifactPanel({
   const hasFailed = query.session.state === 'failed';
   const hasApproval = query.approval?.status === 'granted';
   const isJoinedQuery = (plan?.relationship_ids.length ?? 0) > 0;
+  const isNarrow = useMediaQuery('(max-width: 479px)');
+  const metadataColumns = isNarrow ? 1 : isCompact ? 2 : 4;
   const artifactControl = (
     <SegmentedControl
       label="Artifact view"
@@ -128,7 +131,7 @@ export function QueryArtifactPanel({
                   </Section>
                   <VStack gap={2}>
                     <Heading level={2}>Query plan</Heading>
-                    <MetadataList columns={4} label={{position: 'top'}}>
+                    <MetadataList columns={metadataColumns} label={{position: 'top'}}>
                       <MetadataListItem label="Relations">{plan.relation_names.join(', ')}</MetadataListItem>
                       <MetadataListItem label="Relationships">
                         {plan.relationship_ids.length === 0
@@ -192,7 +195,7 @@ export function QueryArtifactPanel({
                         onClick={onRun}
                       />
                     }>
-                    <MetadataList columns={4} label={{position: 'top'}}>
+                    <MetadataList columns={metadataColumns} label={{position: 'top'}}>
                       <MetadataListItem label="SQL fingerprint">{shortFingerprint(candidate.fingerprint)}</MetadataListItem>
                       <MetadataListItem label="Source">CSV / DuckDB</MetadataListItem>
                       <MetadataListItem label="Catalog">{candidate.catalog_version}</MetadataListItem>
