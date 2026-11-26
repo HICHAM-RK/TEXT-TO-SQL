@@ -22,6 +22,7 @@ from text_to_sql_api.application.contracts import (
 )
 from text_to_sql_api.application.ports import (
     AuditStore,
+    CandidateValidator,
     CredentialStore,
     CsvFileStore,
     DataSource,
@@ -29,7 +30,15 @@ from text_to_sql_api.application.ports import (
     ModelProvider,
     RetrievalStore,
 )
-from text_to_sql_api.domain import AuditEvent, AuditTrail, DataCatalog, ExecutionAuthorization
+from text_to_sql_api.domain import (
+    AuditEvent,
+    AuditTrail,
+    DataCatalog,
+    ExecutionAuthorization,
+    QueryPlan,
+    SQLCandidate,
+    ValidationReport,
+)
 from text_to_sql_api.domain.evidence import EvidenceBundle
 
 
@@ -123,6 +132,17 @@ class _RetrievalStoreFake:
         del workspace_id, owner_id, version
 
 
+class _CandidateValidatorFake:
+    async def validate(
+        self,
+        candidate: SQLCandidate,
+        plan: QueryPlan,
+        catalog: DataCatalog,
+    ) -> ValidationReport:
+        del plan, catalog
+        return ValidationReport.passed_for(candidate, checks=("fixture",))
+
+
 class _CredentialStoreFake:
     async def put(
         self,
@@ -153,6 +173,7 @@ _CSV_FILE_STORE: CsvFileStore = _CsvFileStoreFake()
 _MODEL_PROVIDER: ModelProvider = _ModelProviderFake()
 _EMBEDDING_PROVIDER: EmbeddingProvider = _EmbeddingProviderFake()
 _RETRIEVAL_STORE: RetrievalStore = _RetrievalStoreFake()
+_CANDIDATE_VALIDATOR: CandidateValidator = _CandidateValidatorFake()
 _CREDENTIAL_STORE: CredentialStore = _CredentialStoreFake()
 _AUDIT_STORE: AuditStore = _AuditStoreFake()
 
@@ -163,6 +184,7 @@ def test_all_provider_seams_are_runtime_checkable_protocols() -> None:
     assert isinstance(_MODEL_PROVIDER, ModelProvider)
     assert isinstance(_EMBEDDING_PROVIDER, EmbeddingProvider)
     assert isinstance(_RETRIEVAL_STORE, RetrievalStore)
+    assert isinstance(_CANDIDATE_VALIDATOR, CandidateValidator)
     assert isinstance(_CREDENTIAL_STORE, CredentialStore)
     assert isinstance(_AUDIT_STORE, AuditStore)
 
