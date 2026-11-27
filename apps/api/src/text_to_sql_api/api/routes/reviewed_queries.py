@@ -30,6 +30,11 @@ class WorkspaceCommand(BaseModel):
     workspace_id: str
 
 
+class ReviseSqlCandidateRequest(BaseModel):
+    workspace_id: str
+    sql: str
+
+
 class QuerySessionResponse(BaseModel):
     session_id: str
     workspace_id: str
@@ -119,6 +124,31 @@ async def start_reviewed_query(
             workspace_id=command.workspace_id,
             source_id=command.source_id,
             question=command.question,
+        )
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    return _response_from(snapshot)
+
+
+@router.post(
+    "/query-sessions/{session_id}/sql-candidates",
+    response_model=ReviewedQueryResponse,
+)
+async def revise_sql_candidate(
+    session_id: str,
+    command: ReviseSqlCandidateRequest,
+    request: Request,
+) -> ReviewedQueryResponse:
+    """Create and validate a new user-authored SQL Candidate revision."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        snapshot = await service.revise_sql(
+            session_id=session_id,
+            workspace_id=command.workspace_id,
+            sql=command.sql,
         )
     except LookupError:
         raise _not_found() from None
