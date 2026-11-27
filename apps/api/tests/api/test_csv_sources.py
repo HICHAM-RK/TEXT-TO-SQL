@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -263,6 +264,9 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
         clock=lambda: datetime(2026, 11, 24, 14, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -401,6 +405,9 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-abstained",
         clock=lambda: datetime(2026, 11, 24, 14, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),

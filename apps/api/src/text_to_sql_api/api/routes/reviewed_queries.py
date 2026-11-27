@@ -161,7 +161,7 @@ async def revise_sql_candidate(
     "/query-sessions/{session_id}/approvals",
     response_model=ReviewedQueryResponse,
 )
-def approve_reviewed_query(
+async def approve_reviewed_query(
     session_id: str,
     command: WorkspaceCommand,
     request: Request,
@@ -170,7 +170,7 @@ def approve_reviewed_query(
 
     service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
     try:
-        snapshot = service.approve(
+        snapshot = await service.approve(
             session_id=session_id,
             workspace_id=command.workspace_id,
         )

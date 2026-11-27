@@ -10,10 +10,12 @@ from typing import Protocol
 from text_to_sql_api.application.contracts import QueryLimits, QueryResult
 from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
-from text_to_sql_api.application.ports import CandidateValidator
+from text_to_sql_api.application.ports import AuditStore, CandidateValidator
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
     Approval,
+    AuditEvent,
+    AuditEventKind,
     EvidenceBundle,
     EvidenceKind,
     EvidenceReference,
@@ -84,12 +86,18 @@ class ReviewedQueryService:
         *,
         csv_sources: CsvSourceService,
         validator_factory: CandidateValidatorFactory,
+        audit_store: AuditStore,
+        audit_event_id_factory: Callable[[], str],
+        execution_id_factory: Callable[[], str],
         session_id_factory: Callable[[], str],
         clock: Callable[[], datetime],
         limits: QueryLimits,
     ) -> None:
         self._csv_sources = csv_sources
         self._validator_factory = validator_factory
+        self._audit_store = audit_store
+        self._audit_event_id_factory = audit_event_id_factory
+        self._execution_id_factory = execution_id_factory
         self._session_id_factory = session_id_factory
         self._clock = clock
         self._limits = limits
@@ -189,6 +197,22 @@ class ReviewedQueryService:
             active_source.snapshot.catalog,
         )
         session = session.record_validation(validation)
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.CANDIDATE_CREATED,
+            source_id=source_id,
+            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            execution_id=None,
+            status=candidate.author.value,
+        )
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.VALIDATION_COMPLETED,
+            source_id=source_id,
+            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            execution_id=None,
+            status=validation.disposition.value,
+        )
         snapshot = ReviewedQuerySnapshot(
             question=question,
             session=session,
@@ -238,6 +262,22 @@ class ReviewedQueryService:
             active_source.snapshot.catalog,
         )
         session = session.record_validation(validation)
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.CANDIDATE_CREATED,
+            source_id=candidate.binding.source_id,
+            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            execution_id=None,
+            status=candidate.author.value,
+        )
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.VALIDATION_COMPLETED,
+            source_id=candidate.binding.source_id,
+            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            execution_id=None,
+            status=validation.disposition.value,
+        )
         entry.active_source = active_source
         entry.snapshot = ReviewedQuerySnapshot(
             question=snapshot.question,
@@ -250,7 +290,7 @@ class ReviewedQueryService:
         )
         return entry.snapshot
 
-    def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
+    async def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
         """Grant approval for the exact current reviewed candidate."""
 
         entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
@@ -265,6 +305,14 @@ class ReviewedQueryService:
             granted_at=self._clock(),
         )
         session = entry.snapshot.session.record_approval(approval)
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.APPROVAL_GRANTED,
+            source_id=candidate.binding.source_id,
+            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            execution_id=None,
+            status=approval.status.value,
+        )
         entry.snapshot = _replace_session(entry.snapshot, session)
         return entry.snapshot
 
@@ -284,6 +332,17 @@ class ReviewedQueryService:
             or snapshot.candidate is None
             or snapshot.validation is None
         ):
+            candidate = snapshot.candidate
+            await self._append_audit(
+                session_id=session_id,
+                kind=AuditEventKind.EXECUTION_BLOCKED,
+                source_id=(candidate.binding.source_id if candidate is not None else None),
+                candidate_fingerprint=(
+                    candidate.binding.candidate_fingerprint if candidate is not None else None
+                ),
+                execution_id=None,
+                status="not_ready",
+            )
             raise InvalidTransitionError("Query Session is not ready for execution")
 
         active_source = self._csv_sources.resolve_active(
@@ -303,11 +362,30 @@ class ReviewedQueryService:
             approval=snapshot.session.approval,
             attempted_at=self._clock(),
         )
+        execution_id = self._execution_id_factory()
+        if not execution_id:
+            raise ValueError("Generated execution identifier is invalid")
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.EXECUTION_ATTEMPTED,
+            source_id=snapshot.candidate.binding.source_id,
+            candidate_fingerprint=snapshot.candidate.binding.candidate_fingerprint,
+            execution_id=execution_id,
+            status="attempted",
+        )
         executing = snapshot.session.begin_execution(authorization)
         entry.snapshot = _replace_session(snapshot, executing)
         try:
             result = await active_source.adapter.execute(authorization, self._limits)
         except Exception:
+            await self._append_audit(
+                session_id=session_id,
+                kind=AuditEventKind.EXECUTION_FAILED,
+                source_id=snapshot.candidate.binding.source_id,
+                candidate_fingerprint=snapshot.candidate.binding.candidate_fingerprint,
+                execution_id=execution_id,
+                status="failed",
+            )
             entry.snapshot = _replace_session(
                 entry.snapshot,
                 executing.transition_to(QuerySessionState.FAILED),
@@ -315,6 +393,14 @@ class ReviewedQueryService:
             raise
 
         completed = executing.transition_to(QuerySessionState.SUCCEEDED)
+        await self._append_audit(
+            session_id=session_id,
+            kind=AuditEventKind.EXECUTION_SUCCEEDED,
+            source_id=snapshot.candidate.binding.source_id,
+            candidate_fingerprint=snapshot.candidate.binding.candidate_fingerprint,
+            execution_id=execution_id,
+            status="succeeded",
+        )
         entry.snapshot = ReviewedQuerySnapshot(
             question=snapshot.question,
             session=completed,
@@ -350,6 +436,32 @@ class ReviewedQueryService:
         if entry is None or entry.snapshot.session.workspace_id != workspace_id:
             raise LookupError("Query Session was not found in this workspace")
         return entry
+
+    async def _append_audit(
+        self,
+        *,
+        session_id: str,
+        kind: AuditEventKind,
+        source_id: str | None,
+        candidate_fingerprint: str | None,
+        execution_id: str | None,
+        status: str,
+    ) -> None:
+        event_id = self._audit_event_id_factory()
+        if not event_id:
+            raise ValueError("Generated Audit Event identifier is invalid")
+        await self._audit_store.append(
+            AuditEvent(
+                event_id=event_id,
+                session_id=session_id,
+                kind=kind,
+                occurred_at=self._clock(),
+                source_id=source_id,
+                candidate_fingerprint=candidate_fingerprint,
+                execution_id=execution_id,
+                status=status,
+            )
+        )
 
 
 def _normalized(question: str) -> str:
