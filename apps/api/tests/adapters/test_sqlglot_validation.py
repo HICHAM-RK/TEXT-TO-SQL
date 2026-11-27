@@ -14,6 +14,7 @@ from text_to_sql_api.application.contracts import (
 from text_to_sql_api.domain import (
     CatalogField,
     CatalogRelation,
+    CatalogRelationship,
     DataCatalog,
     ExecutionAuthorization,
     QueryPlan,
@@ -83,7 +84,9 @@ async def test_catalog_grounded_select_passes_before_source_explain() -> None:
         "policy_version",
         "source_capabilities",
         "single_read_statement",
+        "function_policy",
         "catalog_grounding",
+        "join_policy",
         "source_explain",
         "resource_policy",
     )
@@ -239,6 +242,99 @@ async def test_source_estimates_over_resource_policy_are_rejected(
     assert len(source.explained) == 1
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM read_csv('/tmp/private.csv')",
+        "SELECT * FROM postgres_scan('secret')",
+    ],
+)
+async def test_external_access_functions_are_blocked_before_source_explain(sql: str) -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(_candidate(sql), _plan(), _catalog())
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("function_policy",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+async def test_join_must_use_the_exact_approved_relationship_fields() -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+    candidate = _candidate(
+        "SELECT s.net_revenue, c.region "
+        "FROM sales AS s JOIN customers AS c "
+        "ON s.customer_id = c.region"
+    )
+
+    report = await validator.validate(candidate, _joined_plan(), _joined_catalog())
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("join_policy",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+async def test_exact_approved_relationship_reaches_source_explain() -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+    candidate = _candidate(
+        "SELECT s.net_revenue, c.region "
+        "FROM sales AS s JOIN customers AS c "
+        "ON s.customer_id = c.customer_id"
+    )
+
+    report = await validator.validate(candidate, _joined_plan(), _joined_catalog())
+
+    assert report.disposition is ValidationDisposition.PASSED
+    assert len(source.explained) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("join_condition", "composite_key"),
+    [
+        ("s.customer_id = c.customer_id OR 1 = 1", False),
+        ("s.customer_id = c.customer_id", True),
+    ],
+)
+async def test_join_cannot_weaken_an_approved_relationship(
+    join_condition: str,
+    composite_key: bool,
+) -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+    candidate = _candidate(
+        f"SELECT s.net_revenue, c.region FROM sales AS s JOIN customers AS c ON {join_condition}"
+    )
+
+    report = await validator.validate(
+        candidate,
+        _joined_plan(),
+        _joined_catalog(composite_key=composite_key),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("join_policy",)
+    assert source.explained == []
+
+
 def _candidate(sql: str) -> SQLCandidate:
     return SQLCandidate.create(
         candidate_id="candidate-1",
@@ -293,4 +389,54 @@ def _catalog(
         ),
         relationships=(),
         sensitive_fields=sensitive_fields,
+    )
+
+
+def _joined_plan() -> QueryPlan:
+    return QueryPlan(
+        plan_id="plan-1",
+        source_id="source-1",
+        catalog_version="catalog-v1",
+        relation_names=("sales", "customers"),
+        relationship_ids=("sales_to_customers",),
+        selected_fields=("sales.net_revenue", "customers.region"),
+        unresolved_assumptions=(),
+    )
+
+
+def _joined_catalog(*, composite_key: bool = False) -> DataCatalog:
+    relationship_fields = ("customer_id", "tenant_id") if composite_key else ("customer_id",)
+    return DataCatalog(
+        source_id="source-1",
+        version="catalog-v1",
+        relations=(
+            CatalogRelation(
+                name="sales",
+                fields=(
+                    CatalogField(name="customer_id", data_type="integer", is_nullable=False),
+                    CatalogField(name="tenant_id", data_type="integer", is_nullable=False),
+                    CatalogField(name="net_revenue", data_type="decimal", is_nullable=False),
+                ),
+                primary_key=(),
+            ),
+            CatalogRelation(
+                name="customers",
+                fields=(
+                    CatalogField(name="customer_id", data_type="integer", is_nullable=False),
+                    CatalogField(name="tenant_id", data_type="integer", is_nullable=False),
+                    CatalogField(name="region", data_type="text", is_nullable=False),
+                ),
+                primary_key=("customer_id",),
+            ),
+        ),
+        relationships=(
+            CatalogRelationship(
+                relationship_id="sales_to_customers",
+                left_relation="sales",
+                left_fields=relationship_fields,
+                right_relation="customers",
+                right_fields=relationship_fields,
+            ),
+        ),
+        sensitive_fields=frozenset(),
     )
