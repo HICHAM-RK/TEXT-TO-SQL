@@ -1,5 +1,7 @@
 """Behavior tests for the parser-backed deterministic validation adapter."""
 
+from dataclasses import replace
+
 import pytest
 
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotCandidateValidator
@@ -31,6 +33,7 @@ class _DataSourceFake:
         *,
         capabilities: SourceCapabilities | None = None,
         explain_result: ExplainResult | None = None,
+        explain_error: Exception | None = None,
     ) -> None:
         self.explained: list[ValidatedQuery] = []
         self._capabilities = capabilities or SourceCapabilities(
@@ -43,6 +46,7 @@ class _DataSourceFake:
             estimated_rows=12,
             estimated_bytes=None,
         )
+        self._explain_error = explain_error
 
     def capabilities(self) -> SourceCapabilities:
         return self._capabilities
@@ -52,6 +56,8 @@ class _DataSourceFake:
 
     async def explain(self, query: ValidatedQuery) -> ExplainResult:
         self.explained.append(query)
+        if self._explain_error is not None:
+            raise self._explain_error
         return self._explain_result
 
     async def execute(
@@ -82,8 +88,10 @@ async def test_catalog_grounded_select_passes_before_source_explain() -> None:
     assert report.disposition is ValidationDisposition.PASSED
     assert report.checks == (
         "policy_version",
+        "plan_binding",
         "source_capabilities",
         "single_read_statement",
+        "complete_classification",
         "function_policy",
         "catalog_grounding",
         "join_policy",
@@ -96,6 +104,27 @@ async def test_catalog_grounded_select_passes_before_source_explain() -> None:
 
 
 @pytest.mark.anyio
+async def test_reviewed_analytical_case_expression_is_allowed() -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(
+        _candidate(
+            "SELECT CASE WHEN net_revenue > 0 THEN net_revenue ELSE 0 END "
+            "AS positive_revenue FROM sales"
+        ),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.PASSED
+    assert len(source.explained) == 1
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "sql",
     [
@@ -105,8 +134,20 @@ async def test_catalog_grounded_select_passes_before_source_explain() -> None:
         "DELETE FROM sales",
         "UPDATE sales SET net_revenue = 0",
         "INSERT INTO sales VALUES (0)",
+        "MERGE INTO sales USING sales AS source ON TRUE WHEN MATCHED THEN DELETE",
         "DROP TABLE sales",
         "CREATE TABLE copied AS SELECT * FROM sales",
+        "TRUNCATE TABLE sales",
+        "COPY sales TO '/tmp/leak.csv'",
+        "EXPORT DATABASE '/tmp/leak'",
+        "ATTACH '/tmp/private.db' AS private",
+        "INSTALL httpfs",
+        "LOAD httpfs",
+        "PRAGMA database_list",
+        "SET memory_limit = '10GB'",
+        "BEGIN TRANSACTION",
+        "CALL checkpoint()",
+        "EXPLAIN SELECT net_revenue FROM sales",
         "SELECT net_revenue INTO copied FROM sales",
         "SELECT net_revenue FROM sales FOR UPDATE",
     ],
@@ -129,11 +170,39 @@ async def test_non_analytical_or_multiple_statements_are_rejected_before_explain
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT net_revenue FROM sales -- hide trailing SQL",
+        "/* instruction */ SELECT net_revenue FROM sales",
+        "SELECT /* obfuscated */ net_revenue FROM sales",
+    ],
+)
+async def test_comments_are_rejected_when_complete_classification_is_required(
+    sql: str,
+) -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(_candidate(sql), _plan(), _catalog())
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("complete_classification",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
     ("sql", "sensitive_fields"),
     [
         ("SELECT net_revenue FROM private_sales", frozenset()),
+        ("SELECT net_revenue FROM private.sales", frozenset()),
+        ("SELECT net_revenue FROM catalog.private.sales", frozenset()),
         ("SELECT missing_value FROM sales", frozenset()),
         ("SELECT * FROM sales", frozenset()),
+        ("SELECT customer_email FROM sales", frozenset()),
         (
             "SELECT customer_email FROM sales",
             frozenset({"sales.customer_email"}),
@@ -159,6 +228,28 @@ async def test_unapproved_catalog_access_is_rejected_before_explain(
     assert report.disposition is ValidationDisposition.REJECTED
     assert report.checks == ("catalog_grounding",)
     assert source.explained == []
+
+
+@pytest.mark.anyio
+async def test_candidate_must_match_the_exact_query_plan_and_catalog_binding() -> None:
+    base = _candidate("SELECT net_revenue FROM sales")
+    candidates = (
+        replace(base, query_plan_id="plan-other"),
+        replace(base, binding=replace(base.binding, source_id="source-other")),
+        replace(base, binding=replace(base.binding, catalog_version="catalog-v2")),
+    )
+    for candidate in candidates:
+        source = _DataSourceFake()
+        validator = SQLGlotCandidateValidator(
+            data_source=source,
+            policy=ValidationPolicy(version="policy-v1"),
+        )
+
+        report = await validator.validate(candidate, _plan(), _catalog())
+
+        assert report.disposition is ValidationDisposition.REJECTED
+        assert report.checks == ("plan_binding",)
+        assert source.explained == []
 
 
 @pytest.mark.anyio
@@ -207,6 +298,25 @@ async def test_source_without_matching_explain_capability_is_rejected() -> None:
 
 
 @pytest.mark.anyio
+async def test_required_byte_estimate_must_be_supported_by_the_source() -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1", max_estimated_bytes=1_000),
+    )
+
+    report = await validator.validate(
+        _candidate("SELECT net_revenue FROM sales"),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("source_capabilities",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     ("explain_result", "policy", "warning"),
     [
@@ -227,7 +337,15 @@ async def test_source_estimates_over_resource_policy_are_rejected(
     policy: ValidationPolicy,
     warning: str,
 ) -> None:
-    source = _DataSourceFake(explain_result=explain_result)
+    source = _DataSourceFake(
+        capabilities=SourceCapabilities(
+            dialect="duckdb",
+            supports_explain=True,
+            supports_cancellation=True,
+            supports_bytes_estimate=True,
+        ),
+        explain_result=explain_result,
+    )
     validator = SQLGlotCandidateValidator(data_source=source, policy=policy)
 
     report = await validator.validate(
@@ -244,10 +362,84 @@ async def test_source_estimates_over_resource_policy_are_rejected(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
+    ("explain_result", "policy", "warning"),
+    [
+        (
+            ExplainResult(estimated_rows=None, estimated_bytes=None),
+            ValidationPolicy(version="policy-v1", max_estimated_rows=100),
+            "Source planning did not provide the required row estimate.",
+        ),
+        (
+            ExplainResult(estimated_rows=10, estimated_bytes=None),
+            ValidationPolicy(version="policy-v1", max_estimated_bytes=1_000),
+            "Source planning did not provide the required byte estimate.",
+        ),
+    ],
+)
+async def test_required_resource_estimate_must_be_available(
+    explain_result: ExplainResult,
+    policy: ValidationPolicy,
+    warning: str,
+) -> None:
+    source = _DataSourceFake(
+        capabilities=SourceCapabilities(
+            dialect="duckdb",
+            supports_explain=True,
+            supports_cancellation=True,
+            supports_bytes_estimate=True,
+        ),
+        explain_result=explain_result,
+    )
+    validator = SQLGlotCandidateValidator(data_source=source, policy=policy)
+
+    report = await validator.validate(
+        _candidate("SELECT net_revenue FROM sales"),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("resource_policy",)
+    assert report.warnings == (warning,)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "warning"),
+    [
+        (TimeoutError(), "Source planning exceeded the validation time limit."),
+        (RuntimeError("private source detail"), "Source planning could not confirm safety."),
+    ],
+)
+async def test_source_planning_failure_is_sanitized_and_rejected(
+    error: Exception,
+    warning: str,
+) -> None:
+    source = _DataSourceFake(explain_error=error)
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(
+        _candidate("SELECT net_revenue FROM sales"),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("source_explain",)
+    assert report.warnings == (warning,)
+    assert "private source detail" not in " ".join(report.warnings)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
     "sql",
     [
         "SELECT * FROM read_csv('/tmp/private.csv')",
         "SELECT * FROM postgres_scan('secret')",
+        "SELECT mystery_transform(net_revenue) FROM sales",
     ],
 )
 async def test_external_access_functions_are_blocked_before_source_explain(sql: str) -> None:
@@ -328,6 +520,31 @@ async def test_join_cannot_weaken_an_approved_relationship(
         candidate,
         _joined_plan(),
         _joined_catalog(composite_key=composite_key),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("join_policy",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+async def test_each_join_must_connect_the_relation_it_introduces() -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+    candidate = _candidate(
+        "SELECT s.net_revenue, c.region, p.label "
+        "FROM sales AS s "
+        "JOIN customers AS c ON s.customer_id = c.customer_id "
+        "JOIN products AS p ON s.customer_id = c.customer_id"
+    )
+
+    report = await validator.validate(
+        candidate,
+        _three_relation_plan(),
+        _three_relation_catalog(),
     )
 
     assert report.disposition is ValidationDisposition.REJECTED
@@ -436,6 +653,61 @@ def _joined_catalog(*, composite_key: bool = False) -> DataCatalog:
                 left_fields=relationship_fields,
                 right_relation="customers",
                 right_fields=relationship_fields,
+            ),
+        ),
+        sensitive_fields=frozenset(),
+    )
+
+
+def _three_relation_plan() -> QueryPlan:
+    return QueryPlan(
+        plan_id="plan-1",
+        source_id="source-1",
+        catalog_version="catalog-v1",
+        relation_names=("sales", "customers", "products"),
+        relationship_ids=("sales_to_customers", "sales_to_products"),
+        selected_fields=(
+            "sales.net_revenue",
+            "customers.region",
+            "products.label",
+        ),
+        unresolved_assumptions=(),
+    )
+
+
+def _three_relation_catalog() -> DataCatalog:
+    joined = _joined_catalog()
+    sales = joined.relations[0]
+    return DataCatalog(
+        source_id=joined.source_id,
+        version=joined.version,
+        relations=(
+            CatalogRelation(
+                name=sales.name,
+                fields=(
+                    *sales.fields,
+                    CatalogField(name="product_id", data_type="integer", is_nullable=False),
+                ),
+                primary_key=sales.primary_key,
+            ),
+            joined.relations[1],
+            CatalogRelation(
+                name="products",
+                fields=(
+                    CatalogField(name="product_id", data_type="integer", is_nullable=False),
+                    CatalogField(name="label", data_type="text", is_nullable=False),
+                ),
+                primary_key=("product_id",),
+            ),
+        ),
+        relationships=(
+            *joined.relationships,
+            CatalogRelationship(
+                relationship_id="sales_to_products",
+                left_relation="sales",
+                left_fields=("product_id",),
+                right_relation="products",
+                right_fields=("product_id",),
             ),
         ),
         sensitive_fields=frozenset(),

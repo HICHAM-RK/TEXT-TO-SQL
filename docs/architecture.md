@@ -82,7 +82,7 @@ Loads, validates, versions, and resolves semantic YAML. It rejects unknown field
 
 Indexes and searches catalog metadata, semantic definitions, documentation, and verified queries. It combines PostgreSQL full-text and pgvector rankings, then expands approved relationships. It returns an EvidenceBundle with citations; it never returns raw source rows by default.
 
-### SQL planning and validation (`apps/api/src/query`)
+### SQL planning and validation (`apps/api/src/text_to_sql_api/workflow` and `adapters`)
 
 Builds a displayable QueryPlan and SQLCandidate, then validates with SQLGlot plus source capabilities and deterministic policies. Validation is fail-closed for parser ambiguity, unknown objects, multiple statements, writes, disallowed functions, unapproved joins, or unavailable resource planning.
 

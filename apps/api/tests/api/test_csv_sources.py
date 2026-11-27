@@ -9,11 +9,16 @@ import pytest
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
+from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceService
-from text_to_sql_api.application.reviewed_queries import ReviewedQueryService
+from text_to_sql_api.application.reviewed_queries import (
+    REVIEWED_POLICY_VERSION,
+    ReviewedQueryService,
+)
 from text_to_sql_api.config import Settings
+from text_to_sql_api.domain import ValidationPolicy
 
 
 @pytest.mark.anyio
@@ -255,6 +260,9 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
     )
     query_service = ReviewedQueryService(
         csv_sources=service,
+        validator_factory=SQLGlotValidatorFactory(
+            policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
+        ),
         session_id_factory=lambda: "session-join",
         clock=lambda: datetime(2026, 11, 24, 14, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -356,6 +364,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
     assert started.status_code == 201
     assert started.json()["session"]["state"] == "awaiting_approval"
     assert started.json()["plan"]["relationship_ids"] == [proposal_id]
+    assert "join_policy" in started.json()["validation"]["checks"]
     assert "approved_relationship_path" in started.json()["validation"]["checks"]
     assert before_approval.status_code == 409
     assert approval.status_code == 200
@@ -389,6 +398,9 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
     )
     query_service = ReviewedQueryService(
         csv_sources=service,
+        validator_factory=SQLGlotValidatorFactory(
+            policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
+        ),
         session_id_factory=lambda: "session-abstained",
         clock=lambda: datetime(2026, 11, 24, 14, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
