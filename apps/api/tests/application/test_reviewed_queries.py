@@ -3,10 +3,12 @@
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
+from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.application.contracts import QueryLimits, QueryResult
@@ -19,6 +21,7 @@ from text_to_sql_api.application.reviewed_queries import (
 from text_to_sql_api.domain import (
     ApprovalError,
     ApprovalStatus,
+    AuditEventKind,
     ExecutionAuthorization,
     InvalidTransitionError,
     QuerySessionState,
@@ -42,6 +45,9 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
     query_service = ReviewedQueryService(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -77,12 +83,12 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
             await query_service.execute(session_id="session-1", workspace_id="workspace-1")
 
         with pytest.raises(LookupError):
-            query_service.approve(
+            await query_service.approve(
                 session_id="session-1",
                 workspace_id="workspace-2",
             )
 
-        approved = query_service.approve(
+        approved = await query_service.approve(
             session_id="session-1",
             workspace_id="workspace-1",
         )
@@ -129,6 +135,9 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
     query_service = ReviewedQueryService(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-edit",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -152,7 +161,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
             source_id="source-1",
             question="What is net revenue by region?",
         )
-        approved = query_service.approve(
+        approved = await query_service.approve(
             session_id="session-edit",
             workspace_id="workspace-1",
         )
@@ -175,7 +184,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
         assert blocked.candidate.binding.candidate_fingerprint != original_fingerprint
         assert blocked.result is None
         with pytest.raises(ApprovalError):
-            query_service.approve(
+            await query_service.approve(
                 session_id="session-edit",
                 workspace_id="workspace-1",
             )
@@ -198,6 +207,9 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
     query_service = ReviewedQueryService(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -229,7 +241,7 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
         assert abstained.candidate is None
         assert abstained.validation is None
         with pytest.raises(InvalidTransitionError):
-            query_service.approve(session_id="session-1", workspace_id="workspace-1")
+            await query_service.approve(session_id="session-1", workspace_id="workspace-1")
     finally:
         await source_service.close()
 
@@ -262,6 +274,9 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
     query_service = ReviewedQueryService(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -307,7 +322,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         assert prepared.plan.relationship_ids == (proposal_id,)
         assert prepared.candidate is not None
         assert "JOIN customers" in prepared.candidate.sql
-        query_service.approve(
+        await query_service.approve(
             session_id="session-join",
             workspace_id="workspace-1",
         )
@@ -337,9 +352,13 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         source_id_factory=lambda: "source-1",
         catalog_version_factory=lambda: "catalog-v1",
     )
+    audit_store = InMemoryAuditStore()
     query_service = ReviewedQueryService(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
+        audit_store=audit_store,
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: "execution-failed",
         session_id_factory=lambda: "session-failed",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -363,7 +382,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
             source_id="source-1",
             question="What is net revenue by region?",
         )
-        query_service.approve(
+        await query_service.approve(
             session_id="session-failed",
             workspace_id="workspace-1",
         )
@@ -382,6 +401,12 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         assert failed.session.approval is not None
         assert failed.session.approval.status is ApprovalStatus.CONSUMED
         assert failed.result is None
+        trail = await audit_store.read("session-failed")
+        assert tuple(event.kind for event in trail.events[-2:]) == (
+            AuditEventKind.EXECUTION_ATTEMPTED,
+            AuditEventKind.EXECUTION_FAILED,
+        )
+        assert all(event.execution_id == "execution-failed" for event in trail.events[-2:])
     finally:
         await source_service.close()
 
@@ -397,3 +422,84 @@ class FailingExecuteCsvDuckDBAdapter(CsvDuckDBAdapter):
 
 def _validator_factory() -> SQLGlotValidatorFactory:
     return SQLGlotValidatorFactory(policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION))
+
+
+@pytest.mark.anyio
+async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
+    tmp_path: Path,
+) -> None:
+    audit_store = InMemoryAuditStore()
+    event_ids = iter(f"event-{index}" for index in range(1, 8))
+    source_service = CsvSourceService(
+        file_store=LocalCsvFileStore(
+            root=tmp_path / "uploads",
+            max_file_bytes=1024,
+            id_factory=lambda: "upload-audit",
+        ),
+        adapter_factory=CsvDuckDBAdapter,
+        source_id_factory=lambda: "source-audit",
+        catalog_version_factory=lambda: "catalog-audit-v1",
+    )
+    query_service = ReviewedQueryService(
+        csv_sources=source_service,
+        validator_factory=_validator_factory(),
+        audit_store=audit_store,
+        audit_event_id_factory=lambda: next(event_ids),
+        execution_id_factory=lambda: "execution-1",
+        session_id_factory=lambda: "session-audit",
+        clock=lambda: datetime(2026, 11, 27, 15, tzinfo=UTC),
+        limits=QueryLimits(timeout_seconds=2, max_rows=100),
+    )
+
+    try:
+        await source_service.upload_csv(
+            workspace_id="workspace-1",
+            submitted_filename="sales.csv",
+            content_type="text/csv",
+            content_length=None,
+            content=BytesIO(b"region,net_revenue\nNorth,1250.00\n"),
+        )
+        await source_service.review_catalog(
+            workspace_id="workspace-1",
+            source_id="source-audit",
+            catalog_version="catalog-audit-v1",
+        )
+        prepared = await query_service.start(
+            workspace_id="workspace-1",
+            source_id="source-audit",
+            question="What is net revenue by region?",
+        )
+
+        with pytest.raises(InvalidTransitionError):
+            await query_service.execute(
+                session_id="session-audit",
+                workspace_id="workspace-1",
+            )
+        await query_service.approve(
+            session_id="session-audit",
+            workspace_id="workspace-1",
+        )
+        await query_service.execute(
+            session_id="session-audit",
+            workspace_id="workspace-1",
+        )
+
+        trail = await audit_store.read("session-audit")
+        assert tuple(event.kind for event in trail.events) == (
+            AuditEventKind.CANDIDATE_CREATED,
+            AuditEventKind.VALIDATION_COMPLETED,
+            AuditEventKind.EXECUTION_BLOCKED,
+            AuditEventKind.APPROVAL_GRANTED,
+            AuditEventKind.EXECUTION_ATTEMPTED,
+            AuditEventKind.EXECUTION_SUCCEEDED,
+        )
+        assert len({event.event_id for event in trail.events}) == len(trail.events)
+        assert prepared.candidate is not None
+        assert all(
+            event.candidate_fingerprint == prepared.candidate.binding.candidate_fingerprint
+            for event in trail.events
+        )
+        assert trail.events[-2].execution_id == "execution-1"
+        assert trail.events[-1].execution_id == "execution-1"
+    finally:
+        await source_service.close()

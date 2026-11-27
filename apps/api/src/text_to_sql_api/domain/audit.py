@@ -19,6 +19,7 @@ class AuditEventKind(StrEnum):
     CANDIDATE_CREATED = "candidate_created"
     VALIDATION_COMPLETED = "validation_completed"
     APPROVAL_GRANTED = "approval_granted"
+    EXECUTION_BLOCKED = "execution_blocked"
     EXECUTION_ATTEMPTED = "execution_attempted"
     EXECUTION_SUCCEEDED = "execution_succeeded"
     EXECUTION_FAILED = "execution_failed"

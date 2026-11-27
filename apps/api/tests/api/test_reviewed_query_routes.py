@@ -2,11 +2,13 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
+from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
@@ -37,6 +39,9 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),

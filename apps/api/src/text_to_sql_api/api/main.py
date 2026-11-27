@@ -51,6 +51,9 @@ def create_app(
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
+        audit_store=audit_store,
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: uuid4().hex,
         clock=lambda: datetime.now(UTC),
         limits=QueryLimits(
