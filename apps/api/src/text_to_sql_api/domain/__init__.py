@@ -53,6 +53,7 @@ from text_to_sql_api.domain.query_plan import (
     validate_query_plan,
 )
 from text_to_sql_api.domain.query_session import QuerySession, QuerySessionState
+from text_to_sql_api.domain.validation_policy import ValidationPolicy
 
 __all__ = [
     "Approval",
@@ -102,6 +103,7 @@ __all__ = [
     "UnresolvedAssumptionError",
     "ValidationDisposition",
     "ValidationReport",
+    "ValidationPolicy",
     "Workspace",
     "authorize_execution",
     "validate_query_plan",

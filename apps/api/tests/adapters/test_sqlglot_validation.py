@@ -1,0 +1,296 @@
+"""Behavior tests for the parser-backed deterministic validation adapter."""
+
+import pytest
+
+from text_to_sql_api.adapters.sqlglot_validation import SQLGlotCandidateValidator
+from text_to_sql_api.application.contracts import (
+    ExplainResult,
+    HealthStatus,
+    QueryLimits,
+    QueryResult,
+    SourceCapabilities,
+    ValidatedQuery,
+)
+from text_to_sql_api.domain import (
+    CatalogField,
+    CatalogRelation,
+    DataCatalog,
+    ExecutionAuthorization,
+    QueryPlan,
+    SQLCandidate,
+    SQLCandidateAuthor,
+    ValidationDisposition,
+    ValidationPolicy,
+)
+
+
+class _DataSourceFake:
+    def __init__(
+        self,
+        *,
+        capabilities: SourceCapabilities | None = None,
+        explain_result: ExplainResult | None = None,
+    ) -> None:
+        self.explained: list[ValidatedQuery] = []
+        self._capabilities = capabilities or SourceCapabilities(
+            dialect="duckdb",
+            supports_explain=True,
+            supports_cancellation=True,
+            supports_bytes_estimate=False,
+        )
+        self._explain_result = explain_result or ExplainResult(
+            estimated_rows=12,
+            estimated_bytes=None,
+        )
+
+    def capabilities(self) -> SourceCapabilities:
+        return self._capabilities
+
+    async def introspect(self) -> DataCatalog:
+        raise AssertionError("validation receives the reviewed catalog explicitly")
+
+    async def explain(self, query: ValidatedQuery) -> ExplainResult:
+        self.explained.append(query)
+        return self._explain_result
+
+    async def execute(
+        self,
+        query: ExecutionAuthorization,
+        limits: QueryLimits,
+    ) -> QueryResult:
+        raise AssertionError("validation must never execute SQL")
+
+    async def healthcheck(self) -> HealthStatus:
+        return HealthStatus(is_healthy=True, message="ready")
+
+    async def close(self) -> None:
+        return None
+
+
+@pytest.mark.anyio
+async def test_catalog_grounded_select_passes_before_source_explain() -> None:
+    source = _DataSourceFake()
+    candidate = _candidate("SELECT net_revenue FROM sales")
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(candidate, _plan(), _catalog())
+
+    assert report.disposition is ValidationDisposition.PASSED
+    assert report.checks == (
+        "policy_version",
+        "source_capabilities",
+        "single_read_statement",
+        "catalog_grounding",
+        "source_explain",
+        "resource_policy",
+    )
+    assert len(source.explained) == 1
+    assert source.explained[0].candidate == candidate
+    assert source.explained[0].validation.binding == candidate.binding
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "",
+        "SELECT FROM",
+        "SELECT net_revenue FROM sales; DELETE FROM sales",
+        "DELETE FROM sales",
+        "UPDATE sales SET net_revenue = 0",
+        "INSERT INTO sales VALUES (0)",
+        "DROP TABLE sales",
+        "CREATE TABLE copied AS SELECT * FROM sales",
+        "SELECT net_revenue INTO copied FROM sales",
+        "SELECT net_revenue FROM sales FOR UPDATE",
+    ],
+)
+async def test_non_analytical_or_multiple_statements_are_rejected_before_explain(
+    sql: str,
+) -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(_candidate(sql), _plan(), _catalog())
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("single_read_statement",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("sql", "sensitive_fields"),
+    [
+        ("SELECT net_revenue FROM private_sales", frozenset()),
+        ("SELECT missing_value FROM sales", frozenset()),
+        ("SELECT * FROM sales", frozenset()),
+        (
+            "SELECT customer_email FROM sales",
+            frozenset({"sales.customer_email"}),
+        ),
+    ],
+)
+async def test_unapproved_catalog_access_is_rejected_before_explain(
+    sql: str,
+    sensitive_fields: frozenset[str],
+) -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(
+        _candidate(sql),
+        _plan(),
+        _catalog(sensitive_fields=sensitive_fields),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("catalog_grounding",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+async def test_policy_version_drift_is_rejected_before_explain() -> None:
+    source = _DataSourceFake()
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v2"),
+    )
+
+    report = await validator.validate(
+        _candidate("SELECT net_revenue FROM sales"),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("policy_version",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+async def test_source_without_matching_explain_capability_is_rejected() -> None:
+    source = _DataSourceFake(
+        capabilities=SourceCapabilities(
+            dialect="postgres",
+            supports_explain=False,
+            supports_cancellation=True,
+            supports_bytes_estimate=True,
+        )
+    )
+    validator = SQLGlotCandidateValidator(
+        data_source=source,
+        policy=ValidationPolicy(version="policy-v1"),
+    )
+
+    report = await validator.validate(
+        _candidate("SELECT net_revenue FROM sales"),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("source_capabilities",)
+    assert source.explained == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("explain_result", "policy", "warning"),
+    [
+        (
+            ExplainResult(estimated_rows=101, estimated_bytes=None),
+            ValidationPolicy(version="policy-v1", max_estimated_rows=100),
+            "Estimated row count exceeds the reviewed policy limit.",
+        ),
+        (
+            ExplainResult(estimated_rows=None, estimated_bytes=1_001),
+            ValidationPolicy(version="policy-v1", max_estimated_bytes=1_000),
+            "Estimated bytes exceed the reviewed policy limit.",
+        ),
+    ],
+)
+async def test_source_estimates_over_resource_policy_are_rejected(
+    explain_result: ExplainResult,
+    policy: ValidationPolicy,
+    warning: str,
+) -> None:
+    source = _DataSourceFake(explain_result=explain_result)
+    validator = SQLGlotCandidateValidator(data_source=source, policy=policy)
+
+    report = await validator.validate(
+        _candidate("SELECT net_revenue FROM sales"),
+        _plan(),
+        _catalog(),
+    )
+
+    assert report.disposition is ValidationDisposition.REJECTED
+    assert report.checks == ("resource_policy",)
+    assert report.warnings == (warning,)
+    assert len(source.explained) == 1
+
+
+def _candidate(sql: str) -> SQLCandidate:
+    return SQLCandidate.create(
+        candidate_id="candidate-1",
+        sql=sql,
+        dialect="duckdb",
+        source_id="source-1",
+        catalog_version="catalog-v1",
+        semantic_version="semantic-v1",
+        policy_version="policy-v1",
+        evidence_bundle_id="evidence-1",
+        query_plan_id="plan-1",
+        author=SQLCandidateAuthor.AGENT,
+    )
+
+
+def _plan() -> QueryPlan:
+    return QueryPlan(
+        plan_id="plan-1",
+        source_id="source-1",
+        catalog_version="catalog-v1",
+        relation_names=("sales",),
+        relationship_ids=(),
+        selected_fields=("sales.net_revenue",),
+        unresolved_assumptions=(),
+    )
+
+
+def _catalog(
+    *,
+    sensitive_fields: frozenset[str] = frozenset(),
+) -> DataCatalog:
+    return DataCatalog(
+        source_id="source-1",
+        version="catalog-v1",
+        relations=(
+            CatalogRelation(
+                name="sales",
+                fields=(
+                    CatalogField(
+                        name="net_revenue",
+                        data_type="decimal",
+                        is_nullable=False,
+                    ),
+                    CatalogField(
+                        name="customer_email",
+                        data_type="text",
+                        is_nullable=False,
+                    ),
+                ),
+                primary_key=(),
+            ),
+        ),
+        relationships=(),
+        sensitive_fields=sensitive_fields,
+    )
