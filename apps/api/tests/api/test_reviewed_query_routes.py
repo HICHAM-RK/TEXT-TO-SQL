@@ -8,11 +8,16 @@ import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
+from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceService
-from text_to_sql_api.application.reviewed_queries import ReviewedQueryService
+from text_to_sql_api.application.reviewed_queries import (
+    REVIEWED_POLICY_VERSION,
+    ReviewedQueryService,
+)
 from text_to_sql_api.config import Settings
+from text_to_sql_api.domain import ValidationPolicy
 
 
 @pytest.mark.anyio
@@ -29,6 +34,9 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     )
     query_service = ReviewedQueryService(
         csv_sources=source_service,
+        validator_factory=SQLGlotValidatorFactory(
+            policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
+        ),
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -59,6 +67,20 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                     "workspace_id": "workspace-1",
                     "source_id": "source-1",
                     "question": "What is net revenue by region?",
+                },
+            )
+            blocked_edit = await client.post(
+                "/api/v1/query-sessions/session-1/sql-candidates",
+                json={
+                    "workspace_id": "workspace-1",
+                    "sql": "DELETE FROM uploaded_data",
+                },
+            )
+            safe_edit = await client.post(
+                "/api/v1/query-sessions/session-1/sql-candidates",
+                json={
+                    "workspace_id": "workspace-1",
+                    "sql": started.json()["candidate"]["sql"],
                 },
             )
             before_approval = await client.post(
@@ -100,18 +122,34 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     assert started_payload["validation"] == {
         "disposition": "passed",
         "checks": [
-            "server_owned_reviewed_query",
-            "catalog_grounded_plan",
-            "read_only_source_role",
-            "bounded_explain",
+            "policy_version",
+            "plan_binding",
+            "source_capabilities",
+            "single_read_statement",
+            "complete_classification",
+            "function_policy",
+            "catalog_grounding",
+            "join_policy",
+            "source_explain",
+            "resource_policy",
         ],
         "warnings": [],
     }
+    assert blocked_edit.status_code == 200
+    assert blocked_edit.json()["session"]["state"] == "blocked"
+    assert blocked_edit.json()["session"]["candidate_revision"] == 2
+    assert blocked_edit.json()["validation"]["disposition"] == "rejected"
+    assert blocked_edit.json()["approval"] is None
+    assert safe_edit.status_code == 200
+    assert safe_edit.json()["session"]["state"] == "awaiting_approval"
+    assert safe_edit.json()["session"]["candidate_revision"] == 3
+    assert safe_edit.json()["approval"] is None
     assert started_payload["candidate"]["sql"].startswith("SELECT\n")
     assert started_payload["approval"] is None
     assert before_approval.status_code == 409
     assert export_before_execution.status_code == 409
     assert approval.status_code == 200
+    assert approval.json()["approval"]["approval_id"] == "session-1-approval-3"
     assert approval.json()["approval"]["status"] == "granted"
     assert execution.status_code == 200
     assert execution.json()["session"]["state"] == "succeeded"
