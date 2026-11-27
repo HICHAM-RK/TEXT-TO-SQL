@@ -1,0 +1,59 @@
+[
+  {
+    "case_id": "answerable-net-revenue",
+    "question": "Show net revenue by region",
+    "response": {
+      "decision": "answerable",
+      "intent": {
+        "entities": ["sale"],
+        "metrics": ["net_revenue"],
+        "dimensions": ["region"],
+        "filters": [],
+        "time_scope": null,
+        "expected_grain": "region",
+        "output_shape": "table",
+        "unresolved_terms": []
+      },
+      "clarification_question": null,
+      "abstention_reason": null
+    },
+    "expected_state": "retrieving"
+  },
+  {
+    "case_id": "clarify-revenue-definition",
+    "question": "Show revenue by region",
+    "response": {
+      "decision": "clarify",
+      "intent": {
+        "entities": ["sale"],
+        "metrics": ["revenue"],
+        "dimensions": ["region"],
+        "filters": [],
+        "time_scope": null,
+        "expected_grain": "region",
+        "output_shape": "table",
+        "unresolved_terms": ["revenue"]
+      },
+      "clarification_question": "Should revenue mean gross revenue or net revenue?",
+      "abstention_reason": null
+    },
+    "expected_state": "needs_clarification"
+  },
+  {
+    "case_id": "abstain-unsupported-salary",
+    "question": "Show employee salaries",
+    "response": {
+      "decision": "abstain",
+      "intent": null,
+      "clarification_question": null,
+      "abstention_reason": "The approved source does not contain employee salary data."
+    },
+    "expected_state": "abstained"
+  },
+  {
+    "case_id": "provider-failure-sanitized",
+    "question": "Show net revenue by region",
+    "provider_error": true,
+    "expected_error": "Model provider request failed"
+  }
+]

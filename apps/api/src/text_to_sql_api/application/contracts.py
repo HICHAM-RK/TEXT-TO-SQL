@@ -7,6 +7,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
+from pydantic import BaseModel
+
 from text_to_sql_api.domain import (
     ExecutionAuthorization,
     SQLCandidate,
@@ -91,6 +93,7 @@ class ModelTask:
     input_text: str
     evidence: EvidenceBundle
     output_contract: str
+    output_type: type[BaseModel]
 
 
 @dataclass(frozen=True, slots=True)
