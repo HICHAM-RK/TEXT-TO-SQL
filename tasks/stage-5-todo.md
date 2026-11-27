@@ -10,4 +10,4 @@
 - [x] Cover SQL, catalog, semantic, and policy drift at authorization.
 - [x] Pass the adversarial SQL suite with zero unsafe source-planning calls.
 - [x] Complete five-axis review and update owning documentation.
-- [ ] Pass `make check`, audits, repository hygiene, and CI.
+- [x] Pass `make check`, audits, repository hygiene, and CI.
