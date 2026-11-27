@@ -8,17 +8,22 @@ import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
+from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.application.contracts import QueryLimits, QueryResult
 from text_to_sql_api.application.csv_sources import CsvSourceService
 from text_to_sql_api.application.reviewed_queries import (
     REVIEWED_JOIN_QUESTION,
+    REVIEWED_POLICY_VERSION,
     ReviewedQueryService,
 )
 from text_to_sql_api.domain import (
+    ApprovalError,
     ApprovalStatus,
     ExecutionAuthorization,
     InvalidTransitionError,
     QuerySessionState,
+    ValidationDisposition,
+    ValidationPolicy,
 )
 
 
@@ -36,6 +41,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
     )
     query_service = ReviewedQueryService(
         csv_sources=source_service,
+        validator_factory=_validator_factory(),
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -107,6 +113,77 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
 
 
 @pytest.mark.anyio
+async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
+    tmp_path: Path,
+) -> None:
+    source_service = CsvSourceService(
+        file_store=LocalCsvFileStore(
+            root=tmp_path / "uploads",
+            max_file_bytes=1024,
+            id_factory=lambda: "upload-1",
+        ),
+        adapter_factory=CsvDuckDBAdapter,
+        source_id_factory=lambda: "source-1",
+        catalog_version_factory=lambda: "catalog-v1",
+    )
+    query_service = ReviewedQueryService(
+        csv_sources=source_service,
+        validator_factory=_validator_factory(),
+        session_id_factory=lambda: "session-edit",
+        clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
+        limits=QueryLimits(timeout_seconds=2, max_rows=100),
+    )
+
+    try:
+        await source_service.upload_csv(
+            workspace_id="workspace-1",
+            submitted_filename="sales.csv",
+            content_type="text/csv",
+            content_length=None,
+            content=BytesIO(b"region,net_revenue\nNorth,1250.00\n"),
+        )
+        await source_service.review_catalog(
+            workspace_id="workspace-1",
+            source_id="source-1",
+            catalog_version="catalog-v1",
+        )
+        prepared = await query_service.start(
+            workspace_id="workspace-1",
+            source_id="source-1",
+            question="What is net revenue by region?",
+        )
+        approved = query_service.approve(
+            session_id="session-edit",
+            workspace_id="workspace-1",
+        )
+        assert prepared.candidate is not None
+        original_fingerprint = prepared.candidate.binding.candidate_fingerprint
+        assert approved.session.approval is not None
+
+        blocked = await query_service.revise_sql(
+            session_id="session-edit",
+            workspace_id="workspace-1",
+            sql="DELETE FROM uploaded_data",
+        )
+
+        assert blocked.session.state is QuerySessionState.BLOCKED
+        assert blocked.session.candidate_revision == 2
+        assert blocked.session.approval is None
+        assert blocked.validation is not None
+        assert blocked.validation.disposition is ValidationDisposition.REJECTED
+        assert blocked.candidate is not None
+        assert blocked.candidate.binding.candidate_fingerprint != original_fingerprint
+        assert blocked.result is None
+        with pytest.raises(ApprovalError):
+            query_service.approve(
+                session_id="session-edit",
+                workspace_id="workspace-1",
+            )
+    finally:
+        await source_service.close()
+
+
+@pytest.mark.anyio
 async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path) -> None:
     source_service = CsvSourceService(
         file_store=LocalCsvFileStore(
@@ -120,6 +197,7 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
     )
     query_service = ReviewedQueryService(
         csv_sources=source_service,
+        validator_factory=_validator_factory(),
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -183,6 +261,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
     )
     query_service = ReviewedQueryService(
         csv_sources=source_service,
+        validator_factory=_validator_factory(),
         session_id_factory=lambda: "session-join",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -260,6 +339,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
     )
     query_service = ReviewedQueryService(
         csv_sources=source_service,
+        validator_factory=_validator_factory(),
         session_id_factory=lambda: "session-failed",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -313,3 +393,7 @@ class FailingExecuteCsvDuckDBAdapter(CsvDuckDBAdapter):
         limits: QueryLimits,
     ) -> QueryResult:
         raise RuntimeError("synthetic execution failure")
+
+
+def _validator_factory() -> SQLGlotValidatorFactory:
+    return SQLGlotValidatorFactory(policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION))

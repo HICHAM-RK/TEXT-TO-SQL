@@ -11,11 +11,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
+from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceService
-from text_to_sql_api.application.reviewed_queries import ReviewedQueryService
+from text_to_sql_api.application.reviewed_queries import (
+    REVIEWED_POLICY_VERSION,
+    ReviewedQueryService,
+)
 from text_to_sql_api.config import Settings
+from text_to_sql_api.domain import ValidationPolicy
 
 
 def create_app(
@@ -43,6 +48,9 @@ def create_app(
     owns_csv_source_service = csv_source_service is None
     current_reviewed_query_service = reviewed_query_service or ReviewedQueryService(
         csv_sources=current_csv_source_service,
+        validator_factory=SQLGlotValidatorFactory(
+            policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
+        ),
         session_id_factory=lambda: uuid4().hex,
         clock=lambda: datetime.now(UTC),
         limits=QueryLimits(

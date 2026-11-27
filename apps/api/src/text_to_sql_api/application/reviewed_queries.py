@@ -5,10 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
-from text_to_sql_api.application.contracts import QueryLimits, QueryResult, ValidatedQuery
+from text_to_sql_api.application.contracts import QueryLimits, QueryResult
 from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
+from text_to_sql_api.application.ports import CandidateValidator
+from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
     Approval,
     EvidenceBundle,
@@ -34,8 +37,14 @@ REVIEWED_SQL = """SELECT
 FROM uploaded_data
 GROUP BY region
 ORDER BY region"""
-_SEMANTIC_VERSION = "stage2-reviewed-query-v1"
-_POLICY_VERSION = "stage2-reviewed-read-v1"
+REVIEWED_SEMANTIC_VERSION = "stage2-reviewed-query-v1"
+REVIEWED_POLICY_VERSION = "stage2-reviewed-read-v1"
+
+
+class CandidateValidatorFactory(Protocol):
+    """Build one deterministic validator bound to a resolved Data Source."""
+
+    def __call__(self, data_source: DataSourcePort) -> CandidateValidator: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,11 +83,13 @@ class ReviewedQueryService:
         self,
         *,
         csv_sources: CsvSourceService,
+        validator_factory: CandidateValidatorFactory,
         session_id_factory: Callable[[], str],
         clock: Callable[[], datetime],
         limits: QueryLimits,
     ) -> None:
         self._csv_sources = csv_sources
+        self._validator_factory = validator_factory
         self._session_id_factory = session_id_factory
         self._clock = clock
         self._limits = limits
@@ -165,29 +176,17 @@ class ReviewedQueryService:
             dialect="duckdb",
             source_id=source_id,
             catalog_version=active_source.snapshot.catalog.version,
-            semantic_version=_SEMANTIC_VERSION,
-            policy_version=_POLICY_VERSION,
+            semantic_version=REVIEWED_SEMANTIC_VERSION,
+            policy_version=REVIEWED_POLICY_VERSION,
             evidence_bundle_id=evidence.bundle_id,
             query_plan_id=plan.plan_id,
             author=SQLCandidateAuthor.USER,
         )
         session = session.prepare_candidate(candidate)
-        relationship_checks = ("approved_relationship_path",) if artifact.relationship_ids else ()
-        provisional_validation = ValidationReport.passed_for(
+        validation = await self._validator_factory(active_source.adapter).validate(
             candidate,
-            checks=(
-                "server_owned_reviewed_query",
-                "catalog_grounded_plan",
-                *relationship_checks,
-                "read_only_source_role",
-            ),
-        )
-        await active_source.adapter.explain(
-            ValidatedQuery(candidate=candidate, validation=provisional_validation)
-        )
-        validation = ValidationReport.passed_for(
-            candidate,
-            checks=(*provisional_validation.checks, "bounded_explain"),
+            plan,
+            active_source.snapshot.catalog,
         )
         session = session.record_validation(validation)
         snapshot = ReviewedQuerySnapshot(
@@ -202,6 +201,55 @@ class ReviewedQueryService:
         self._entries[session_id] = _ReviewedQueryEntry(snapshot, active_source)
         return snapshot
 
+    async def revise_sql(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        sql: str,
+    ) -> ReviewedQuerySnapshot:
+        """Create and revalidate a user-authored SQL Candidate revision."""
+
+        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        snapshot = entry.snapshot
+        if snapshot.candidate is None or snapshot.plan is None or snapshot.evidence is None:
+            raise InvalidTransitionError("Query Session has no SQL Candidate available to revise")
+
+        active_source = self._csv_sources.resolve_active(
+            workspace_id=workspace_id,
+            source_id=snapshot.candidate.binding.source_id,
+        )
+        candidate = SQLCandidate.create(
+            candidate_id=f"{session_id}-candidate-{snapshot.session.candidate_revision + 1}",
+            sql=sql,
+            dialect=snapshot.candidate.dialect,
+            source_id=snapshot.candidate.binding.source_id,
+            catalog_version=snapshot.candidate.binding.catalog_version,
+            semantic_version=snapshot.candidate.binding.semantic_version,
+            policy_version=snapshot.candidate.binding.policy_version,
+            evidence_bundle_id=snapshot.evidence.bundle_id,
+            query_plan_id=snapshot.plan.plan_id,
+            author=SQLCandidateAuthor.USER,
+        )
+        session = snapshot.session.prepare_candidate(candidate)
+        validation = await self._validator_factory(active_source.adapter).validate(
+            candidate,
+            snapshot.plan,
+            active_source.snapshot.catalog,
+        )
+        session = session.record_validation(validation)
+        entry.active_source = active_source
+        entry.snapshot = ReviewedQuerySnapshot(
+            question=snapshot.question,
+            session=session,
+            evidence=snapshot.evidence,
+            plan=snapshot.plan,
+            candidate=candidate,
+            validation=validation,
+            result=None,
+        )
+        return entry.snapshot
+
     def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
         """Grant approval for the exact current reviewed candidate."""
 
@@ -211,7 +259,7 @@ class ReviewedQueryService:
         if candidate is None or validation is None:
             raise InvalidTransitionError("Query Session has no candidate available for approval")
         approval = Approval.grant(
-            approval_id=f"{session_id}-approval-1",
+            approval_id=f"{session_id}-approval-{entry.snapshot.session.candidate_revision}",
             candidate=candidate,
             validation=validation,
             granted_at=self._clock(),
@@ -247,8 +295,8 @@ class ReviewedQueryService:
                 source_id=active_source.snapshot.source.source_id,
                 source_status=active_source.snapshot.source.status,
                 catalog_version=active_source.snapshot.catalog.version,
-                semantic_version=snapshot.candidate.binding.semantic_version,
-                policy_version=snapshot.candidate.binding.policy_version,
+                semantic_version=REVIEWED_SEMANTIC_VERSION,
+                policy_version=REVIEWED_POLICY_VERSION,
             ),
             candidate=snapshot.candidate,
             validation=snapshot.validation,
@@ -406,8 +454,11 @@ def _replace_session(
 
 
 __all__ = [
+    "CandidateValidatorFactory",
     "REVIEWED_JOIN_QUESTION",
+    "REVIEWED_POLICY_VERSION",
     "REVIEWED_QUESTION",
+    "REVIEWED_SEMANTIC_VERSION",
     "REVIEWED_SQL",
     "ReviewedQueryService",
     "ReviewedQuerySnapshot",

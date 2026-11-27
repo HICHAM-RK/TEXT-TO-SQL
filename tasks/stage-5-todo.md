@@ -6,8 +6,8 @@
 - [x] Enforce approved relationships, sensitive-field permissions, functions, and dialect.
 - [x] Enforce source capabilities before source planning.
 - [x] Apply bounded explain and row/byte resource policy.
-- [ ] Revalidate user-edited SQL and invalidate stale validation and approval.
-- [ ] Cover SQL, catalog, semantic, and policy drift at authorization.
-- [ ] Pass the adversarial SQL suite with zero unsafe source-planning calls.
-- [ ] Complete five-axis review and update owning documentation.
+- [x] Revalidate user-edited SQL and invalidate stale validation and approval.
+- [x] Cover SQL, catalog, semantic, and policy drift at authorization.
+- [x] Pass the adversarial SQL suite with zero unsafe source-planning calls.
+- [x] Complete five-axis review and update owning documentation.
 - [ ] Pass `make check`, audits, repository hygiene, and CI.
