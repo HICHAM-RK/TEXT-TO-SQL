@@ -2,6 +2,18 @@
 
 from dataclasses import dataclass
 
+DEFAULT_BLOCKED_SQL_FUNCTIONS = frozenset(
+    {
+        "glob",
+        "httpfs",
+        "postgres_scan",
+        "read_csv",
+        "read_json",
+        "read_parquet",
+        "sqlite_scan",
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class ValidationPolicy:
@@ -9,6 +21,7 @@ class ValidationPolicy:
 
     version: str
     allowed_sensitive_fields: frozenset[str] = frozenset()
+    blocked_functions: frozenset[str] = DEFAULT_BLOCKED_SQL_FUNCTIONS
     max_estimated_rows: int | None = None
     max_estimated_bytes: int | None = None
 
@@ -21,4 +34,4 @@ class ValidationPolicy:
             raise ValueError("Maximum estimated bytes must be positive")
 
 
-__all__ = ["ValidationPolicy"]
+__all__ = ["DEFAULT_BLOCKED_SQL_FUNCTIONS", "ValidationPolicy"]

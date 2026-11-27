@@ -22,7 +22,9 @@ _PASSING_CHECKS = (
     "policy_version",
     "source_capabilities",
     "single_read_statement",
+    "function_policy",
     "catalog_grounding",
+    "join_policy",
     "source_explain",
     "resource_policy",
 )
@@ -49,7 +51,7 @@ class SQLGlotCandidateValidator:
 
         provisional = ValidationReport.passed_for(
             candidate,
-            checks=_PASSING_CHECKS[:4],
+            checks=_PASSING_CHECKS[:-2],
         )
         explained = await self.data_source.explain(
             ValidatedQuery(candidate=candidate, validation=provisional)
@@ -104,6 +106,8 @@ class SQLGlotCandidateValidator:
         statement = statements[0]
         if statement.find(exp.Into) is not None or statement.find(exp.Lock) is not None:
             return "single_read_statement"
+        if _uses_blocked_function(statement, self.policy.blocked_functions):
+            return "function_policy"
 
         try:
             validate_query_plan(
@@ -130,12 +134,25 @@ class SQLGlotCandidateValidator:
             allowed_sensitive_fields=self.policy.allowed_sensitive_fields,
         ):
             return "catalog_grounding"
+        if not _joins_are_approved(statement, plan, catalog):
+            return "join_policy"
 
         return None
 
 
 def _cte_names(statement: exp.Query) -> frozenset[str]:
     return frozenset(cte.alias for cte in statement.find_all(exp.CTE))
+
+
+def _uses_blocked_function(
+    statement: exp.Query,
+    blocked_functions: frozenset[str],
+) -> bool:
+    for function in statement.find_all(exp.Func):
+        name = function.name if isinstance(function, exp.Anonymous) else function.sql_name()
+        if name.lower() in blocked_functions:
+            return True
+    return False
 
 
 def _has_unbounded_star(statement: exp.Query) -> bool:
@@ -181,6 +198,73 @@ def _columns_are_grounded(
     return not (
         accessed_fields.intersection(catalog.sensitive_fields).difference(allowed_sensitive_fields)
     )
+
+
+def _joins_are_approved(
+    statement: exp.Query,
+    plan: QueryPlan,
+    catalog: DataCatalog,
+) -> bool:
+    joins = tuple(statement.find_all(exp.Join))
+    if not joins:
+        return len(plan.relation_names) <= 1
+
+    cte_names = _cte_names(statement)
+    relation_by_alias = {
+        table.alias_or_name: table.name
+        for table in statement.find_all(exp.Table)
+        if table.name in catalog.relation_names and table.name not in cte_names
+    }
+    relationships_by_id = {
+        relationship.relationship_id: relationship for relationship in catalog.relationships
+    }
+    approved_relationship_pairs: list[frozenset[frozenset[str]]] = []
+    for relationship_id in plan.relationship_ids:
+        relationship = relationships_by_id[relationship_id]
+        if len(relationship.left_fields) != len(relationship.right_fields):
+            return False
+        approved_relationship_pairs.append(
+            frozenset(
+                frozenset(
+                    {
+                        f"{relationship.left_relation}.{left_field}",
+                        f"{relationship.right_relation}.{right_field}",
+                    }
+                )
+                for left_field, right_field in zip(
+                    relationship.left_fields,
+                    relationship.right_fields,
+                    strict=True,
+                )
+            )
+        )
+
+    for join in joins:
+        condition = join.args.get("on")
+        if not isinstance(condition, exp.Expression):
+            return False
+        if condition.find(exp.Or) is not None:
+            return False
+        join_pairs = frozenset(
+            frozenset(
+                {
+                    _qualified_column(equality.this, relation_by_alias),
+                    _qualified_column(equality.expression, relation_by_alias),
+                }
+            )
+            for equality in condition.find_all(exp.EQ)
+            if isinstance(equality.this, exp.Column) and isinstance(equality.expression, exp.Column)
+        )
+        if not any(
+            required_pairs.issubset(join_pairs) for required_pairs in approved_relationship_pairs
+        ):
+            return False
+    return True
+
+
+def _qualified_column(column: exp.Column, relation_by_alias: dict[str, str]) -> str:
+    relation = relation_by_alias.get(column.table, column.table)
+    return f"{relation}.{column.name}"
 
 
 __all__ = ["SQLGlotCandidateValidator"]
