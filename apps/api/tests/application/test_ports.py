@@ -164,8 +164,8 @@ class _AuditStoreFake:
     async def append(self, event: AuditEvent) -> None:
         del event
 
-    async def read(self, session_id: str) -> AuditTrail:
-        return AuditTrail.empty(session_id=session_id)
+    async def read(self, *, workspace_id: str, session_id: str) -> AuditTrail:
+        return AuditTrail.empty(session_id=session_id, workspace_id=workspace_id)
 
 
 _DATA_SOURCE: DataSource = _DataSourceFake()

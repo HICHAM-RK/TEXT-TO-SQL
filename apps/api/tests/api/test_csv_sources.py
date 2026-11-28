@@ -9,6 +9,7 @@ import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
+from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
@@ -186,7 +187,10 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
     }
     assert repeated_deletion.status_code == 404
     assert list((tmp_path / "uploads").rglob("*.csv")) == []
-    audit = await audit_store.read("source:source-1")
+    audit = await audit_store.read(
+        workspace_id="workspace-1",
+        session_id="source:source-1",
+    )
     assert len(audit.events) == 1
     assert audit.events[0].status == "deleted"
 
@@ -265,6 +269,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
@@ -392,7 +397,10 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
     assert replay.status_code == 409
     assert deletion.status_code == 200
     assert list((tmp_path / "uploads").rglob("*.csv")) == []
-    audit = await audit_store.read("source:source-1")
+    audit = await audit_store.read(
+        workspace_id="workspace-1",
+        session_id="source:source-1",
+    )
     assert len(audit.events) == 1
 
 
@@ -416,6 +424,7 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-abstained",

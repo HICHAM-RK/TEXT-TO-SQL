@@ -646,9 +646,9 @@ class StubAuditStore:
     async def append(self, event: AuditEvent) -> None:
         self.events.append(event)
 
-    async def read(self, session_id: str) -> AuditTrail:
-        trail = AuditTrail.empty(session_id=session_id)
+    async def read(self, *, workspace_id: str, session_id: str) -> AuditTrail:
+        trail = AuditTrail.empty(session_id=session_id, workspace_id=workspace_id)
         for event in self.events:
-            if event.session_id == session_id:
+            if event.session_id == session_id and event.workspace_id == workspace_id:
                 trail = trail.append(event)
         return trail

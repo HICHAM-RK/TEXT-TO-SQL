@@ -11,6 +11,7 @@ import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
+from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.application.contracts import QueryLimits, QueryResult
@@ -52,6 +53,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -151,6 +153,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-edit",
@@ -223,6 +226,7 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -290,6 +294,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
@@ -373,6 +378,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=audit_store,
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: "execution-failed",
         session_id_factory=lambda: "session-failed",
@@ -424,7 +430,10 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         assert failed.session.approval is not None
         assert failed.session.approval.status is ApprovalStatus.CONSUMED
         assert failed.result is None
-        trail = await audit_store.read("session-failed")
+        trail = await audit_store.read(
+            workspace_id="workspace-1",
+            session_id="session-failed",
+        )
         assert tuple(event.kind for event in trail.events[-2:]) == (
             AuditEventKind.EXECUTION_ATTEMPTED,
             AuditEventKind.EXECUTION_FAILED,
@@ -467,6 +476,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=audit_store,
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: next(event_ids),
         execution_id_factory=lambda: "execution-1",
         session_id_factory=lambda: "session-audit",
@@ -509,7 +519,10 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
             idempotency_key="audit-execution",
         )
 
-        trail = await audit_store.read("session-audit")
+        trail = await audit_store.read(
+            workspace_id="workspace-1",
+            session_id="session-audit",
+        )
         assert tuple(event.kind for event in trail.events) == (
             AuditEventKind.CANDIDATE_CREATED,
             AuditEventKind.VALIDATION_COMPLETED,
@@ -571,6 +584,7 @@ async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
         csv_sources=source_service,
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: next(session_ids),
