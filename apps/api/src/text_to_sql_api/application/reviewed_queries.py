@@ -11,6 +11,10 @@ from typing import Protocol
 from text_to_sql_api.application.contracts import (
     ExecutionClaim,
     ExecutionClaimStatus,
+    ProgressEvent,
+    ProgressEventDraft,
+    ProgressStage,
+    ProgressStatus,
     QueryLimits,
     QueryResult,
 )
@@ -20,7 +24,12 @@ from text_to_sql_api.application.errors import (
     IdempotencyConflictError,
     IdempotencyInProgressError,
 )
-from text_to_sql_api.application.ports import AuditStore, CandidateValidator, ExecutionClaimStore
+from text_to_sql_api.application.ports import (
+    AuditStore,
+    CandidateValidator,
+    ExecutionClaimStore,
+    ProgressEventStore,
+)
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
     Approval,
@@ -107,6 +116,7 @@ class ReviewedQueryService:
         validator_factory: CandidateValidatorFactory,
         audit_store: AuditStore,
         execution_claim_store: ExecutionClaimStore,
+        progress_event_store: ProgressEventStore,
         audit_event_id_factory: Callable[[], str],
         execution_id_factory: Callable[[], str],
         session_id_factory: Callable[[], str],
@@ -117,6 +127,7 @@ class ReviewedQueryService:
         self._validator_factory = validator_factory
         self._audit_store = audit_store
         self._execution_claim_store = execution_claim_store
+        self._progress_event_store = progress_event_store
         self._audit_event_id_factory = audit_event_id_factory
         self._execution_id_factory = execution_id_factory
         self._session_id_factory = session_id_factory
@@ -145,9 +156,23 @@ class ReviewedQueryService:
             session_id=session_id,
             workspace_id=workspace_id,
         ).transition_to(QuerySessionState.UNDERSTANDING)
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.UNDERSTAND,
+            status=ProgressStatus.STARTED,
+            display_message="Understanding the question",
+        )
         artifact = _reviewed_artifact(question, active_source)
         if artifact is None:
             session = session.transition_to(QuerySessionState.ABSTAINED)
+            await self._append_progress(
+                workspace_id=workspace_id,
+                session_id=session_id,
+                stage=ProgressStage.UNDERSTAND,
+                status=ProgressStatus.BLOCKED,
+                display_message="The question is unsupported or needs clarification",
+            )
             snapshot = ReviewedQuerySnapshot(
                 question=question,
                 session=session,
@@ -160,6 +185,13 @@ class ReviewedQueryService:
             self._entries[session_id] = _ReviewedQueryEntry(snapshot, active_source)
             return snapshot
 
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.UNDERSTAND,
+            status=ProgressStatus.COMPLETED,
+            display_message="Question understood",
+        )
         session = session.transition_to(QuerySessionState.RETRIEVING)
         evidence = EvidenceBundle(
             bundle_id=f"{session_id}-evidence-1",
@@ -185,6 +217,14 @@ class ReviewedQueryService:
                 ),
             ),
         )
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.RETRIEVE,
+            status=ProgressStatus.COMPLETED,
+            display_message="Approved evidence retrieved",
+            artifact_reference=f"evidence:{evidence.bundle_id}",
+        )
 
         session = session.transition_to(QuerySessionState.PLANNING)
         plan = validate_query_plan(
@@ -199,6 +239,14 @@ class ReviewedQueryService:
             ),
             active_source.snapshot.catalog,
         )
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.PLAN,
+            status=ProgressStatus.COMPLETED,
+            display_message="A catalog-grounded query plan is ready",
+            artifact_reference=f"plan:{plan.plan_id}",
+        )
         candidate = SQLCandidate.create(
             candidate_id=f"{session_id}-candidate-1",
             sql=artifact.sql,
@@ -212,12 +260,26 @@ class ReviewedQueryService:
             author=SQLCandidateAuthor.USER,
         )
         session = session.prepare_candidate(candidate)
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.VALIDATE,
+            status=ProgressStatus.STARTED,
+            display_message="Validating the SQL candidate",
+            artifact_reference=f"candidate:{candidate.candidate_id}",
+        )
         validation = await self._validator_factory(active_source.adapter).validate(
             candidate,
             plan,
             active_source.snapshot.catalog,
         )
         session = session.record_validation(validation)
+        await self._append_validation_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            candidate=candidate,
+            validation=validation,
+        )
         await self._append_audit(
             session_id=session_id,
             workspace_id=workspace_id,
@@ -279,12 +341,26 @@ class ReviewedQueryService:
             author=SQLCandidateAuthor.USER,
         )
         session = snapshot.session.prepare_candidate(candidate)
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.VALIDATE,
+            status=ProgressStatus.STARTED,
+            display_message="Validating the revised SQL candidate",
+            artifact_reference=f"candidate:{candidate.candidate_id}",
+        )
         validation = await self._validator_factory(active_source.adapter).validate(
             candidate,
             snapshot.plan,
             active_source.snapshot.catalog,
         )
         session = session.record_validation(validation)
+        await self._append_validation_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            candidate=candidate,
+            validation=validation,
+        )
         await self._append_audit(
             session_id=session_id,
             workspace_id=workspace_id,
@@ -338,6 +414,14 @@ class ReviewedQueryService:
             binding=candidate.binding,
             execution_id=None,
             status=approval.status.value,
+        )
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.AWAIT_APPROVAL,
+            status=ProgressStatus.COMPLETED,
+            display_message="Approval granted for the exact validated candidate",
+            artifact_reference=f"approval:{approval.approval_id}",
         )
         entry.snapshot = _replace_session(entry.snapshot, session)
         return entry.snapshot
@@ -439,6 +523,13 @@ class ReviewedQueryService:
                 execution_id=None,
                 status="not_ready",
             )
+            await self._append_progress(
+                workspace_id=workspace_id,
+                session_id=session_id,
+                stage=ProgressStage.EXECUTE,
+                status=ProgressStatus.BLOCKED,
+                display_message="Execution is blocked until validation and approval are current",
+            )
             raise InvalidTransitionError("Query Session is not ready for execution")
 
         active_source = self._csv_sources.resolve_active(
@@ -470,6 +561,14 @@ class ReviewedQueryService:
             execution_id=execution_id,
             status="attempted",
         )
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.EXECUTE,
+            status=ProgressStatus.STARTED,
+            display_message="Executing the approved bounded query",
+            artifact_reference=f"execution:{execution_id}",
+        )
         executing = snapshot.session.begin_execution(authorization)
         entry.snapshot = _replace_session(snapshot, executing)
         try:
@@ -483,6 +582,14 @@ class ReviewedQueryService:
                 binding=snapshot.candidate.binding,
                 execution_id=execution_id,
                 status="failed",
+            )
+            await self._append_progress(
+                workspace_id=workspace_id,
+                session_id=session_id,
+                stage=ProgressStage.EXECUTE,
+                status=ProgressStatus.FAILED,
+                display_message="Execution failed without exposing private source details",
+                artifact_reference=f"execution:{execution_id}",
             )
             entry.snapshot = _replace_session(
                 entry.snapshot,
@@ -499,6 +606,14 @@ class ReviewedQueryService:
             binding=snapshot.candidate.binding,
             execution_id=execution_id,
             status="succeeded",
+        )
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.EXECUTE,
+            status=ProgressStatus.COMPLETED,
+            display_message="Execution completed within the configured limits",
+            artifact_reference=f"execution:{execution_id}",
         )
         entry.snapshot = ReviewedQuerySnapshot(
             question=snapshot.question,
@@ -529,6 +644,24 @@ class ReviewedQueryService:
             session_id=session_id,
             workspace_id=workspace_id,
         ).snapshot
+
+    async def progress_after(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        after_event_id: int | None,
+        limit: int = 100,
+    ) -> tuple[ProgressEvent, ...]:
+        """Read a bounded safe progress suffix for an owned Query Session."""
+
+        self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        return await self._progress_event_store.read_after(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            after_event_id=after_event_id,
+            limit=limit,
+        )
 
     def _entry_for(self, *, session_id: str, workspace_id: str) -> _ReviewedQueryEntry:
         entry = self._entries.get(session_id)
@@ -567,6 +700,68 @@ class ReviewedQueryService:
                 policy_version=binding.policy_version if binding is not None else None,
                 execution_id=execution_id,
                 status=status,
+            )
+        )
+
+    async def _append_validation_progress(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        candidate: SQLCandidate,
+        validation: ValidationReport,
+    ) -> None:
+        passed = validation.disposition.value == "passed"
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.VALIDATE,
+            status=ProgressStatus.COMPLETED if passed else ProgressStatus.BLOCKED,
+            display_message=(
+                "Deterministic validation passed"
+                if passed
+                else "Deterministic validation blocked this candidate"
+            ),
+            artifact_reference=f"candidate:{candidate.candidate_id}",
+        )
+        if not passed:
+            return
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.EXPLAIN,
+            status=ProgressStatus.COMPLETED,
+            display_message="Safety checks and query evidence are ready for review",
+            artifact_reference=f"candidate:{candidate.candidate_id}",
+        )
+        await self._append_progress(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            stage=ProgressStage.AWAIT_APPROVAL,
+            status=ProgressStatus.AWAITING_APPROVAL,
+            display_message="Waiting for explicit approval",
+            artifact_reference=f"candidate:{candidate.candidate_id}",
+        )
+
+    async def _append_progress(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        stage: ProgressStage,
+        status: ProgressStatus,
+        display_message: str,
+        artifact_reference: str | None = None,
+    ) -> None:
+        await self._progress_event_store.append(
+            ProgressEventDraft(
+                workspace_id=workspace_id,
+                session_id=session_id,
+                stage=stage,
+                status=status,
+                display_message=display_message,
+                occurred_at=self._clock(),
+                artifact_reference=artifact_reference,
             )
         )
 

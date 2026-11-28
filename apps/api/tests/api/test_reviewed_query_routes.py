@@ -10,6 +10,7 @@ import pytest
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
+from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
@@ -42,6 +43,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         ),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -130,6 +132,24 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                 json={"workspace_id": "workspace-1"},
                 headers={"Idempotency-Key": "run-session-1-again"},
             )
+            events = await client.get(
+                "/api/v1/query-sessions/session-1/events",
+                params={"workspace_id": "workspace-1", "follow": "false"},
+            )
+            resumed_events = await client.get(
+                "/api/v1/query-sessions/session-1/events",
+                params={"workspace_id": "workspace-1", "follow": "false"},
+                headers={"Last-Event-ID": "1"},
+            )
+            cross_workspace_events = await client.get(
+                "/api/v1/query-sessions/session-1/events",
+                params={"workspace_id": "workspace-2", "follow": "false"},
+            )
+            invalid_cursor = await client.get(
+                "/api/v1/query-sessions/session-1/events",
+                params={"workspace_id": "workspace-1", "follow": "false"},
+                headers={"Last-Event-ID": "not-an-event"},
+            )
     finally:
         await source_service.close()
 
@@ -188,6 +208,20 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     assert idempotent_replay.status_code == 200
     assert idempotent_replay.json() == execution.json()
     assert replay.status_code == 409
+    assert events.status_code == 200
+    assert events.headers["content-type"].startswith("text/event-stream")
+    assert events.headers["cache-control"] == "no-cache, no-store"
+    assert "id: 1\nevent: progress\n" in events.text
+    assert '"stage":"understand"' in events.text
+    assert '"stage":"execute"' in events.text
+    assert '"status":"completed"' in events.text
+    assert '"rows"' not in events.text
+    assert "1250.00" not in events.text
+    assert resumed_events.status_code == 200
+    assert "id: 1\n" not in resumed_events.text
+    assert "id: 2\n" in resumed_events.text
+    assert cross_workspace_events.status_code == 404
+    assert invalid_cursor.status_code == 400
     assert export.status_code == 200
     assert export.headers["content-type"].startswith("text/csv")
     assert export.headers["content-disposition"] == 'attachment; filename="query-result.csv"'

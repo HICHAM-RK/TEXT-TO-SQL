@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+from collections.abc import AsyncIterator
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel
+from starlette.responses import StreamingResponse
 
+from text_to_sql_api.application.contracts import ProgressEvent
 from text_to_sql_api.application.errors import (
     IdempotencyConflictError,
     IdempotencyInProgressError,
@@ -238,6 +243,54 @@ def get_reviewed_query(
     return _response_from(snapshot)
 
 
+@router.get("/query-sessions/{session_id}/events")
+async def stream_reviewed_query_events(
+    session_id: str,
+    workspace_id: str,
+    request: Request,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    follow: bool = True,
+) -> StreamingResponse:
+    """Replay and optionally follow safe ordered Query Session progress."""
+
+    after_event_id = _parse_last_event_id(last_event_id)
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        initial_events = await service.progress_after(
+            session_id=session_id,
+            workspace_id=workspace_id,
+            after_event_id=after_event_id,
+        )
+    except LookupError:
+        raise _not_found() from None
+
+    async def event_stream() -> AsyncIterator[str]:
+        cursor = after_event_id or 0
+        pending = initial_events
+        while True:
+            for event in pending:
+                cursor = event.event_id
+                yield _sse_progress_event(event)
+            if not follow or await request.is_disconnected():
+                return
+            yield ": heartbeat\n\n"
+            await asyncio.sleep(1)
+            pending = await service.progress_after(
+                session_id=session_id,
+                workspace_id=workspace_id,
+                after_event_id=cursor,
+            )
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-store",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @router.get("/query-sessions/{session_id}/export.csv")
 def export_reviewed_query(
     session_id: str,
@@ -268,6 +321,38 @@ def _not_found() -> HTTPException:
         status_code=status.HTTP_404_NOT_FOUND,
         detail="Query Session was not found in this workspace",
     )
+
+
+def _parse_last_event_id(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Last-Event-ID must be a non-negative integer",
+        ) from None
+    if parsed < 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Last-Event-ID must be a non-negative integer",
+        )
+    return parsed
+
+
+def _sse_progress_event(event: ProgressEvent) -> str:
+    data = json.dumps(
+        {
+            "stage": event.stage.value,
+            "status": event.status.value,
+            "display_message": event.display_message,
+            "artifact_reference": event.artifact_reference,
+            "occurred_at": event.occurred_at.isoformat(),
+        },
+        separators=(",", ":"),
+    )
+    return f"id: {event.event_id}\nevent: progress\ndata: {data}\n\n"
 
 
 def _conflict(error: Exception) -> HTTPException:

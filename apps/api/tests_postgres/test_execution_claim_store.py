@@ -23,7 +23,18 @@ from text_to_sql_api.adapters.postgres_execution_claims import (
     ClaimConnectionFactory,
     PostgresExecutionClaimStore,
 )
-from text_to_sql_api.application.contracts import ExecutionClaim, ExecutionClaimStatus
+from text_to_sql_api.adapters.postgres_progress import (
+    AsyncProgressConnection,
+    PostgresProgressEventStore,
+    ProgressConnectionFactory,
+)
+from text_to_sql_api.application.contracts import (
+    ExecutionClaim,
+    ExecutionClaimStatus,
+    ProgressEventDraft,
+    ProgressStage,
+    ProgressStatus,
+)
 from text_to_sql_api.application.errors import IdempotencyConflictError
 from text_to_sql_api.domain import (
     AuditActorType,
@@ -62,13 +73,23 @@ def _audit_connection_factory() -> AuditConnectionFactory:
     return factory
 
 
+def _progress_connection_factory() -> ProgressConnectionFactory:
+    @asynccontextmanager
+    async def factory() -> AsyncIterator[AsyncProgressConnection]:
+        async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+            yield cast(AsyncProgressConnection, connection)
+
+    return factory
+
+
 async def _reset_database() -> None:
     migration_sql = MIGRATION_PATH.read_text(encoding="utf-8")
     async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
         await connection.execute("CREATE SCHEMA IF NOT EXISTS app_metadata")
         await connection.execute(migration_sql)
         await connection.execute(
-            "TRUNCATE app_metadata.execution_claims, app_metadata.audit_events"
+            "TRUNCATE app_metadata.execution_claims, app_metadata.audit_events, "
+            "app_metadata.progress_events RESTART IDENTITY"
         )
 
 
@@ -230,4 +251,68 @@ async def test_audit_store_is_append_only_ordered_and_workspace_scoped() -> None
                 event_id="event-too-old",
                 occurred_at=first.occurred_at - timedelta(seconds=1),
             )
+        )
+
+
+@pytest.mark.anyio
+async def test_progress_store_replays_ordered_workspace_scoped_suffixes() -> None:
+    await _reset_database()
+    store = PostgresProgressEventStore(connection_factory=_progress_connection_factory())
+    now = datetime(2026, 11, 28, 12, tzinfo=UTC)
+    first = await store.append(
+        ProgressEventDraft(
+            workspace_id="workspace-1",
+            session_id="session-progress",
+            stage=ProgressStage.UNDERSTAND,
+            status=ProgressStatus.STARTED,
+            display_message="Understanding the question",
+            occurred_at=now,
+        )
+    )
+    second = await store.append(
+        ProgressEventDraft(
+            workspace_id="workspace-1",
+            session_id="session-progress",
+            stage=ProgressStage.RETRIEVE,
+            status=ProgressStatus.COMPLETED,
+            display_message="Evidence retrieved",
+            occurred_at=now + timedelta(seconds=1),
+            artifact_reference="evidence:bundle-1",
+        )
+    )
+    await store.append(
+        ProgressEventDraft(
+            workspace_id="workspace-2",
+            session_id="session-progress",
+            stage=ProgressStage.UNDERSTAND,
+            status=ProgressStatus.COMPLETED,
+            display_message="Question understood",
+            occurred_at=now,
+        )
+    )
+
+    all_events = await store.read_after(
+        workspace_id="workspace-1",
+        session_id="session-progress",
+        after_event_id=None,
+        limit=100,
+    )
+    resumed = await store.read_after(
+        workspace_id="workspace-1",
+        session_id="session-progress",
+        after_event_id=first.event_id,
+        limit=100,
+    )
+
+    assert all_events == (first, second)
+    assert resumed == (second,)
+    assert first.event_id < second.event_id
+    assert "row" not in first.display_message.casefold()
+
+    with pytest.raises(ValueError, match="between"):
+        await store.read_after(
+            workspace_id="workspace-1",
+            session_id="session-progress",
+            after_event_id=None,
+            limit=101,
         )

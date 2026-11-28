@@ -174,8 +174,11 @@ replays its response, reuse for a different command conflicts, and an in-flight 
 never executed again automatically. The initial process-local claim store will be replaced by the
 durable PostgreSQL execution-claim adapter before Stage 6 is complete.
 
-SSE events contain stage, status, display message, artifact references, and timestamp—never hidden
-reasoning or private rows.
+SSE events use monotonic numeric IDs and contain only stage, status, display message, artifact
+references, and timestamp—never hidden reasoning or private rows. `Last-Event-ID` resumes strictly
+after the acknowledged event within the same workspace and Query Session. The endpoint emits comment
+heartbeats while following live progress; a finite replay mode is available for deterministic clients
+and tests.
 
 During Stage 2, a CSV source remains in `reviewing` while files are added. Each
 addition creates a new immutable catalog version and may return structural

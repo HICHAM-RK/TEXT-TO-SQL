@@ -94,6 +94,10 @@ Idempotency keys are hashed before entering persistence. PostgreSQL claim acquis
 transaction-scoped lock over the workspace and key digest, so concurrent processes cannot consume the
 same approval twice. An explicit unknown/in-flight outcome remains non-retryable until reconciled.
 
+Progress events are an allow-listed projection rather than workflow traces. They contain a stage,
+status, safe display message, optional artifact identifier, and timestamp. SSE replay always applies
+both workspace and Query Session filters, and `Last-Event-ID` is parsed as a non-negative integer.
+
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 
 ## Threat-to-control map

@@ -15,6 +15,8 @@ from text_to_sql_api.application.contracts import (
     IndexRecord,
     ModelResponse,
     ModelTask,
+    ProgressEvent,
+    ProgressEventDraft,
     QueryLimits,
     QueryResult,
     RetrievalQuery,
@@ -168,6 +170,22 @@ class ExecutionClaimStore(Protocol):
     ) -> ExecutionClaim: ...
 
 
+@runtime_checkable
+class ProgressEventStore(Protocol):
+    """Append and replay ordered, workspace-scoped progress events."""
+
+    async def append(self, draft: ProgressEventDraft) -> ProgressEvent: ...
+
+    async def read_after(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        after_event_id: int | None,
+        limit: int,
+    ) -> tuple[ProgressEvent, ...]: ...
+
+
 __all__ = [
     "AuditStore",
     "CandidateValidator",
@@ -177,5 +195,6 @@ __all__ = [
     "EmbeddingProvider",
     "ExecutionClaimStore",
     "ModelProvider",
+    "ProgressEventStore",
     "RetrievalStore",
 ]

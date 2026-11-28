@@ -19,6 +19,7 @@ from text_to_sql_api.domain.evidence import EvidenceBundle, EvidenceKind
 
 type ScalarValue = str | int | float | bool | date | datetime | Decimal | None
 MAX_RETRIEVAL_RESULTS = 50
+MAX_PROGRESS_EVENTS = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +97,55 @@ class ExecutionClaimDecision:
 
     claim: ExecutionClaim
     acquired: bool
+
+
+class ProgressStage(StrEnum):
+    """Safe workflow stage names exposed to clients."""
+
+    UNDERSTAND = "understand"
+    RETRIEVE = "retrieve"
+    PLAN = "plan"
+    VALIDATE = "validate"
+    EXPLAIN = "explain"
+    AWAIT_APPROVAL = "await_approval"
+    EXECUTE = "execute"
+
+
+class ProgressStatus(StrEnum):
+    """Allow-listed client-visible status for a progress event."""
+
+    STARTED = "started"
+    COMPLETED = "completed"
+    BLOCKED = "blocked"
+    FAILED = "failed"
+    AWAITING_APPROVAL = "awaiting_approval"
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressEventDraft:
+    """Privacy-shaped progress event awaiting an ordered store identifier."""
+
+    workspace_id: str
+    session_id: str
+    stage: ProgressStage
+    status: ProgressStatus
+    display_message: str
+    occurred_at: datetime
+    artifact_reference: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressEvent:
+    """Persisted ordered progress event safe for SSE replay."""
+
+    event_id: int
+    workspace_id: str
+    session_id: str
+    stage: ProgressStage
+    status: ProgressStatus
+    display_message: str
+    occurred_at: datetime
+    artifact_reference: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,10 +261,15 @@ __all__ = [
     "ExplainResult",
     "HealthStatus",
     "IndexRecord",
+    "MAX_PROGRESS_EVENTS",
     "MAX_RETRIEVAL_RESULTS",
     "ModelResponse",
     "ModelTask",
     "ModelUsage",
+    "ProgressEvent",
+    "ProgressEventDraft",
+    "ProgressStage",
+    "ProgressStatus",
     "QueryLimits",
     "QueryResult",
     "RetrievalQuery",
