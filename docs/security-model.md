@@ -90,6 +90,10 @@ String matching alone is never the safety boundary. Database permissions remain 
 
 Audit every candidate, validation, approval, blocked execution, attempted execution, and deletion. Audit records are append-only at the application boundary and carry actor, timestamp, workspace, source, artifact versions, and sanitized outcome.
 
+Idempotency keys are hashed before entering persistence. PostgreSQL claim acquisition uses a
+transaction-scoped lock over the workspace and key digest, so concurrent processes cannot consume the
+same approval twice. An explicit unknown/in-flight outcome remains non-retryable until reconciled.
+
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 
 ## Threat-to-control map

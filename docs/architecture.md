@@ -141,6 +141,12 @@ Appends domain audit events and reads reconstructed query-session history. It re
 
 The Stage 2 local slice uses a process-local implementation for typed source-deletion events. Durable query-session and execution audit persistence remains Stage 6 work; the process-local store must not be presented as durable history.
 
+Stage 6 stores application metadata under the restricted `app_metadata` schema. Execution claims
+retain only a SHA-256 digest of the client idempotency key, the request fingerprint, sanitized state,
+and timestamps. Audit events are append-only and workspace-scoped; each event records an allow-listed
+actor category plus the source and catalog/semantic/policy versions relevant to the candidate. Raw
+rows, credentials, and arbitrary payloads are absent from both schemas.
+
 ## API shape
 
 Representative commands:

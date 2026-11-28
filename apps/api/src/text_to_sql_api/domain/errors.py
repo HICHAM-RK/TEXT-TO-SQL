@@ -47,3 +47,7 @@ class OutOfOrderAuditEventError(DomainError):
 
 class AuditSessionMismatchError(DomainError):
     """Raised when an Audit Event belongs to a different Query Session."""
+
+
+class AuditWorkspaceMismatchError(DomainError):
+    """Raised when an Audit Event belongs to a different workspace."""

@@ -2,26 +2,32 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from text_to_sql_api.application.contracts import QueryLimits, QueryResult
+from text_to_sql_api.application.contracts import (
+    ExecutionClaim,
+    ExecutionClaimStatus,
+    QueryLimits,
+    QueryResult,
+)
 from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
 from text_to_sql_api.application.errors import (
     IdempotencyConflictError,
     IdempotencyInProgressError,
 )
-from text_to_sql_api.application.ports import AuditStore, CandidateValidator
+from text_to_sql_api.application.ports import AuditStore, CandidateValidator, ExecutionClaimStore
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
     Approval,
+    AuditActorType,
     AuditEvent,
     AuditEventKind,
+    CandidateBinding,
     DomainError,
     EvidenceBundle,
     EvidenceKind,
@@ -85,12 +91,10 @@ class _ReviewedArtifact:
     selected_fields: tuple[str, ...]
 
 
-@dataclass(slots=True)
-class _ExecutionClaim:
-    request_fingerprint: str
-    completed_snapshot: ReviewedQuerySnapshot | None = None
-    deterministic_error_type: type[DomainError] | None = None
-    deterministic_error_message: str | None = None
+@dataclass(frozen=True, slots=True)
+class _ExecutionOutcome:
+    snapshot: ReviewedQuerySnapshot
+    execution_id: str
 
 
 class ReviewedQueryService:
@@ -102,6 +106,7 @@ class ReviewedQueryService:
         csv_sources: CsvSourceService,
         validator_factory: CandidateValidatorFactory,
         audit_store: AuditStore,
+        execution_claim_store: ExecutionClaimStore,
         audit_event_id_factory: Callable[[], str],
         execution_id_factory: Callable[[], str],
         session_id_factory: Callable[[], str],
@@ -111,14 +116,13 @@ class ReviewedQueryService:
         self._csv_sources = csv_sources
         self._validator_factory = validator_factory
         self._audit_store = audit_store
+        self._execution_claim_store = execution_claim_store
         self._audit_event_id_factory = audit_event_id_factory
         self._execution_id_factory = execution_id_factory
         self._session_id_factory = session_id_factory
         self._clock = clock
         self._limits = limits
         self._entries: dict[str, _ReviewedQueryEntry] = {}
-        self._execution_claims: dict[tuple[str, str], _ExecutionClaim] = {}
-        self._execution_claim_lock = asyncio.Lock()
 
     async def start(
         self,
@@ -216,17 +220,19 @@ class ReviewedQueryService:
         session = session.record_validation(validation)
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.USER,
             kind=AuditEventKind.CANDIDATE_CREATED,
-            source_id=source_id,
-            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            binding=candidate.binding,
             execution_id=None,
             status=candidate.author.value,
         )
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.SYSTEM,
             kind=AuditEventKind.VALIDATION_COMPLETED,
-            source_id=source_id,
-            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            binding=candidate.binding,
             execution_id=None,
             status=validation.disposition.value,
         )
@@ -281,17 +287,19 @@ class ReviewedQueryService:
         session = session.record_validation(validation)
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.USER,
             kind=AuditEventKind.CANDIDATE_CREATED,
-            source_id=candidate.binding.source_id,
-            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            binding=candidate.binding,
             execution_id=None,
             status=candidate.author.value,
         )
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.SYSTEM,
             kind=AuditEventKind.VALIDATION_COMPLETED,
-            source_id=candidate.binding.source_id,
-            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            binding=candidate.binding,
             execution_id=None,
             status=validation.disposition.value,
         )
@@ -324,9 +332,10 @@ class ReviewedQueryService:
         session = entry.snapshot.session.record_approval(approval)
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.USER,
             kind=AuditEventKind.APPROVAL_GRANTED,
-            source_id=candidate.binding.source_id,
-            candidate_fingerprint=candidate.binding.candidate_fingerprint,
+            binding=candidate.binding,
             execution_id=None,
             status=approval.status.value,
         )
@@ -351,42 +360,58 @@ class ReviewedQueryService:
             workspace_id=workspace_id,
             snapshot=entry.snapshot,
         )
-        claim_key = (workspace_id, idempotency_key)
-        async with self._execution_claim_lock:
-            claim = self._execution_claims.get(claim_key)
-            if claim is None:
-                claim = _ExecutionClaim(request_fingerprint=request_fingerprint)
-                self._execution_claims[claim_key] = claim
-            elif claim.request_fingerprint != request_fingerprint:
-                raise IdempotencyConflictError(
-                    "Idempotency key is already bound to a different execution command"
-                )
-            elif claim.completed_snapshot is not None:
-                return claim.completed_snapshot
-            elif claim.deterministic_error_type is not None:
-                raise claim.deterministic_error_type(
-                    claim.deterministic_error_message or "Execution command was rejected"
-                )
-            else:
-                raise IdempotencyInProgressError(
-                    "Execution command is still in progress or its outcome is unknown"
-                )
+        key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        claimed_at = self._clock()
+        decision = await self._execution_claim_store.claim(
+            ExecutionClaim(
+                workspace_id=workspace_id,
+                key_hash=key_hash,
+                request_fingerprint=request_fingerprint,
+                session_id=session_id,
+                status=ExecutionClaimStatus.IN_FLIGHT,
+                created_at=claimed_at,
+                updated_at=claimed_at,
+            )
+        )
+        claim = decision.claim
+        if claim.request_fingerprint != request_fingerprint:
+            raise IdempotencyConflictError(
+                "Idempotency key is already bound to a different execution command"
+            )
+        if not decision.acquired:
+            if claim.status is ExecutionClaimStatus.COMPLETED:
+                return entry.snapshot
+            if claim.status is ExecutionClaimStatus.REJECTED:
+                raise _replayed_domain_error(claim.rejection_type, claim.rejection_message)
+            raise IdempotencyInProgressError(
+                "Execution command is still in progress or its outcome is unknown"
+            )
 
         try:
-            completed = await self._execute_once(
+            outcome = await self._execute_once(
                 session_id=session_id,
                 workspace_id=workspace_id,
                 entry=entry,
             )
         except DomainError as error:
-            async with self._execution_claim_lock:
-                claim.deterministic_error_type = type(error)
-                claim.deterministic_error_message = str(error)
+            await self._execution_claim_store.reject(
+                workspace_id=workspace_id,
+                key_hash=key_hash,
+                request_fingerprint=request_fingerprint,
+                rejection_type=type(error).__name__,
+                rejection_message=str(error),
+                rejected_at=self._clock(),
+            )
             raise
 
-        async with self._execution_claim_lock:
-            claim.completed_snapshot = completed
-        return completed
+        await self._execution_claim_store.complete(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            execution_id=outcome.execution_id,
+            completed_at=self._clock(),
+        )
+        return outcome.snapshot
 
     async def _execute_once(
         self,
@@ -394,7 +419,7 @@ class ReviewedQueryService:
         session_id: str,
         workspace_id: str,
         entry: _ReviewedQueryEntry,
-    ) -> ReviewedQuerySnapshot:
+    ) -> _ExecutionOutcome:
         """Consume one exact approval and execute through the Data Source boundary."""
 
         snapshot = entry.snapshot
@@ -407,11 +432,10 @@ class ReviewedQueryService:
             candidate = snapshot.candidate
             await self._append_audit(
                 session_id=session_id,
+                workspace_id=workspace_id,
+                actor_type=AuditActorType.USER,
                 kind=AuditEventKind.EXECUTION_BLOCKED,
-                source_id=(candidate.binding.source_id if candidate is not None else None),
-                candidate_fingerprint=(
-                    candidate.binding.candidate_fingerprint if candidate is not None else None
-                ),
+                binding=candidate.binding if candidate is not None else None,
                 execution_id=None,
                 status="not_ready",
             )
@@ -439,9 +463,10 @@ class ReviewedQueryService:
             raise ValueError("Generated execution identifier is invalid")
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.USER,
             kind=AuditEventKind.EXECUTION_ATTEMPTED,
-            source_id=snapshot.candidate.binding.source_id,
-            candidate_fingerprint=snapshot.candidate.binding.candidate_fingerprint,
+            binding=snapshot.candidate.binding,
             execution_id=execution_id,
             status="attempted",
         )
@@ -452,9 +477,10 @@ class ReviewedQueryService:
         except Exception:
             await self._append_audit(
                 session_id=session_id,
+                workspace_id=workspace_id,
+                actor_type=AuditActorType.SYSTEM,
                 kind=AuditEventKind.EXECUTION_FAILED,
-                source_id=snapshot.candidate.binding.source_id,
-                candidate_fingerprint=snapshot.candidate.binding.candidate_fingerprint,
+                binding=snapshot.candidate.binding,
                 execution_id=execution_id,
                 status="failed",
             )
@@ -467,9 +493,10 @@ class ReviewedQueryService:
         completed = executing.transition_to(QuerySessionState.SUCCEEDED)
         await self._append_audit(
             session_id=session_id,
+            workspace_id=workspace_id,
+            actor_type=AuditActorType.SYSTEM,
             kind=AuditEventKind.EXECUTION_SUCCEEDED,
-            source_id=snapshot.candidate.binding.source_id,
-            candidate_fingerprint=snapshot.candidate.binding.candidate_fingerprint,
+            binding=snapshot.candidate.binding,
             execution_id=execution_id,
             status="succeeded",
         )
@@ -482,7 +509,7 @@ class ReviewedQueryService:
             validation=snapshot.validation,
             result=result,
         )
-        return entry.snapshot
+        return _ExecutionOutcome(snapshot=entry.snapshot, execution_id=execution_id)
 
     def export_csv(self, *, session_id: str, workspace_id: str) -> bytes:
         """Serialize only a completed bounded result with formula safeguards."""
@@ -513,9 +540,10 @@ class ReviewedQueryService:
         self,
         *,
         session_id: str,
+        workspace_id: str,
+        actor_type: AuditActorType,
         kind: AuditEventKind,
-        source_id: str | None,
-        candidate_fingerprint: str | None,
+        binding: CandidateBinding | None,
         execution_id: str | None,
         status: str,
     ) -> None:
@@ -526,10 +554,17 @@ class ReviewedQueryService:
             AuditEvent(
                 event_id=event_id,
                 session_id=session_id,
+                workspace_id=workspace_id,
+                actor_type=actor_type,
                 kind=kind,
                 occurred_at=self._clock(),
-                source_id=source_id,
-                candidate_fingerprint=candidate_fingerprint,
+                source_id=binding.source_id if binding is not None else None,
+                candidate_fingerprint=(
+                    binding.candidate_fingerprint if binding is not None else None
+                ),
+                catalog_version=binding.catalog_version if binding is not None else None,
+                semantic_version=binding.semantic_version if binding is not None else None,
+                policy_version=binding.policy_version if binding is not None else None,
                 execution_id=execution_id,
                 status=status,
             )
@@ -561,6 +596,16 @@ def _execution_request_fingerprint(
         )
     )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _replayed_domain_error(
+    rejection_type: str | None,
+    rejection_message: str | None,
+) -> DomainError:
+    message = rejection_message or "Execution command was rejected"
+    if rejection_type == InvalidTransitionError.__name__:
+        return InvalidTransitionError(message)
+    return DomainError(message)
 
 
 def _reviewed_artifact(

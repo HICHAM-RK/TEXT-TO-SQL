@@ -1,4 +1,4 @@
-.PHONY: help install install-api install-web dev-api dev-web floor lint-api test-api eval-smoke lint-web build-web doctor-web check-links audit check compose-up compose-test-up compose-down
+.PHONY: help install install-api install-web dev-api dev-web floor lint-api test-api test-postgres eval-smoke lint-web build-web doctor-web check-links audit check compose-up compose-test-up compose-down
 
 help:
 	@echo "install          Install backend and frontend dependencies"
@@ -30,10 +30,13 @@ floor:
 lint-api:
 	cd apps/api && uv run ruff check .
 	cd apps/api && uv run ruff format --check .
-	cd apps/api && uv run mypy src tests
+	cd apps/api && uv run mypy src tests tests_postgres
 
 test-api:
-	cd apps/api && uv run pytest
+	bash scripts/run_postgres_contract_tests.sh
+
+test-postgres:
+	bash scripts/run_postgres_contract_tests.sh
 
 eval-smoke:
 	cd apps/api && uv run pytest -m eval_smoke --no-cov

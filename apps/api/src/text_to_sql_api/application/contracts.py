@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -63,6 +64,38 @@ class QueryResult:
     columns: tuple[str, ...]
     rows: tuple[tuple[ScalarValue, ...], ...]
     is_truncated: bool
+
+
+class ExecutionClaimStatus(StrEnum):
+    """Durable outcome state for one idempotent execution command."""
+
+    IN_FLIGHT = "in_flight"
+    COMPLETED = "completed"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionClaim:
+    """Privacy-safe binding between a hashed key and one execution command."""
+
+    workspace_id: str
+    key_hash: str
+    request_fingerprint: str
+    session_id: str
+    status: ExecutionClaimStatus
+    created_at: datetime
+    updated_at: datetime
+    execution_id: str | None = None
+    rejection_type: str | None = None
+    rejection_message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionClaimDecision:
+    """Atomic claim result distinguishing acquisition from an existing record."""
+
+    claim: ExecutionClaim
+    acquired: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +204,9 @@ __all__ = [
     "CredentialMaterial",
     "CredentialReference",
     "Embedding",
+    "ExecutionClaim",
+    "ExecutionClaimDecision",
+    "ExecutionClaimStatus",
     "ExecutionAuthorization",
     "ExplainResult",
     "HealthStatus",

@@ -1,5 +1,6 @@
 """Small provider-neutral interfaces at application seams."""
 
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Protocol, runtime_checkable
 
@@ -7,6 +8,8 @@ from text_to_sql_api.application.contracts import (
     CredentialMaterial,
     CredentialReference,
     Embedding,
+    ExecutionClaim,
+    ExecutionClaimDecision,
     ExplainResult,
     HealthStatus,
     IndexRecord,
@@ -134,7 +137,35 @@ class AuditStore(Protocol):
 
     async def append(self, event: AuditEvent) -> None: ...
 
-    async def read(self, session_id: str) -> AuditTrail: ...
+    async def read(self, *, workspace_id: str, session_id: str) -> AuditTrail: ...
+
+
+@runtime_checkable
+class ExecutionClaimStore(Protocol):
+    """Atomically retain hashed idempotency claims and sanitized outcomes."""
+
+    async def claim(self, proposed: ExecutionClaim) -> ExecutionClaimDecision: ...
+
+    async def complete(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        completed_at: datetime,
+    ) -> ExecutionClaim: ...
+
+    async def reject(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        rejection_type: str,
+        rejection_message: str,
+        rejected_at: datetime,
+    ) -> ExecutionClaim: ...
 
 
 __all__ = [
@@ -144,6 +175,7 @@ __all__ = [
     "CsvFileStore",
     "DataSource",
     "EmbeddingProvider",
+    "ExecutionClaimStore",
     "ModelProvider",
     "RetrievalStore",
 ]

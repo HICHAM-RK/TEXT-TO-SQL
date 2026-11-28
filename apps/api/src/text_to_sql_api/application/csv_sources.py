@@ -15,6 +15,7 @@ from text_to_sql_api.application.contracts import StoredCsvFile
 from text_to_sql_api.application.ports import AuditStore, CsvFileStore
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
+    AuditActorType,
     AuditEvent,
     AuditEventKind,
     CatalogRelationship,
@@ -379,10 +380,15 @@ class CsvSourceService:
             event = AuditEvent(
                 event_id=self._audit_event_id_factory(),
                 session_id=f"source:{source_id}",
+                workspace_id=workspace_id,
+                actor_type=AuditActorType.USER,
                 kind=AuditEventKind.SOURCE_DELETED,
                 occurred_at=self._clock(),
                 source_id=source_id,
                 candidate_fingerprint=None,
+                catalog_version=entry.snapshot.catalog.version,
+                semantic_version=None,
+                policy_version=None,
                 execution_id=None,
                 status="deleted",
             )
