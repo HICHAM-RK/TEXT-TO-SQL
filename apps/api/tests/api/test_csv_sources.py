@@ -320,6 +320,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
             before_approval = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-before-approval"},
             )
             approval = await client.post(
                 "/api/v1/query-sessions/session-join/approvals",
@@ -328,10 +329,17 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
             execution = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-execution"},
+            )
+            idempotent_replay = await client.post(
+                "/api/v1/query-sessions/session-join/executions",
+                json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-execution"},
             )
             replay = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-execution-again"},
             )
             deletion = await client.post(
                 "/api/v1/sources/source-1/deletion",
@@ -379,6 +387,8 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
         "is_truncated": False,
     }
     assert execution.json()["approval"]["status"] == "consumed"
+    assert idempotent_replay.status_code == 200
+    assert idempotent_replay.json() == execution.json()
     assert replay.status_code == 409
     assert deletion.status_code == 200
     assert list((tmp_path / "uploads").rglob("*.csv")) == []

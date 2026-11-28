@@ -1,5 +1,7 @@
-"""Behavior tests for the Stage 2 reviewed-query application seam."""
+"""Behavior tests for the reviewed-query application seam."""
 
+import asyncio
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -13,6 +15,10 @@ from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.application.contracts import QueryLimits, QueryResult
 from text_to_sql_api.application.csv_sources import CsvSourceService
+from text_to_sql_api.application.errors import (
+    IdempotencyConflictError,
+    IdempotencyInProgressError,
+)
 from text_to_sql_api.application.reviewed_queries import (
     REVIEWED_JOIN_QUESTION,
     REVIEWED_POLICY_VERSION,
@@ -80,7 +86,11 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         assert prepared.result is None
 
         with pytest.raises(InvalidTransitionError):
-            await query_service.execute(session_id="session-1", workspace_id="workspace-1")
+            await query_service.execute(
+                session_id="session-1",
+                workspace_id="workspace-1",
+                idempotency_key="before-approval",
+            )
 
         with pytest.raises(LookupError):
             await query_service.approve(
@@ -97,6 +107,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         completed = await query_service.execute(
             session_id="session-1",
             workspace_id="workspace-1",
+            idempotency_key="first-execution",
         )
 
         assert completed.session.state is QuerySessionState.SUCCEEDED
@@ -113,7 +124,11 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         assert completed.result.is_truncated is False
 
         with pytest.raises(InvalidTransitionError):
-            await query_service.execute(session_id="session-1", workspace_id="workspace-1")
+            await query_service.execute(
+                session_id="session-1",
+                workspace_id="workspace-1",
+                idempotency_key="second-execution",
+            )
     finally:
         await source_service.close()
 
@@ -329,6 +344,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         completed = await query_service.execute(
             session_id="session-join",
             workspace_id="workspace-1",
+            idempotency_key="join-execution",
         )
 
         assert completed.result is not None
@@ -391,6 +407,13 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
             await query_service.execute(
                 session_id="session-failed",
                 workspace_id="workspace-1",
+                idempotency_key="failed-execution",
+            )
+        with pytest.raises(IdempotencyInProgressError):
+            await query_service.execute(
+                session_id="session-failed",
+                workspace_id="workspace-1",
+                idempotency_key="failed-execution",
             )
 
         failed = query_service.get(
@@ -474,6 +497,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
             await query_service.execute(
                 session_id="session-audit",
                 workspace_id="workspace-1",
+                idempotency_key="audit-before-approval",
             )
         await query_service.approve(
             session_id="session-audit",
@@ -482,6 +506,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         await query_service.execute(
             session_id="session-audit",
             workspace_id="workspace-1",
+            idempotency_key="audit-execution",
         )
 
         trail = await audit_store.read("session-audit")
@@ -503,3 +528,154 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         assert trail.events[-1].execution_id == "execution-1"
     finally:
         await source_service.close()
+
+
+@pytest.mark.anyio
+async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
+    tmp_path: Path,
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    adapters: list[BlockingExecuteCsvDuckDBAdapter] = []
+    session_ids = iter(("session-first", "session-second"))
+
+    def adapter_factory(
+        *,
+        source_id: str,
+        catalog_version: str,
+        tables: Mapping[str, Path],
+        sensitive_fields: frozenset[str],
+    ) -> CsvDuckDBAdapter:
+        adapter = BlockingExecuteCsvDuckDBAdapter(
+            started=started,
+            release=release,
+            source_id=source_id,
+            catalog_version=catalog_version,
+            tables=tables,
+            sensitive_fields=sensitive_fields,
+        )
+        adapters.append(adapter)
+        return adapter
+
+    source_service = CsvSourceService(
+        file_store=LocalCsvFileStore(
+            root=tmp_path / "uploads",
+            max_file_bytes=1024,
+            id_factory=lambda: "upload-idempotency",
+        ),
+        adapter_factory=adapter_factory,
+        source_id_factory=lambda: "source-idempotency",
+        catalog_version_factory=lambda: "catalog-idempotency-v1",
+    )
+    query_service = ReviewedQueryService(
+        csv_sources=source_service,
+        validator_factory=_validator_factory(),
+        audit_store=InMemoryAuditStore(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
+        session_id_factory=lambda: next(session_ids),
+        clock=lambda: datetime(2026, 11, 27, 16, tzinfo=UTC),
+        limits=QueryLimits(timeout_seconds=2, max_rows=100),
+    )
+
+    try:
+        await source_service.upload_csv(
+            workspace_id="workspace-1",
+            submitted_filename="sales.csv",
+            content_type="text/csv",
+            content_length=None,
+            content=BytesIO(b"region,net_revenue\nNorth,1250.00\n"),
+        )
+        await source_service.review_catalog(
+            workspace_id="workspace-1",
+            source_id="source-idempotency",
+            catalog_version="catalog-idempotency-v1",
+        )
+        for expected_session_id in ("session-first", "session-second"):
+            prepared = await query_service.start(
+                workspace_id="workspace-1",
+                source_id="source-idempotency",
+                question="What is net revenue by region?",
+            )
+            assert prepared.session.session_id == expected_session_id
+            await query_service.approve(
+                session_id=expected_session_id,
+                workspace_id="workspace-1",
+            )
+
+        first_attempt = asyncio.create_task(
+            query_service.execute(
+                session_id="session-first",
+                workspace_id="workspace-1",
+                idempotency_key="run-first",
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+
+        with pytest.raises(IdempotencyInProgressError):
+            await query_service.execute(
+                session_id="session-first",
+                workspace_id="workspace-1",
+                idempotency_key="run-first",
+            )
+
+        release.set()
+        completed = await first_attempt
+        replayed = await query_service.execute(
+            session_id="session-first",
+            workspace_id="workspace-1",
+            idempotency_key="run-first",
+        )
+
+        assert replayed is completed
+        assert adapters[0].execute_calls == 1
+
+        with pytest.raises(IdempotencyConflictError):
+            await query_service.execute(
+                session_id="session-second",
+                workspace_id="workspace-1",
+                idempotency_key="run-first",
+            )
+        assert adapters[0].execute_calls == 1
+        assert (
+            query_service.get(
+                session_id="session-second",
+                workspace_id="workspace-1",
+            ).session.state
+            is QuerySessionState.AWAITING_APPROVAL
+        )
+    finally:
+        release.set()
+        await source_service.close()
+
+
+class BlockingExecuteCsvDuckDBAdapter(CsvDuckDBAdapter):
+    def __init__(
+        self,
+        *,
+        started: asyncio.Event,
+        release: asyncio.Event,
+        source_id: str,
+        catalog_version: str,
+        tables: Mapping[str, Path],
+        sensitive_fields: frozenset[str],
+    ) -> None:
+        super().__init__(
+            source_id=source_id,
+            catalog_version=catalog_version,
+            tables=tables,
+            sensitive_fields=sensitive_fields,
+        )
+        self._started = started
+        self._release = release
+        self.execute_calls = 0
+
+    async def execute(
+        self,
+        query: ExecutionAuthorization,
+        limits: QueryLimits,
+    ) -> QueryResult:
+        self.execute_calls += 1
+        self._started.set()
+        await self._release.wait()
+        return await super().execute(query, limits)

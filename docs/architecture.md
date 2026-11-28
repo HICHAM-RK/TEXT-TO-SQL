@@ -161,7 +161,15 @@ Representative commands:
 - `POST /query-sessions/{id}/feedback`
 - `GET /query-sessions/{id}/events` (SSE)
 
-Commands use idempotency keys where retries could duplicate state. SSE events contain stage, status, display message, artifact references, and timestamp—never hidden reasoning or private rows.
+Commands use idempotency keys where retries could duplicate state. The execution command requires an
+`Idempotency-Key` header. A key is workspace-scoped and bound to the session, candidate revision, and
+candidate fingerprint before approval consumption or source access. An identical completed retry
+replays its response, reuse for a different command conflicts, and an in-flight or unknown outcome is
+never executed again automatically. The initial process-local claim store will be replaced by the
+durable PostgreSQL execution-claim adapter before Stage 6 is complete.
+
+SSE events contain stage, status, display message, artifact references, and timestamp—never hidden
+reasoning or private rows.
 
 During Stage 2, a CSV source remains in `reviewing` while files are added. Each
 addition creates a new immutable catalog version and may return structural

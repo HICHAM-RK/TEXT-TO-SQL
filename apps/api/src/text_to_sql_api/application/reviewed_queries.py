@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,12 +12,17 @@ from typing import Protocol
 from text_to_sql_api.application.contracts import QueryLimits, QueryResult
 from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
+from text_to_sql_api.application.errors import (
+    IdempotencyConflictError,
+    IdempotencyInProgressError,
+)
 from text_to_sql_api.application.ports import AuditStore, CandidateValidator
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
     Approval,
     AuditEvent,
     AuditEventKind,
+    DomainError,
     EvidenceBundle,
     EvidenceKind,
     EvidenceReference,
@@ -78,6 +85,14 @@ class _ReviewedArtifact:
     selected_fields: tuple[str, ...]
 
 
+@dataclass(slots=True)
+class _ExecutionClaim:
+    request_fingerprint: str
+    completed_snapshot: ReviewedQuerySnapshot | None = None
+    deterministic_error_type: type[DomainError] | None = None
+    deterministic_error_message: str | None = None
+
+
 class ReviewedQueryService:
     """Run one versioned reviewed query through approval and bounded execution."""
 
@@ -102,6 +117,8 @@ class ReviewedQueryService:
         self._clock = clock
         self._limits = limits
         self._entries: dict[str, _ReviewedQueryEntry] = {}
+        self._execution_claims: dict[tuple[str, str], _ExecutionClaim] = {}
+        self._execution_claim_lock = asyncio.Lock()
 
     async def start(
         self,
@@ -321,10 +338,65 @@ class ReviewedQueryService:
         *,
         session_id: str,
         workspace_id: str,
+        idempotency_key: str,
+    ) -> ReviewedQuerySnapshot:
+        """Execute once and replay the outcome for an identical command key."""
+
+        if not idempotency_key or len(idempotency_key) > 200:
+            raise ValueError("Idempotency key must contain between 1 and 200 characters")
+
+        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        request_fingerprint = _execution_request_fingerprint(
+            session_id=session_id,
+            workspace_id=workspace_id,
+            snapshot=entry.snapshot,
+        )
+        claim_key = (workspace_id, idempotency_key)
+        async with self._execution_claim_lock:
+            claim = self._execution_claims.get(claim_key)
+            if claim is None:
+                claim = _ExecutionClaim(request_fingerprint=request_fingerprint)
+                self._execution_claims[claim_key] = claim
+            elif claim.request_fingerprint != request_fingerprint:
+                raise IdempotencyConflictError(
+                    "Idempotency key is already bound to a different execution command"
+                )
+            elif claim.completed_snapshot is not None:
+                return claim.completed_snapshot
+            elif claim.deterministic_error_type is not None:
+                raise claim.deterministic_error_type(
+                    claim.deterministic_error_message or "Execution command was rejected"
+                )
+            else:
+                raise IdempotencyInProgressError(
+                    "Execution command is still in progress or its outcome is unknown"
+                )
+
+        try:
+            completed = await self._execute_once(
+                session_id=session_id,
+                workspace_id=workspace_id,
+                entry=entry,
+            )
+        except DomainError as error:
+            async with self._execution_claim_lock:
+                claim.deterministic_error_type = type(error)
+                claim.deterministic_error_message = str(error)
+            raise
+
+        async with self._execution_claim_lock:
+            claim.completed_snapshot = completed
+        return completed
+
+    async def _execute_once(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        entry: _ReviewedQueryEntry,
     ) -> ReviewedQuerySnapshot:
         """Consume one exact approval and execute through the Data Source boundary."""
 
-        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
         snapshot = entry.snapshot
         if (
             snapshot.session.state is not QuerySessionState.AWAITING_APPROVAL
@@ -466,6 +538,29 @@ class ReviewedQueryService:
 
 def _normalized(question: str) -> str:
     return " ".join(question.split()).casefold()
+
+
+def _execution_request_fingerprint(
+    *,
+    session_id: str,
+    workspace_id: str,
+    snapshot: ReviewedQuerySnapshot,
+) -> str:
+    candidate_fingerprint = (
+        snapshot.candidate.binding.candidate_fingerprint
+        if snapshot.candidate is not None
+        else "no-candidate"
+    )
+    material = "\x00".join(
+        (
+            "execute-v1",
+            workspace_id,
+            session_id,
+            str(snapshot.session.candidate_revision),
+            candidate_fingerprint,
+        )
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _reviewed_artifact(

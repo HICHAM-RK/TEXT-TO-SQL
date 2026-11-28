@@ -88,9 +88,14 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                     "sql": started.json()["candidate"]["sql"],
                 },
             )
+            missing_idempotency_key = await client.post(
+                "/api/v1/query-sessions/session-1/executions",
+                json={"workspace_id": "workspace-1"},
+            )
             before_approval = await client.post(
                 "/api/v1/query-sessions/session-1/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "before-approval"},
             )
             export_before_execution = await client.get(
                 "/api/v1/query-sessions/session-1/export.csv",
@@ -103,6 +108,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
             execution = await client.post(
                 "/api/v1/query-sessions/session-1/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "run-session-1"},
             )
             current = await client.get(
                 "/api/v1/query-sessions/session-1",
@@ -112,9 +118,15 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                 "/api/v1/query-sessions/session-1/export.csv",
                 params={"workspace_id": "workspace-1"},
             )
+            idempotent_replay = await client.post(
+                "/api/v1/query-sessions/session-1/executions",
+                json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "run-session-1"},
+            )
             replay = await client.post(
                 "/api/v1/query-sessions/session-1/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "run-session-1-again"},
             )
     finally:
         await source_service.close()
@@ -149,6 +161,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     assert safe_edit.json()["session"]["state"] == "awaiting_approval"
     assert safe_edit.json()["session"]["candidate_revision"] == 3
     assert safe_edit.json()["approval"] is None
+    assert missing_idempotency_key.status_code == 422
     assert started_payload["candidate"]["sql"].startswith("SELECT\n")
     assert started_payload["approval"] is None
     assert before_approval.status_code == 409
@@ -170,6 +183,8 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     }
     assert current.status_code == 200
     assert current.json() == execution.json()
+    assert idempotent_replay.status_code == 200
+    assert idempotent_replay.json() == execution.json()
     assert replay.status_code == 409
     assert export.status_code == 200
     assert export.headers["content-type"].startswith("text/csv")
