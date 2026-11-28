@@ -73,7 +73,8 @@ String matching alone is never the safety boundary. Database permissions remain 
 - Approval is explicit and bound to exact SQL/source/catalog/semantic/policy versions.
 - Any edit or version drift invalidates approval and repeats the entire safety pipeline.
 - The execution gateway rechecks the binding immediately before running.
-- One approval permits one bounded attempt; retries require another approval.
+- One approval permits one bounded attempt. A transport retry with the same idempotency key only
+  replays the known outcome; a new execution command requires another approval.
 - The source session is read-only and applies statement timeout and result limits independently of SQL text.
 - Cancellation is attempted when the client disconnects or the timeout expires.
 

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import cast
+from typing import Annotated, cast
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
+from text_to_sql_api.application.errors import (
+    IdempotencyConflictError,
+    IdempotencyInProgressError,
+)
 from text_to_sql_api.application.reviewed_queries import (
     ReviewedQueryService,
     ReviewedQuerySnapshot,
@@ -189,6 +193,10 @@ async def execute_reviewed_query(
     session_id: str,
     command: WorkspaceCommand,
     request: Request,
+    idempotency_key: Annotated[
+        str,
+        Header(alias="Idempotency-Key", min_length=1, max_length=200),
+    ],
 ) -> ReviewedQueryResponse:
     """Execute one consumed Approval through the bounded source adapter."""
 
@@ -197,10 +205,13 @@ async def execute_reviewed_query(
         snapshot = await service.execute(
             session_id=session_id,
             workspace_id=command.workspace_id,
+            idempotency_key=idempotency_key,
         )
     except LookupError:
         raise _not_found() from None
     except DomainError as error:
+        raise _conflict(error) from None
+    except (IdempotencyConflictError, IdempotencyInProgressError) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 

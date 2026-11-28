@@ -1,7 +1,7 @@
 # Stage 6 Checklist
 
 - [x] Append complete privacy-shaped audit events for every candidate and execution path.
-- [ ] Honor execution idempotency keys atomically across retries and concurrent requests.
+- [x] Honor execution idempotency keys atomically across retries and concurrent requests.
 - [ ] Persist authoritative sessions, claims, audit, and progress events in PostgreSQL.
 - [ ] Resume ordered SSE progress from `Last-Event-ID` without leaking private data.
 - [ ] Store durable result summaries while keeping bounded pages and rows ephemeral.
