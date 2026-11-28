@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
+from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
@@ -54,6 +55,7 @@ def create_app(
         ),
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: uuid4().hex,
@@ -84,7 +86,7 @@ def create_app(
         allow_origins=current_settings.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "Idempotency-Key", "X-Filename"],
+        allow_headers=["Content-Type", "Idempotency-Key", "Last-Event-ID", "X-Filename"],
     )
     application.include_router(router, prefix=current_settings.api_prefix)
     return application

@@ -10,6 +10,7 @@ import pytest
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
+from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
@@ -270,6 +271,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
         ),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
@@ -425,6 +427,7 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
         ),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-abstained",

@@ -12,9 +12,15 @@ import pytest
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
+from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
-from text_to_sql_api.application.contracts import QueryLimits, QueryResult
+from text_to_sql_api.application.contracts import (
+    ProgressStage,
+    ProgressStatus,
+    QueryLimits,
+    QueryResult,
+)
 from text_to_sql_api.application.csv_sources import CsvSourceService
 from text_to_sql_api.application.errors import (
     IdempotencyConflictError,
@@ -54,6 +60,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -154,6 +161,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-edit",
@@ -227,6 +235,7 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -295,6 +304,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
@@ -379,6 +389,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         validator_factory=_validator_factory(),
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: "execution-failed",
         session_id_factory=lambda: "session-failed",
@@ -461,6 +472,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
     tmp_path: Path,
 ) -> None:
     audit_store = InMemoryAuditStore()
+    progress_store = InMemoryProgressEventStore()
     event_ids = iter(f"event-{index}" for index in range(1, 8))
     source_service = CsvSourceService(
         file_store=LocalCsvFileStore(
@@ -477,6 +489,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         validator_factory=_validator_factory(),
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=progress_store,
         audit_event_id_factory=lambda: next(event_ids),
         execution_id_factory=lambda: "execution-1",
         session_id_factory=lambda: "session-audit",
@@ -539,6 +552,27 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         )
         assert trail.events[-2].execution_id == "execution-1"
         assert trail.events[-1].execution_id == "execution-1"
+        progress = await progress_store.read_after(
+            workspace_id="workspace-1",
+            session_id="session-audit",
+            after_event_id=None,
+            limit=100,
+        )
+        assert tuple((event.stage, event.status) for event in progress) == (
+            (ProgressStage.UNDERSTAND, ProgressStatus.STARTED),
+            (ProgressStage.UNDERSTAND, ProgressStatus.COMPLETED),
+            (ProgressStage.RETRIEVE, ProgressStatus.COMPLETED),
+            (ProgressStage.PLAN, ProgressStatus.COMPLETED),
+            (ProgressStage.VALIDATE, ProgressStatus.STARTED),
+            (ProgressStage.VALIDATE, ProgressStatus.COMPLETED),
+            (ProgressStage.EXPLAIN, ProgressStatus.COMPLETED),
+            (ProgressStage.AWAIT_APPROVAL, ProgressStatus.AWAITING_APPROVAL),
+            (ProgressStage.EXECUTE, ProgressStatus.BLOCKED),
+            (ProgressStage.AWAIT_APPROVAL, ProgressStatus.COMPLETED),
+            (ProgressStage.EXECUTE, ProgressStatus.STARTED),
+            (ProgressStage.EXECUTE, ProgressStatus.COMPLETED),
+        )
+        assert all("1250" not in event.display_message for event in progress)
     finally:
         await source_service.close()
 
@@ -585,6 +619,7 @@ async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
         validator_factory=_validator_factory(),
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: next(session_ids),
