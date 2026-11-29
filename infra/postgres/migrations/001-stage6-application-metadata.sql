@@ -1,3 +1,17 @@
+CREATE TABLE IF NOT EXISTS app_metadata.csv_sources (
+    source_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('reviewing', 'active', 'disabled')),
+    catalog_version TEXT NOT NULL,
+    snapshot JSONB NOT NULL,
+    version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS csv_sources_workspace_updated_idx
+    ON app_metadata.csv_sources (workspace_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS app_metadata.query_sessions (
     session_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL,

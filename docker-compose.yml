@@ -29,6 +29,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/postgres/migrations:/opt/text-to-sql/migrations:ro
 
   postgres-test:
     <<: *postgres-base

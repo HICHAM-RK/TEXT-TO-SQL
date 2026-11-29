@@ -17,12 +17,17 @@ class ConcurrentSessionUpdateError(RuntimeError):
     """A Query Session changed after the caller read its version."""
 
 
+class ConcurrentSourceUpdateError(RuntimeError):
+    """A Data Source changed after the caller read its version."""
+
+
 class FeedbackIdempotencyConflictError(RuntimeError):
     """A feedback idempotency key is bound to a different submission."""
 
 
 __all__ = [
     "ConcurrentSessionUpdateError",
+    "ConcurrentSourceUpdateError",
     "FeedbackIdempotencyConflictError",
     "IdempotencyConflictError",
     "IdempotencyInProgressError",

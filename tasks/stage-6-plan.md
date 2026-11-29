@@ -30,8 +30,8 @@ telemetry.
    execution attempt, and outcome.
 2. Atomically idempotent execution commands with same-key replay, payload-conflict rejection, and
    in-flight conflict handling.
-3. Durable PostgreSQL query-session, execution-claim, audit, and progress-event adapters with
-   migrations and isolated adapter contract tests.
+3. Durable PostgreSQL CSV-source, query-session, execution-claim, audit, and progress-event adapters
+   with migrations and isolated adapter contract tests.
 4. Ordered progress events plus resumable SSE replay and disconnect tests.
 5. Durable result summaries plus ephemeral bounded paging and existing safe CSV downloads.
 6. Feedback commands and a non-retrievable pending review queue.

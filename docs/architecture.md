@@ -153,6 +153,13 @@ the question, evidence references, plan, SQL candidate, validation, approval, an
 never complete result rows. A second API process can reconstruct this authoritative state after a
 restart; ephemeral rows remain available only in the process that executed the query.
 
+CSV source snapshots are also versioned in PostgreSQL. Their allow-listed JSON contains source,
+catalog, relationship, upload identifier, size, and digest metadata, but never uploaded rows or an
+absolute file path. At process startup the API reconstructs every path through the workspace-scoped
+file store, verifies the stored size and SHA-256 digest, re-introspects the structural catalog, and
+only then rebuilds the DuckDB adapter. Startup fails closed when an owned file or catalog no longer
+matches, so an awaiting-approval session cannot execute against silently changed CSV content.
+
 ## API shape
 
 Representative commands:
