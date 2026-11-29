@@ -71,3 +71,36 @@ CREATE TABLE IF NOT EXISTS app_metadata.progress_events (
 
 CREATE INDEX IF NOT EXISTS progress_events_session_order_idx
     ON app_metadata.progress_events (workspace_id, session_id, event_id);
+
+CREATE TABLE IF NOT EXISTS app_metadata.feedback (
+    feedback_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    rating TEXT NOT NULL CHECK (rating IN ('correct', 'incorrect', 'needs_correction')),
+    corrected_meaning TEXT,
+    corrected_sql TEXT,
+    key_hash CHAR(64) NOT NULL CHECK (key_hash ~ '^[0-9a-f]{64}$'),
+    request_fingerprint CHAR(64) NOT NULL
+        CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
+    created_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (workspace_id, key_hash)
+);
+
+CREATE INDEX IF NOT EXISTS feedback_session_idx
+    ON app_metadata.feedback (workspace_id, session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS app_metadata.review_candidates (
+    review_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    feedback_id TEXT NOT NULL UNIQUE
+        REFERENCES app_metadata.feedback (feedback_id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL,
+    corrected_meaning TEXT,
+    corrected_sql TEXT,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+    created_at TIMESTAMPTZ NOT NULL,
+    CHECK (corrected_meaning IS NOT NULL OR corrected_sql IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS review_candidates_pending_idx
+    ON app_metadata.review_candidates (workspace_id, status, created_at, review_id);

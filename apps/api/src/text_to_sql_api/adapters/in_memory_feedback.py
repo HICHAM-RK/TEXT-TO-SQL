@@ -1,0 +1,63 @@
+"""Process-local idempotent feedback and pending-review storage."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, replace
+
+from text_to_sql_api.application.errors import FeedbackIdempotencyConflictError
+from text_to_sql_api.application.feedback import FeedbackSubmission
+from text_to_sql_api.domain import ReviewCandidate
+
+
+@dataclass(frozen=True, slots=True)
+class _StoredFeedback:
+    submission: FeedbackSubmission
+    request_fingerprint: str
+
+
+class InMemoryFeedbackRepository:
+    """Store feedback atomically by workspace and hashed idempotency key."""
+
+    def __init__(self) -> None:
+        self._submissions: dict[tuple[str, str], _StoredFeedback] = {}
+        self._lock = asyncio.Lock()
+
+    async def submit(
+        self,
+        submission: FeedbackSubmission,
+        *,
+        key_hash: str,
+        request_fingerprint: str,
+    ) -> FeedbackSubmission:
+        key = (submission.workspace_id, key_hash)
+        async with self._lock:
+            existing = self._submissions.get(key)
+            if existing is not None:
+                if existing.request_fingerprint != request_fingerprint:
+                    raise FeedbackIdempotencyConflictError(
+                        "Idempotency key is already bound to different feedback"
+                    )
+                return replace(existing.submission, created=False)
+            self._submissions[key] = _StoredFeedback(
+                submission=submission,
+                request_fingerprint=request_fingerprint,
+            )
+            return submission
+
+    async def list_pending(self, *, workspace_id: str) -> tuple[ReviewCandidate, ...]:
+        async with self._lock:
+            submissions = tuple(
+                stored.submission
+                for (owner_workspace_id, _), stored in self._submissions.items()
+                if owner_workspace_id == workspace_id
+            )
+        return tuple(
+            submission.review_candidate
+            for submission in submissions
+            if submission.review_candidate is not None
+            and submission.review_candidate.status.value == "pending"
+        )
+
+
+__all__ = ["InMemoryFeedbackRepository"]

@@ -26,6 +26,11 @@ from text_to_sql_api.adapters.postgres_execution_claims import (
     ClaimConnectionFactory,
     PostgresExecutionClaimStore,
 )
+from text_to_sql_api.adapters.postgres_feedback import (
+    AsyncFeedbackConnection,
+    FeedbackConnectionFactory,
+    PostgresFeedbackRepository,
+)
 from text_to_sql_api.adapters.postgres_progress import (
     AsyncProgressConnection,
     PostgresProgressEventStore,
@@ -47,8 +52,10 @@ from text_to_sql_api.application.contracts import (
 )
 from text_to_sql_api.application.errors import (
     ConcurrentSessionUpdateError,
+    FeedbackIdempotencyConflictError,
     IdempotencyConflictError,
 )
+from text_to_sql_api.application.feedback import FeedbackSubmission
 from text_to_sql_api.application.reviewed_queries import ReviewedQuerySnapshot
 from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import (
@@ -61,11 +68,14 @@ from text_to_sql_api.domain import (
     EvidenceBundle,
     EvidenceKind,
     EvidenceReference,
+    Feedback,
+    FeedbackRating,
     OutOfOrderAuditEventError,
     QueryPlan,
     QueryResultSummary,
     QuerySession,
     QuerySessionState,
+    ReviewCandidate,
     SQLCandidate,
     SQLCandidateAuthor,
     ValidationReport,
@@ -118,13 +128,23 @@ def _reviewed_query_connection_factory() -> ReviewedQueryConnectionFactory:
     return factory
 
 
+def _feedback_connection_factory() -> FeedbackConnectionFactory:
+    @asynccontextmanager
+    async def factory() -> AsyncIterator[AsyncFeedbackConnection]:
+        async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+            yield cast(AsyncFeedbackConnection, connection)
+
+    return factory
+
+
 async def _reset_database() -> None:
     migration_sql = MIGRATION_PATH.read_text(encoding="utf-8")
     async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
         await connection.execute("CREATE SCHEMA IF NOT EXISTS app_metadata")
         await connection.execute(migration_sql)
         await connection.execute(
-            "TRUNCATE app_metadata.query_sessions, app_metadata.execution_claims, "
+            "TRUNCATE app_metadata.review_candidates, app_metadata.feedback, "
+            "app_metadata.query_sessions, app_metadata.execution_claims, "
             "app_metadata.audit_events, app_metadata.progress_events RESTART IDENTITY"
         )
 
@@ -239,6 +259,26 @@ def _reviewed_snapshot() -> ReviewedQuerySnapshot:
             is_truncated=False,
             display_summary="Returned 1 row across 2 columns",
         ),
+    )
+
+
+def _feedback_submission() -> FeedbackSubmission:
+    feedback = Feedback(
+        feedback_id="feedback-pg",
+        session_id="session-pg",
+        rating=FeedbackRating.NEEDS_CORRECTION,
+        corrected_meaning="Use recognized revenue after refunds",
+        corrected_sql="SELECT region, SUM(net_revenue) FROM uploaded_data GROUP BY region",
+    )
+    return FeedbackSubmission(
+        workspace_id="workspace-pg",
+        feedback=feedback,
+        review_candidate=ReviewCandidate.from_feedback(
+            review_id="review-pg",
+            feedback=feedback,
+        ),
+        created_at=datetime(2026, 11, 28, 14, tzinfo=UTC),
+        created=True,
     )
 
 
@@ -507,6 +547,59 @@ async def test_query_session_save_rejects_stale_and_missing_versions() -> None:
 
 
 @pytest.mark.anyio
+async def test_feedback_is_idempotent_durable_and_pending_reviews_are_workspace_scoped() -> None:
+    await _reset_database()
+    first_repository = PostgresFeedbackRepository(connection_factory=_feedback_connection_factory())
+    second_repository = PostgresFeedbackRepository(
+        connection_factory=_feedback_connection_factory()
+    )
+    submission = _feedback_submission()
+
+    first, replay = await asyncio.gather(
+        first_repository.submit(
+            submission,
+            key_hash="f" * 64,
+            request_fingerprint="e" * 64,
+        ),
+        second_repository.submit(
+            submission,
+            key_hash="f" * 64,
+            request_fingerprint="e" * 64,
+        ),
+    )
+
+    assert sorted((first.created, replay.created)) == [False, True]
+    assert first.feedback == replay.feedback
+    restarted_repository = PostgresFeedbackRepository(
+        connection_factory=_feedback_connection_factory()
+    )
+    assert await restarted_repository.list_pending(workspace_id="workspace-pg") == (
+        submission.review_candidate,
+    )
+    assert await restarted_repository.list_pending(workspace_id="workspace-other") == ()
+    with pytest.raises(FeedbackIdempotencyConflictError, match="different feedback"):
+        await restarted_repository.submit(
+            submission,
+            key_hash="f" * 64,
+            request_fingerprint="d" * 64,
+        )
+    async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+        cursor = await connection.execute(
+            "SELECT status FROM app_metadata.review_candidates WHERE review_id = %s",
+            ("review-pg",),
+        )
+        row = await cursor.fetchone()
+        columns_cursor = await connection.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'app_metadata' AND table_name = 'feedback'"
+        )
+        columns = {column[0] for column in await columns_cursor.fetchall()}
+    assert row == ("pending",)
+    assert "idempotency_key" not in columns
+    assert "key_hash" in columns
+
+
+@pytest.mark.anyio
 async def test_application_composes_and_manages_all_postgres_metadata_stores() -> None:
     await _reset_database()
     repository = PostgresReviewedQueryRepository(
@@ -527,6 +620,7 @@ async def test_application_composes_and_manages_all_postgres_metadata_stores() -
     assert isinstance(app.state.execution_claim_store, PostgresExecutionClaimStore)
     assert isinstance(app.state.progress_event_store, PostgresProgressEventStore)
     assert isinstance(app.state.query_repository, PostgresReviewedQueryRepository)
+    assert isinstance(app.state.feedback_repository, PostgresFeedbackRepository)
     assert app.state.application_pool.closed
 
     async with app.router.lifespan_context(app):

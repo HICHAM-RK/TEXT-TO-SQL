@@ -14,6 +14,7 @@ from psycopg_pool import AsyncConnectionPool
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
+from text_to_sql_api.adapters.in_memory_feedback import InMemoryFeedbackRepository
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
 from text_to_sql_api.adapters.in_memory_reviewed_queries import (
@@ -24,6 +25,10 @@ from text_to_sql_api.adapters.postgres_audit import AuditConnectionFactory, Post
 from text_to_sql_api.adapters.postgres_execution_claims import (
     ClaimConnectionFactory,
     PostgresExecutionClaimStore,
+)
+from text_to_sql_api.adapters.postgres_feedback import (
+    FeedbackConnectionFactory,
+    PostgresFeedbackRepository,
 )
 from text_to_sql_api.adapters.postgres_progress import (
     PostgresProgressEventStore,
@@ -37,6 +42,7 @@ from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceService
+from text_to_sql_api.application.feedback import FeedbackRepository, FeedbackService
 from text_to_sql_api.application.ports import AuditStore, ExecutionClaimStore, ProgressEventStore
 from text_to_sql_api.application.reviewed_queries import (
     REVIEWED_POLICY_VERSION,
@@ -61,12 +67,14 @@ def create_app(
     execution_claim_store: ExecutionClaimStore
     progress_event_store: ProgressEventStore
     query_repository: ReviewedQueryRepository
+    feedback_repository: FeedbackRepository
     result_store = InMemoryResultStore()
     if current_settings.app_database_dsn is None:
         audit_store = InMemoryAuditStore()
         execution_claim_store = InMemoryExecutionClaimStore()
         progress_event_store = InMemoryProgressEventStore()
         query_repository = InMemoryReviewedQueryRepository()
+        feedback_repository = InMemoryFeedbackRepository()
     else:
         application_pool = AsyncConnectionPool(
             current_settings.app_database_dsn.get_secret_value(),
@@ -85,6 +93,9 @@ def create_app(
         )
         query_repository = PostgresReviewedQueryRepository(
             connection_factory=cast(ReviewedQueryConnectionFactory, application_pool.connection)
+        )
+        feedback_repository = PostgresFeedbackRepository(
+            connection_factory=cast(FeedbackConnectionFactory, application_pool.connection)
         )
     current_csv_source_service = csv_source_service or CsvSourceService(
         file_store=LocalCsvFileStore(
@@ -118,6 +129,15 @@ def create_app(
             max_rows=current_settings.query_max_rows,
         ),
     )
+    feedback_service = FeedbackService(
+        query_sessions=current_reviewed_query_service,
+        repository=feedback_repository,
+        audit_store=audit_store,
+        feedback_id_factory=lambda: uuid4().hex,
+        review_id_factory=lambda: uuid4().hex,
+        audit_event_id_factory=lambda: uuid4().hex,
+        clock=lambda: datetime.now(UTC),
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -144,6 +164,8 @@ def create_app(
     application.state.progress_event_store = progress_event_store
     application.state.query_repository = query_repository
     application.state.result_store = result_store
+    application.state.feedback_repository = feedback_repository
+    application.state.feedback_service = feedback_service
     application.state.application_pool = application_pool
     application.add_middleware(
         CORSMiddleware,
