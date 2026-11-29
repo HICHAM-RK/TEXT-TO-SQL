@@ -89,6 +89,38 @@ class ExecutionClaimStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class CommandClaimStatus(StrEnum):
+    """Durable state for one retry-safe non-execution command."""
+
+    IN_FLIGHT = "in_flight"
+    COMPLETED = "completed"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class CommandClaim:
+    """Privacy-safe binding between a hashed key and one state-changing command."""
+
+    workspace_id: str
+    key_hash: str
+    request_fingerprint: str
+    command_kind: str
+    session_id: str
+    status: CommandClaimStatus
+    created_at: datetime
+    updated_at: datetime
+    rejection_type: str | None = None
+    rejection_message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CommandClaimDecision:
+    """Atomic command-claim acquisition or replay decision."""
+
+    claim: CommandClaim
+    acquired: bool
+
+
 @dataclass(frozen=True, slots=True)
 class ExecutionClaim:
     """Privacy-safe binding between a hashed key and one execution command."""
@@ -266,6 +298,9 @@ class CredentialReference:
 
 
 __all__ = [
+    "CommandClaim",
+    "CommandClaimDecision",
+    "CommandClaimStatus",
     "CredentialMaterial",
     "CredentialReference",
     "Embedding",

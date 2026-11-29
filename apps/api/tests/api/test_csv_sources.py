@@ -329,6 +329,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
                     "source_id": "source-1",
                     "question": "What is net revenue by customer segment?",
                 },
+                headers={"Idempotency-Key": "start-join-session"},
             )
             before_approval = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
@@ -338,6 +339,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
             approval = await client.post(
                 "/api/v1/query-sessions/session-join/approvals",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "approve-join-session"},
             )
             execution = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
@@ -476,6 +478,7 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
                     "source_id": "source-1",
                     "question": "What is net revenue by customer segment?",
                 },
+                headers={"Idempotency-Key": "start-abstained-session"},
             )
     finally:
         await service.close()

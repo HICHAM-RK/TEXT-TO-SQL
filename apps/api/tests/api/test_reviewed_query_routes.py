@@ -9,6 +9,7 @@ import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
+from text_to_sql_api.adapters.in_memory_command_claims import InMemoryCommandClaimStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
@@ -55,6 +56,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         session_id_factory=lambda: "session-1",
         clock=lambda: datetime(2026, 11, 24, 12, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
+        command_claim_store=InMemoryCommandClaimStore(),
     )
     app = create_app(
         Settings(environment="test", csv_max_file_bytes=1024),
@@ -76,7 +78,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                 "/api/v1/sources/source-1/catalog/review",
                 json={"workspace_id": "workspace-1", "catalog_version": "catalog-v1"},
             )
-            started = await client.post(
+            missing_start_idempotency_key = await client.post(
                 "/api/v1/query-sessions",
                 json={
                     "workspace_id": "workspace-1",
@@ -84,11 +86,46 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                     "question": "What is net revenue by region?",
                 },
             )
+            started = await client.post(
+                "/api/v1/query-sessions",
+                json={
+                    "workspace_id": "workspace-1",
+                    "source_id": "source-1",
+                    "question": "What is net revenue by region?",
+                },
+                headers={"Idempotency-Key": "start-session-1"},
+            )
+            started_replay = await client.post(
+                "/api/v1/query-sessions",
+                json={
+                    "workspace_id": "workspace-1",
+                    "source_id": "source-1",
+                    "question": "What is net revenue by region?",
+                },
+                headers={"Idempotency-Key": "start-session-1"},
+            )
+            start_conflict = await client.post(
+                "/api/v1/query-sessions",
+                json={
+                    "workspace_id": "workspace-1",
+                    "source_id": "source-1",
+                    "question": "Show a different analysis",
+                },
+                headers={"Idempotency-Key": "start-session-1"},
+            )
             blocked_edit = await client.post(
                 "/api/v1/query-sessions/session-1/sql-candidates",
                 json={
                     "workspace_id": "workspace-1",
                     "sql": "DELETE FROM uploaded_data",
+                },
+                headers={"Idempotency-Key": "revise-session-1-blocked"},
+            )
+            missing_revision_idempotency_key = await client.post(
+                "/api/v1/query-sessions/session-1/sql-candidates",
+                json={
+                    "workspace_id": "workspace-1",
+                    "sql": started.json()["candidate"]["sql"],
                 },
             )
             safe_edit = await client.post(
@@ -97,6 +134,15 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                     "workspace_id": "workspace-1",
                     "sql": started.json()["candidate"]["sql"],
                 },
+                headers={"Idempotency-Key": "revise-session-1-safe"},
+            )
+            safe_edit_replay = await client.post(
+                "/api/v1/query-sessions/session-1/sql-candidates",
+                json={
+                    "workspace_id": "workspace-1",
+                    "sql": started.json()["candidate"]["sql"],
+                },
+                headers={"Idempotency-Key": "revise-session-1-safe"},
             )
             missing_idempotency_key = await client.post(
                 "/api/v1/query-sessions/session-1/executions",
@@ -114,6 +160,16 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
             approval = await client.post(
                 "/api/v1/query-sessions/session-1/approvals",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "approve-session-1"},
+            )
+            missing_approval_idempotency_key = await client.post(
+                "/api/v1/query-sessions/session-1/approvals",
+                json={"workspace_id": "workspace-1"},
+            )
+            approval_replay = await client.post(
+                "/api/v1/query-sessions/session-1/approvals",
+                json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "approve-session-1"},
             )
             execution = await client.post(
                 "/api/v1/query-sessions/session-1/executions",
@@ -201,7 +257,11 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
 
     assert upload.status_code == 201
     assert review.status_code == 200
+    assert missing_start_idempotency_key.status_code == 422
     assert started.status_code == 201
+    assert started_replay.status_code == 201
+    assert started_replay.json() == started.json()
+    assert start_conflict.status_code == 409
     started_payload = started.json()
     assert started_payload["session"]["state"] == "awaiting_approval"
     assert started_payload["validation"] == {
@@ -221,11 +281,14 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         "warnings": [],
     }
     assert blocked_edit.status_code == 200
+    assert missing_revision_idempotency_key.status_code == 422
     assert blocked_edit.json()["session"]["state"] == "blocked"
     assert blocked_edit.json()["session"]["candidate_revision"] == 2
     assert blocked_edit.json()["validation"]["disposition"] == "rejected"
     assert blocked_edit.json()["approval"] is None
     assert safe_edit.status_code == 200
+    assert safe_edit_replay.status_code == 200
+    assert safe_edit_replay.json() == safe_edit.json()
     assert safe_edit.json()["session"]["state"] == "awaiting_approval"
     assert safe_edit.json()["session"]["candidate_revision"] == 3
     assert safe_edit.json()["approval"] is None
@@ -235,6 +298,9 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     assert before_approval.status_code == 409
     assert export_before_execution.status_code == 409
     assert approval.status_code == 200
+    assert missing_approval_idempotency_key.status_code == 422
+    assert approval_replay.status_code == 200
+    assert approval_replay.json() == approval.json()
     assert approval.json()["approval"]["approval_id"] == "session-1-approval-3"
     assert approval.json()["approval"]["status"] == "granted"
     assert execution.status_code == 200

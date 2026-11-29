@@ -21,6 +21,11 @@ from text_to_sql_api.adapters.postgres_audit import (
     AuditConnectionFactory,
     PostgresAuditStore,
 )
+from text_to_sql_api.adapters.postgres_command_claims import (
+    AsyncCommandClaimConnection,
+    CommandClaimConnectionFactory,
+    PostgresCommandClaimStore,
+)
 from text_to_sql_api.adapters.postgres_csv_sources import PostgresCsvSourceRepository
 from text_to_sql_api.adapters.postgres_execution_claims import (
     AsyncClaimConnection,
@@ -44,6 +49,8 @@ from text_to_sql_api.adapters.postgres_reviewed_queries import (
 )
 from text_to_sql_api.api.main import create_app
 from text_to_sql_api.application.contracts import (
+    CommandClaim,
+    CommandClaimStatus,
     ExecutionClaim,
     ExecutionClaimStatus,
     ProgressEventDraft,
@@ -102,6 +109,15 @@ def _connection_factory() -> ClaimConnectionFactory:
     return factory
 
 
+def _command_connection_factory() -> CommandClaimConnectionFactory:
+    @asynccontextmanager
+    async def factory() -> AsyncIterator[AsyncCommandClaimConnection]:
+        async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+            yield cast(AsyncCommandClaimConnection, connection)
+
+    return factory
+
+
 def _audit_connection_factory() -> AuditConnectionFactory:
     @asynccontextmanager
     async def factory() -> AsyncIterator[AsyncAuditConnection]:
@@ -146,7 +162,7 @@ async def _reset_database() -> None:
         await connection.execute(
             "TRUNCATE app_metadata.review_candidates, app_metadata.feedback, "
             "app_metadata.query_sessions, app_metadata.csv_sources, "
-            "app_metadata.execution_claims, "
+            "app_metadata.command_claims, app_metadata.execution_claims, "
             "app_metadata.audit_events, app_metadata.progress_events RESTART IDENTITY"
         )
 
@@ -283,6 +299,46 @@ def _feedback_submission() -> FeedbackSubmission:
         created=True,
         binding=cast(SQLCandidate, _reviewed_snapshot().candidate).binding,
     )
+
+
+@pytest.mark.anyio
+async def test_command_claim_is_atomic_replayable_and_payload_bound() -> None:
+    await _reset_database()
+    first_store = PostgresCommandClaimStore(connection_factory=_command_connection_factory())
+    second_store = PostgresCommandClaimStore(connection_factory=_command_connection_factory())
+    now = datetime(2026, 11, 29, 9, tzinfo=UTC)
+    proposed = CommandClaim(
+        workspace_id="workspace-command",
+        key_hash="1" * 64,
+        request_fingerprint="2" * 64,
+        command_kind="start",
+        session_id="session-command",
+        status=CommandClaimStatus.IN_FLIGHT,
+        created_at=now,
+        updated_at=now,
+    )
+
+    first, second = await asyncio.gather(
+        first_store.claim(proposed),
+        second_store.claim(proposed),
+    )
+    assert sorted((first.acquired, second.acquired)) == [False, True]
+
+    completed = await first_store.complete(
+        workspace_id=proposed.workspace_id,
+        key_hash=proposed.key_hash,
+        request_fingerprint=proposed.request_fingerprint,
+        completed_at=now + timedelta(seconds=1),
+    )
+    replayed = await second_store.claim(proposed)
+
+    assert completed.status is CommandClaimStatus.COMPLETED
+    assert replayed.claim == completed
+    assert replayed.acquired is False
+    conflicting = replace(proposed, request_fingerprint="3" * 64)
+    conflict = await second_store.claim(conflicting)
+    assert conflict.acquired is False
+    assert conflict.claim.request_fingerprint == proposed.request_fingerprint
 
 
 @pytest.mark.anyio
@@ -748,12 +804,14 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
                     "source_id": source_id,
                     "question": "What is net revenue by region?",
                 },
+                headers={"Idempotency-Key": "restart-start"},
             )
             assert started.status_code == 201
             session_id = started.json()["session"]["session_id"]
             approval = await client.post(
                 f"/api/v1/query-sessions/{session_id}/approvals",
                 json={"workspace_id": "workspace-restart"},
+                headers={"Idempotency-Key": "restart-approval"},
             )
             assert approval.status_code == 200
 
@@ -803,6 +861,7 @@ async def test_application_composes_and_manages_all_postgres_metadata_stores() -
     )
 
     assert isinstance(app.state.audit_store, PostgresAuditStore)
+    assert isinstance(app.state.command_claim_store, PostgresCommandClaimStore)
     assert isinstance(app.state.execution_claim_store, PostgresExecutionClaimStore)
     assert isinstance(app.state.progress_event_store, PostgresProgressEventStore)
     assert isinstance(app.state.query_repository, PostgresReviewedQueryRepository)

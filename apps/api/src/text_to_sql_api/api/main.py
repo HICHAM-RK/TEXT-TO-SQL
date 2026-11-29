@@ -13,6 +13,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
+from text_to_sql_api.adapters.in_memory_command_claims import InMemoryCommandClaimStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_feedback import InMemoryFeedbackRepository
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
@@ -22,6 +23,10 @@ from text_to_sql_api.adapters.in_memory_reviewed_queries import (
 )
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.postgres_audit import AuditConnectionFactory, PostgresAuditStore
+from text_to_sql_api.adapters.postgres_command_claims import (
+    CommandClaimConnectionFactory,
+    PostgresCommandClaimStore,
+)
 from text_to_sql_api.adapters.postgres_csv_sources import (
     CsvSourceConnectionFactory,
     PostgresCsvSourceRepository,
@@ -48,7 +53,12 @@ from text_to_sql_api.api.routes import router
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceRepository, CsvSourceService
 from text_to_sql_api.application.feedback import FeedbackRepository, FeedbackService
-from text_to_sql_api.application.ports import AuditStore, ExecutionClaimStore, ProgressEventStore
+from text_to_sql_api.application.ports import (
+    AuditStore,
+    CommandClaimStore,
+    ExecutionClaimStore,
+    ProgressEventStore,
+)
 from text_to_sql_api.application.reviewed_queries import (
     REVIEWED_POLICY_VERSION,
     ReviewedQueryRepository,
@@ -74,6 +84,7 @@ def create_app(
     )
     application_pool: AsyncConnectionPool[AsyncConnection[tuple[Any, ...]]] | None = None
     audit_store: AuditStore
+    command_claim_store: CommandClaimStore
     execution_claim_store: ExecutionClaimStore
     progress_event_store: ProgressEventStore
     query_repository: ReviewedQueryRepository
@@ -86,6 +97,7 @@ def create_app(
     csv_source_repository: CsvSourceRepository | None = None
     if current_settings.app_database_dsn is None:
         audit_store = InMemoryAuditStore()
+        command_claim_store = InMemoryCommandClaimStore()
         execution_claim_store = InMemoryExecutionClaimStore()
         progress_event_store = InMemoryProgressEventStore()
         query_repository = InMemoryReviewedQueryRepository()
@@ -99,6 +111,9 @@ def create_app(
         )
         audit_store = PostgresAuditStore(
             connection_factory=cast(AuditConnectionFactory, application_pool.connection)
+        )
+        command_claim_store = PostgresCommandClaimStore(
+            connection_factory=cast(CommandClaimConnectionFactory, application_pool.connection)
         )
         execution_claim_store = PostgresExecutionClaimStore(
             connection_factory=cast(ClaimConnectionFactory, application_pool.connection)
@@ -145,6 +160,7 @@ def create_app(
             timeout_seconds=current_settings.query_timeout_seconds,
             max_rows=current_settings.query_max_rows,
         ),
+        command_claim_store=command_claim_store,
     )
     feedback_service = FeedbackService(
         query_sessions=current_reviewed_query_service,
@@ -179,6 +195,7 @@ def create_app(
     application.state.csv_source_service = current_csv_source_service
     application.state.reviewed_query_service = current_reviewed_query_service
     application.state.audit_store = audit_store
+    application.state.command_claim_store = command_claim_store
     application.state.execution_claim_store = execution_claim_store
     application.state.progress_event_store = progress_event_store
     application.state.query_repository = query_repository
