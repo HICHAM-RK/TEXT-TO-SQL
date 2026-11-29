@@ -41,9 +41,11 @@ from text_to_sql_api.domain import (
     AuditEventKind,
     CandidateBinding,
     DomainError,
+    DuplicateAuditEventError,
     EvidenceBundle,
     EvidenceKind,
     EvidenceReference,
+    ExecutionAttemptFailedError,
     ExecutionContext,
     InvalidTransitionError,
     QueryPlan,
@@ -178,6 +180,128 @@ class ReviewedQueryService:
         self._clock = clock
         self._limits = limits
         self._entries: dict[str, _ReviewedQueryEntry] = {}
+
+    async def reconcile_unresolved_executions(self) -> None:
+        """Classify attempts interrupted before their idempotency claim was finalized."""
+
+        for claim in await self._execution_claim_store.list_unresolved():
+            execution_id = claim.execution_id
+            if execution_id is None:
+                raise RuntimeError("Unresolved execution claim has no execution identifier")
+            record = await self._query_repository.get(
+                workspace_id=claim.workspace_id,
+                session_id=claim.session_id,
+            )
+            if record is None:
+                raise RuntimeError("Unresolved execution claim has no authoritative Query Session")
+            snapshot = record.snapshot
+            candidate = snapshot.candidate
+            if candidate is None:
+                raise RuntimeError("Unresolved execution claim has no SQL Candidate")
+            trail = await self._audit_store.read(
+                workspace_id=claim.workspace_id,
+                session_id=claim.session_id,
+            )
+            execution_events = tuple(
+                event for event in trail.events if event.execution_id == execution_id
+            )
+            event_kinds = {event.kind for event in execution_events}
+            if (
+                AuditEventKind.EXECUTION_SUCCEEDED in event_kinds
+                and snapshot.session.state is QuerySessionState.SUCCEEDED
+            ):
+                await self._execution_claim_store.complete(
+                    workspace_id=claim.workspace_id,
+                    key_hash=claim.key_hash,
+                    request_fingerprint=claim.request_fingerprint,
+                    execution_id=execution_id,
+                    completed_at=self._clock(),
+                )
+                continue
+            if (
+                AuditEventKind.EXECUTION_FAILED in event_kinds
+                and snapshot.session.state is QuerySessionState.FAILED
+            ):
+                await self._execution_claim_store.reject(
+                    workspace_id=claim.workspace_id,
+                    key_hash=claim.key_hash,
+                    request_fingerprint=claim.request_fingerprint,
+                    rejection_type=ExecutionAttemptFailedError.__name__,
+                    rejection_message="Execution failed without exposing private source details",
+                    rejected_at=self._clock(),
+                    execution_id=execution_id,
+                )
+                continue
+
+            binding = candidate.binding
+            if AuditEventKind.EXECUTION_ATTEMPTED not in event_kinds:
+                await self._append_recovery_audit(
+                    claim=claim,
+                    kind=AuditEventKind.EXECUTION_ATTEMPTED,
+                    binding=binding,
+                    status="attempted",
+                )
+            if AuditEventKind.EXECUTION_OUTCOME_UNKNOWN not in event_kinds:
+                await self._append_recovery_audit(
+                    claim=claim,
+                    kind=AuditEventKind.EXECUTION_OUTCOME_UNKNOWN,
+                    binding=binding,
+                    status="unknown",
+                )
+            progress = await self._progress_event_store.read_after(
+                workspace_id=claim.workspace_id,
+                session_id=claim.session_id,
+                after_event_id=None,
+                limit=100,
+            )
+            artifact_reference = f"execution:{execution_id}"
+            if not any(
+                event.status is ProgressStatus.UNKNOWN
+                and event.artifact_reference == artifact_reference
+                for event in progress
+            ):
+                await self._append_progress(
+                    workspace_id=claim.workspace_id,
+                    session_id=claim.session_id,
+                    stage=ProgressStage.EXECUTE,
+                    status=ProgressStatus.UNKNOWN,
+                    display_message=(
+                        "Execution outcome is unknown and will not be retried automatically"
+                    ),
+                    artifact_reference=artifact_reference,
+                )
+            await self._execution_claim_store.mark_unknown(
+                workspace_id=claim.workspace_id,
+                key_hash=claim.key_hash,
+                request_fingerprint=claim.request_fingerprint,
+                execution_id=execution_id,
+                reconciled_at=self._clock(),
+            )
+
+    async def _append_recovery_audit(
+        self,
+        *,
+        claim: ExecutionClaim,
+        kind: AuditEventKind,
+        binding: CandidateBinding,
+        status: str,
+    ) -> None:
+        execution_id = claim.execution_id
+        if execution_id is None:
+            raise RuntimeError("Recovery audit requires an execution identifier")
+        try:
+            await self._append_audit(
+                session_id=claim.session_id,
+                workspace_id=claim.workspace_id,
+                actor_type=AuditActorType.SYSTEM,
+                kind=kind,
+                binding=binding,
+                execution_id=execution_id,
+                status=status,
+                event_id=f"recovery:{execution_id}:{kind.value}",
+            )
+        except DuplicateAuditEventError:
+            return
 
     async def start(
         self,
@@ -534,6 +658,8 @@ class ReviewedQueryService:
                 session_id=session_id,
                 workspace_id=workspace_id,
                 entry=entry,
+                key_hash=key_hash,
+                request_fingerprint=request_fingerprint,
             )
         except (DomainError, ConcurrentSessionUpdateError) as error:
             await self._execution_claim_store.reject(
@@ -543,6 +669,9 @@ class ReviewedQueryService:
                 rejection_type=type(error).__name__,
                 rejection_message=str(error),
                 rejected_at=self._clock(),
+                execution_id=(
+                    error.execution_id if isinstance(error, ExecutionAttemptFailedError) else None
+                ),
             )
             raise
 
@@ -561,6 +690,8 @@ class ReviewedQueryService:
         session_id: str,
         workspace_id: str,
         entry: _ReviewedQueryEntry,
+        key_hash: str,
+        request_fingerprint: str,
     ) -> _ExecutionOutcome:
         """Consume one exact approval and execute through the Data Source boundary."""
 
@@ -610,6 +741,13 @@ class ReviewedQueryService:
         execution_id = self._execution_id_factory()
         if not execution_id:
             raise ValueError("Generated execution identifier is invalid")
+        await self._execution_claim_store.mark_attempted(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            execution_id=execution_id,
+            attempted_at=self._clock(),
+        )
         await self._append_audit(
             session_id=session_id,
             workspace_id=workspace_id,
@@ -656,7 +794,10 @@ class ReviewedQueryService:
                     executing.transition_to(QuerySessionState.FAILED),
                 ),
             )
-            raise
+            raise ExecutionAttemptFailedError(
+                "Execution failed without exposing private source details",
+                execution_id=execution_id,
+            ) from None
 
         completed = executing.transition_to(QuerySessionState.SUCCEEDED)
         result_summary = _summarize_result(result)
@@ -822,13 +963,14 @@ class ReviewedQueryService:
         binding: CandidateBinding | None,
         execution_id: str | None,
         status: str,
+        event_id: str | None = None,
     ) -> None:
-        event_id = self._audit_event_id_factory()
-        if not event_id:
+        current_event_id = event_id or self._audit_event_id_factory()
+        if not current_event_id:
             raise ValueError("Generated Audit Event identifier is invalid")
         await self._audit_store.append(
             AuditEvent(
-                event_id=event_id,
+                event_id=current_event_id,
                 session_id=session_id,
                 workspace_id=workspace_id,
                 actor_type=actor_type,

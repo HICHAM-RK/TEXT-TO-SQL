@@ -375,6 +375,100 @@ async def test_rejected_claim_is_replayable_and_raw_key_material_is_not_stored()
 
 
 @pytest.mark.anyio
+async def test_interrupted_attempt_is_listed_and_finalized_as_unknown() -> None:
+    await _reset_database()
+    store = PostgresExecutionClaimStore(connection_factory=_connection_factory())
+    proposed = _claim(
+        key_hash="9" * 64,
+        request_fingerprint="8" * 64,
+        session_id="session-unknown",
+    )
+    await store.claim(proposed)
+    attempted = await store.mark_attempted(
+        workspace_id=proposed.workspace_id,
+        key_hash=proposed.key_hash,
+        request_fingerprint=proposed.request_fingerprint,
+        execution_id="execution-unknown",
+        attempted_at=proposed.created_at + timedelta(seconds=1),
+    )
+
+    assert attempted.execution_id == "execution-unknown"
+    assert await store.list_unresolved() == (attempted,)
+
+    reconciled = await store.mark_unknown(
+        workspace_id=proposed.workspace_id,
+        key_hash=proposed.key_hash,
+        request_fingerprint=proposed.request_fingerprint,
+        execution_id="execution-unknown",
+        reconciled_at=proposed.created_at + timedelta(seconds=2),
+    )
+    replayed = await store.claim(proposed)
+
+    assert reconciled.status is ExecutionClaimStatus.UNKNOWN
+    assert reconciled.execution_id == "execution-unknown"
+    assert await store.list_unresolved() == ()
+    assert replayed.claim == reconciled
+    assert replayed.acquired is False
+
+
+@pytest.mark.anyio
+async def test_application_startup_reconciles_interrupted_execution_audit(
+    tmp_path: Path,
+) -> None:
+    await _reset_database()
+    query_repository = PostgresReviewedQueryRepository(
+        connection_factory=_reviewed_query_connection_factory()
+    )
+    base = _reviewed_snapshot()
+    interrupted_snapshot = replace(
+        base,
+        session=replace(base.session, state=QuerySessionState.EXECUTING),
+        result=None,
+        result_summary=None,
+    )
+    await query_repository.create(
+        interrupted_snapshot,
+        created_at=datetime(2026, 11, 29, 15, tzinfo=UTC),
+    )
+    claim_store = PostgresExecutionClaimStore(connection_factory=_connection_factory())
+    proposed = _claim(
+        key_hash="7" * 64,
+        request_fingerprint="6" * 64,
+        session_id="session-pg",
+    )
+    proposed = replace(proposed, workspace_id="workspace-pg")
+    await claim_store.claim(proposed)
+    await claim_store.mark_attempted(
+        workspace_id=proposed.workspace_id,
+        key_hash=proposed.key_hash,
+        request_fingerprint=proposed.request_fingerprint,
+        execution_id="execution-restart-unknown",
+        attempted_at=proposed.created_at + timedelta(seconds=1),
+    )
+
+    app = create_app(
+        Settings(
+            environment="test",
+            app_database_dsn=SecretStr(_dsn()),
+            csv_upload_root=tmp_path / "uploads",
+        )
+    )
+    async with app.router.lifespan_context(app):
+        replayed = await claim_store.claim(proposed)
+        trail = await app.state.audit_store.read(
+            workspace_id="workspace-pg",
+            session_id="session-pg",
+        )
+
+    assert replayed.claim.status is ExecutionClaimStatus.UNKNOWN
+    assert tuple(event.kind for event in trail.events) == (
+        AuditEventKind.EXECUTION_ATTEMPTED,
+        AuditEventKind.EXECUTION_OUTCOME_UNKNOWN,
+    )
+    assert all(event.execution_id == "execution-restart-unknown" for event in trail.events)
+
+
+@pytest.mark.anyio
 async def test_audit_store_is_append_only_ordered_and_workspace_scoped() -> None:
     await _reset_database()
     store = PostgresAuditStore(connection_factory=_audit_connection_factory())

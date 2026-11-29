@@ -20,6 +20,8 @@ type ClaimRow = tuple[object, ...]
 class AsyncClaimCursor(Protocol):
     async def fetchone(self) -> tuple[object, ...] | None: ...
 
+    async def fetchall(self) -> list[tuple[object, ...]]: ...
+
 
 class AsyncClaimConnection(Protocol):
     async def execute(
@@ -45,19 +47,47 @@ INSERT INTO app_metadata.execution_claims (
 )
 VALUES (%s, %s, %s, %s, %s, %s, %s)
 """
+_MARK_ATTEMPTED_SQL = """
+UPDATE app_metadata.execution_claims
+SET execution_id = %s, updated_at = %s
+WHERE workspace_id = %s AND key_hash = %s
+  AND request_fingerprint = %s AND status = 'in_flight'
+  AND execution_id IS NULL
+RETURNING workspace_id, key_hash, request_fingerprint, session_id, status,
+          created_at, updated_at, execution_id, rejection_type, rejection_message
+"""
+_LIST_UNRESOLVED_SQL = """
+SELECT workspace_id, key_hash, request_fingerprint, session_id, status,
+       created_at, updated_at, execution_id, rejection_type, rejection_message
+FROM app_metadata.execution_claims
+WHERE status = 'in_flight' AND execution_id IS NOT NULL
+ORDER BY created_at, workspace_id, key_hash
+"""
 _COMPLETE_SQL = """
 UPDATE app_metadata.execution_claims
 SET status = 'completed', execution_id = %s, updated_at = %s
 WHERE workspace_id = %s AND key_hash = %s
   AND request_fingerprint = %s AND status = 'in_flight'
+  AND (execution_id IS NULL OR execution_id = %s)
+RETURNING workspace_id, key_hash, request_fingerprint, session_id, status,
+          created_at, updated_at, execution_id, rejection_type, rejection_message
+"""
+_UNKNOWN_SQL = """
+UPDATE app_metadata.execution_claims
+SET status = 'unknown', updated_at = %s
+WHERE workspace_id = %s AND key_hash = %s
+  AND request_fingerprint = %s AND status = 'in_flight'
+  AND execution_id = %s
 RETURNING workspace_id, key_hash, request_fingerprint, session_id, status,
           created_at, updated_at, execution_id, rejection_type, rejection_message
 """
 _REJECT_SQL = """
 UPDATE app_metadata.execution_claims
-SET status = 'rejected', rejection_type = %s, rejection_message = %s, updated_at = %s
+SET status = 'rejected', execution_id = COALESCE(execution_id, %s),
+    rejection_type = %s, rejection_message = %s, updated_at = %s
 WHERE workspace_id = %s AND key_hash = %s
   AND request_fingerprint = %s AND status = 'in_flight'
+  AND (execution_id IS NULL OR execution_id = %s)
 RETURNING workspace_id, key_hash, request_fingerprint, session_id, status,
           created_at, updated_at, execution_id, rejection_type, rejection_message
 """
@@ -93,6 +123,80 @@ class PostgresExecutionClaimStore:
             )
             return ExecutionClaimDecision(claim=proposed, acquired=True)
 
+    async def mark_attempted(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        attempted_at: datetime,
+    ) -> ExecutionClaim:
+        """Bind the attempt identifier before source execution can begin."""
+
+        async with self._connection_factory() as connection:
+            await _lock(connection, workspace_id, key_hash)
+            cursor = await connection.execute(
+                _MARK_ATTEMPTED_SQL,
+                (
+                    execution_id,
+                    attempted_at,
+                    workspace_id,
+                    key_hash,
+                    request_fingerprint,
+                ),
+            )
+            row = await cursor.fetchone()
+            if row is not None:
+                return _claim_from_row(row)
+            current = await _read(connection, workspace_id, key_hash)
+            if current is None:
+                raise LookupError("Execution claim was not found")
+            if current.request_fingerprint != request_fingerprint:
+                raise IdempotencyConflictError(
+                    "Execution claim does not match the command fingerprint"
+                )
+            if (
+                current.status is ExecutionClaimStatus.IN_FLIGHT
+                and current.execution_id == execution_id
+            ):
+                return current
+            raise IdempotencyConflictError("Execution claim already has an execution attempt")
+
+    async def list_unresolved(self) -> tuple[ExecutionClaim, ...]:
+        """Return attempts interrupted before a durable known outcome."""
+
+        async with self._connection_factory() as connection:
+            cursor = await connection.execute(_LIST_UNRESOLVED_SQL)
+            rows = await cursor.fetchall()
+        return tuple(_claim_from_row(row) for row in rows)
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        reconciled_at: datetime,
+    ) -> ExecutionClaim:
+        """Finalize an interrupted attempt as unknown and non-retryable."""
+
+        return await self._finalize(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            expected_status=ExecutionClaimStatus.UNKNOWN,
+            query=_UNKNOWN_SQL,
+            params=(
+                reconciled_at,
+                workspace_id,
+                key_hash,
+                request_fingerprint,
+                execution_id,
+            ),
+        )
+
     async def complete(
         self,
         *,
@@ -116,6 +220,7 @@ class PostgresExecutionClaimStore:
                 workspace_id,
                 key_hash,
                 request_fingerprint,
+                execution_id,
             ),
         )
 
@@ -128,6 +233,7 @@ class PostgresExecutionClaimStore:
         rejection_type: str,
         rejection_message: str,
         rejected_at: datetime,
+        execution_id: str | None = None,
     ) -> ExecutionClaim:
         """Finalize an in-flight claim as a deterministic rejection."""
 
@@ -138,12 +244,14 @@ class PostgresExecutionClaimStore:
             expected_status=ExecutionClaimStatus.REJECTED,
             query=_REJECT_SQL,
             params=(
+                execution_id,
                 rejection_type,
                 rejection_message,
                 rejected_at,
                 workspace_id,
                 key_hash,
                 request_fingerprint,
+                execution_id,
             ),
         )
 

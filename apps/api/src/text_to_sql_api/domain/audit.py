@@ -24,6 +24,7 @@ class AuditEventKind(StrEnum):
     EXECUTION_ATTEMPTED = "execution_attempted"
     EXECUTION_SUCCEEDED = "execution_succeeded"
     EXECUTION_FAILED = "execution_failed"
+    EXECUTION_OUTCOME_UNKNOWN = "execution_outcome_unknown"
     FEEDBACK_SUBMITTED = "feedback_submitted"
     REVIEW_CANDIDATE_QUEUED = "review_candidate_queued"
     SOURCE_DELETED = "source_deleted"

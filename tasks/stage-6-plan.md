@@ -29,7 +29,7 @@ telemetry.
 1. Complete append-only query audit around candidate, validation, approval, blocked execution,
    execution attempt, and outcome.
 2. Atomically idempotent execution commands with same-key replay, payload-conflict rejection, and
-   in-flight conflict handling.
+   in-flight conflict handling plus restart reconciliation for unknown outcomes.
 3. Durable PostgreSQL CSV-source, query-session, execution-claim, audit, and progress-event adapters
    with migrations and isolated adapter contract tests.
 4. Ordered progress events plus resumable SSE replay and disconnect tests.

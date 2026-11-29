@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS app_metadata.execution_claims (
     request_fingerprint CHAR(64) NOT NULL
         CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
     session_id TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('in_flight', 'completed', 'rejected')),
+    status TEXT NOT NULL CHECK (status IN ('in_flight', 'unknown', 'completed', 'rejected')),
     execution_id TEXT,
     rejection_type TEXT,
     rejection_message TEXT,
@@ -41,11 +41,13 @@ CREATE TABLE IF NOT EXISTS app_metadata.execution_claims (
     updated_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (workspace_id, key_hash),
     CHECK (
-        (status = 'in_flight' AND execution_id IS NULL
+        (status = 'in_flight'
+            AND rejection_type IS NULL AND rejection_message IS NULL)
+        OR (status = 'unknown' AND execution_id IS NOT NULL
             AND rejection_type IS NULL AND rejection_message IS NULL)
         OR (status = 'completed' AND execution_id IS NOT NULL
             AND rejection_type IS NULL AND rejection_message IS NULL)
-        OR (status = 'rejected' AND execution_id IS NULL
+        OR (status = 'rejected'
             AND rejection_type IS NOT NULL AND rejection_message IS NOT NULL)
     )
 );
