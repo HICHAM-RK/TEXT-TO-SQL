@@ -13,7 +13,12 @@ class IdempotencyInProgressError(RuntimeError):
     """The original command outcome is still in flight or unknown."""
 
 
+class ConcurrentSessionUpdateError(RuntimeError):
+    """A Query Session changed after the caller read its version."""
+
+
 __all__ = [
+    "ConcurrentSessionUpdateError",
     "IdempotencyConflictError",
     "IdempotencyInProgressError",
     "ModelProviderError",

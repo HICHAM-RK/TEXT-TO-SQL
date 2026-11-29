@@ -11,6 +11,9 @@ from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_reviewed_queries import (
+    InMemoryReviewedQueryRepository,
+)
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
@@ -44,6 +47,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",

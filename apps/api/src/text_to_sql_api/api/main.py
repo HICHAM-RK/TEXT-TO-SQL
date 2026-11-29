@@ -3,22 +3,43 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Any, cast
 from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from psycopg import AsyncConnection
+from psycopg_pool import AsyncConnectionPool
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_reviewed_queries import (
+    InMemoryReviewedQueryRepository,
+)
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
+from text_to_sql_api.adapters.postgres_audit import AuditConnectionFactory, PostgresAuditStore
+from text_to_sql_api.adapters.postgres_execution_claims import (
+    ClaimConnectionFactory,
+    PostgresExecutionClaimStore,
+)
+from text_to_sql_api.adapters.postgres_progress import (
+    PostgresProgressEventStore,
+    ProgressConnectionFactory,
+)
+from text_to_sql_api.adapters.postgres_reviewed_queries import (
+    PostgresReviewedQueryRepository,
+    ReviewedQueryConnectionFactory,
+)
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceService
+from text_to_sql_api.application.ports import AuditStore, ExecutionClaimStore, ProgressEventStore
 from text_to_sql_api.application.reviewed_queries import (
     REVIEWED_POLICY_VERSION,
+    ReviewedQueryRepository,
     ReviewedQueryService,
 )
 from text_to_sql_api.config import Settings
@@ -34,7 +55,35 @@ def create_app(
     """Create an application with explicit, testable configuration."""
 
     current_settings = settings or Settings()
-    audit_store = InMemoryAuditStore()
+    application_pool: AsyncConnectionPool[AsyncConnection[tuple[Any, ...]]] | None = None
+    audit_store: AuditStore
+    execution_claim_store: ExecutionClaimStore
+    progress_event_store: ProgressEventStore
+    query_repository: ReviewedQueryRepository
+    if current_settings.app_database_dsn is None:
+        audit_store = InMemoryAuditStore()
+        execution_claim_store = InMemoryExecutionClaimStore()
+        progress_event_store = InMemoryProgressEventStore()
+        query_repository = InMemoryReviewedQueryRepository()
+    else:
+        application_pool = AsyncConnectionPool(
+            current_settings.app_database_dsn.get_secret_value(),
+            min_size=1,
+            max_size=10,
+            open=False,
+        )
+        audit_store = PostgresAuditStore(
+            connection_factory=cast(AuditConnectionFactory, application_pool.connection)
+        )
+        execution_claim_store = PostgresExecutionClaimStore(
+            connection_factory=cast(ClaimConnectionFactory, application_pool.connection)
+        )
+        progress_event_store = PostgresProgressEventStore(
+            connection_factory=cast(ProgressConnectionFactory, application_pool.connection)
+        )
+        query_repository = PostgresReviewedQueryRepository(
+            connection_factory=cast(ReviewedQueryConnectionFactory, application_pool.connection)
+        )
     current_csv_source_service = csv_source_service or CsvSourceService(
         file_store=LocalCsvFileStore(
             root=current_settings.csv_upload_root,
@@ -54,8 +103,9 @@ def create_app(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
         audit_store=audit_store,
-        execution_claim_store=InMemoryExecutionClaimStore(),
-        progress_event_store=InMemoryProgressEventStore(),
+        execution_claim_store=execution_claim_store,
+        progress_event_store=progress_event_store,
+        query_repository=query_repository,
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: uuid4().hex,
@@ -68,9 +118,15 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
-        if owns_csv_source_service:
-            await current_csv_source_service.close()
+        if application_pool is not None:
+            await application_pool.open(wait=True)
+        try:
+            yield
+        finally:
+            if owns_csv_source_service:
+                await current_csv_source_service.close()
+            if application_pool is not None:
+                await application_pool.close()
 
     application = FastAPI(
         title=current_settings.app_name,
@@ -81,6 +137,10 @@ def create_app(
     application.state.csv_source_service = current_csv_source_service
     application.state.reviewed_query_service = current_reviewed_query_service
     application.state.audit_store = audit_store
+    application.state.execution_claim_store = execution_claim_store
+    application.state.progress_event_store = progress_event_store
+    application.state.query_repository = query_repository
+    application.state.application_pool = application_pool
     application.add_middleware(
         CORSMiddleware,
         allow_origins=current_settings.cors_origins,
