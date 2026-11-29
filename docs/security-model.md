@@ -115,6 +115,12 @@ promote an approved correction to a Verified Query or evaluation case.
 
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 
+HTTP telemetry cannot accept arbitrary fields. It records only a validated/generated request ID,
+method, route template, status code, outcome category, and duration. It never records the raw URL,
+query string, headers, request/response body, exception text, SQL, feedback correction, prompt, or row
+value. Server failures return a generic response while retaining the correlation ID. RED metric labels
+exclude request IDs and path values to avoid high-cardinality or private dimensions.
+
 ## Threat-to-control map
 
 | Threat | Primary controls |

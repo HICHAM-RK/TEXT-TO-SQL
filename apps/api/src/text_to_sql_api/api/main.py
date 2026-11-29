@@ -51,6 +51,7 @@ from text_to_sql_api.application.reviewed_queries import (
 )
 from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import ValidationPolicy
+from text_to_sql_api.telemetry import AllowlistedTelemetry, RequestTelemetryMiddleware
 
 
 def create_app(
@@ -58,10 +59,14 @@ def create_app(
     *,
     csv_source_service: CsvSourceService | None = None,
     reviewed_query_service: ReviewedQueryService | None = None,
+    telemetry: AllowlistedTelemetry | None = None,
 ) -> FastAPI:
     """Create an application with explicit, testable configuration."""
 
     current_settings = settings or Settings()
+    current_telemetry = telemetry or AllowlistedTelemetry(
+        service_name=current_settings.app_name,
+    )
     application_pool: AsyncConnectionPool[AsyncConnection[tuple[Any, ...]]] | None = None
     audit_store: AuditStore
     execution_claim_store: ExecutionClaimStore
@@ -166,14 +171,23 @@ def create_app(
     application.state.result_store = result_store
     application.state.feedback_repository = feedback_repository
     application.state.feedback_service = feedback_service
+    application.state.telemetry = current_telemetry
     application.state.application_pool = application_pool
     application.add_middleware(
         CORSMiddleware,
         allow_origins=current_settings.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "Idempotency-Key", "Last-Event-ID", "X-Filename"],
+        allow_headers=[
+            "Content-Type",
+            "Idempotency-Key",
+            "Last-Event-ID",
+            "X-Filename",
+            "X-Request-ID",
+        ],
+        expose_headers=["X-Request-ID"],
     )
+    application.add_middleware(RequestTelemetryMiddleware, telemetry=current_telemetry)
     application.include_router(router, prefix=current_settings.api_prefix)
     return application
 
