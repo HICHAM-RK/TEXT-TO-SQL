@@ -18,18 +18,21 @@ docker run --detach --rm \
   --publish 127.0.0.1::5432 \
   postgres:16-alpine >/dev/null
 
-for _ in {1..30}; do
-  if docker exec "${task_container}" pg_isready \
-    --username text_to_sql_contract_app \
-    --dbname text_to_sql_contract >/dev/null 2>&1; then
-    break
+task_initialized=false
+for _ in {1..60}; do
+  task_logs="$(docker logs "${task_container}" 2>&1)"
+  if grep -Fq "PostgreSQL init process complete; ready for start up." <<< "${task_logs}"; then
+    if docker exec "${task_container}" pg_isready \
+      --username text_to_sql_contract_app \
+      --dbname text_to_sql_contract >/dev/null 2>&1; then
+      task_initialized=true
+      break
+    fi
   fi
   sleep 1
 done
 
-if ! docker exec "${task_container}" pg_isready \
-  --username text_to_sql_contract_app \
-  --dbname text_to_sql_contract >/dev/null 2>&1; then
+if [[ "${task_initialized}" != "true" ]]; then
   docker logs "${task_container}"
   exit 1
 fi
