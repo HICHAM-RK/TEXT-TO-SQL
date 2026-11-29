@@ -151,6 +151,17 @@ class CommandClaimStore(Protocol):
 
     async def claim(self, proposed: CommandClaim) -> CommandClaimDecision: ...
 
+    async def list_unresolved(self) -> tuple[CommandClaim, ...]: ...
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        reconciled_at: datetime,
+    ) -> CommandClaim: ...
+
     async def complete(
         self,
         *,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import asdict
 
@@ -10,10 +11,15 @@ import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
+from starlette.types import Message, Receive, Scope, Send
 
 from text_to_sql_api.api.main import create_app
 from text_to_sql_api.config import Settings
-from text_to_sql_api.telemetry import AllowlistedTelemetry, RequestTelemetry
+from text_to_sql_api.telemetry import (
+    AllowlistedTelemetry,
+    RequestTelemetry,
+    RequestTelemetryMiddleware,
+)
 
 
 @pytest.mark.anyio
@@ -101,3 +107,58 @@ async def test_invalid_request_id_is_replaced_without_echoing_untrusted_text() -
     assert request_id != "PRIVATE INVALID REQUEST ID"
     assert len(request_id) == 32
     assert events[0].request_id == request_id
+
+
+@pytest.mark.anyio
+async def test_streaming_request_is_recorded_only_after_the_final_body() -> None:
+    events: list[RequestTelemetry] = []
+    release = asyncio.Event()
+
+    async def streaming_app(scope: Scope, receive: Receive, send: Send) -> None:
+        del scope, receive
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"first", "more_body": True})
+        await release.wait()
+        await send({"type": "http.response.body", "body": b"last", "more_body": False})
+
+    middleware = RequestTelemetryMiddleware(
+        streaming_app,
+        telemetry=AllowlistedTelemetry(
+            service_name="text-to-sql-test",
+            event_observer=events.append,
+        ),
+    )
+    sent: list[Message] = []
+
+    async def receive() -> dict[str, object]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    task = asyncio.create_task(
+        middleware(
+            {
+                "type": "http",
+                "http_version": "1.1",
+                "asgi": {"version": "3.0"},
+                "method": "GET",
+                "scheme": "http",
+                "path": "/stream",
+                "raw_path": b"/stream",
+                "query_string": b"",
+                "headers": [],
+                "server": ("test", 80),
+                "client": ("test", 123),
+                "root_path": "",
+            },
+            receive,
+            send,
+        )
+    )
+    await asyncio.sleep(0)
+    assert events == []
+    release.set()
+    await task
+    assert len(sent) == 3
+    assert len(events) == 1

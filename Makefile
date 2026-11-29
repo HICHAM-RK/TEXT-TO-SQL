@@ -61,6 +61,7 @@ check: floor lint-api test-api eval-smoke lint-web build-web doctor-web check-li
 
 compose-up:
 	docker compose up -d postgres
+	bash scripts/apply_application_migrations.sh
 
 compose-test-up:
 	docker compose --profile test up -d postgres-test

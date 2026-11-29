@@ -7,6 +7,11 @@ from text_to_sql_api.api.main import create_app
 from text_to_sql_api.config import Settings
 
 
+def test_production_requires_durable_application_database() -> None:
+    with pytest.raises(ValueError, match="Production requires"):
+        create_app(Settings(environment="production"))
+
+
 @pytest.mark.anyio
 async def test_health_returns_public_liveness_contract() -> None:
     transport = httpx.ASGITransport(app=create_app(Settings(environment="test")))

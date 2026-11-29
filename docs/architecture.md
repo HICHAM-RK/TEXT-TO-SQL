@@ -139,9 +139,10 @@ Stores encrypted source credentials by opaque reference, retrieves them only for
 
 Appends domain audit events and reads reconstructed query-session history. It receives redacted typed events, not arbitrary log payloads.
 
-The local development fallback uses process-local stores when no application database DSN is
-configured. With `TEXT_TO_SQL_APP_DATABASE_DSN`, the API composes the restricted PostgreSQL
-application-metadata stores and manages their shared connection pool for the process lifespan.
+Development and tests may use process-local stores when no application database DSN is configured.
+Production fails at startup without `TEXT_TO_SQL_APP_DATABASE_DSN`; it never silently accepts
+volatile storage. With that DSN, the API composes the restricted PostgreSQL application-metadata
+stores and manages their shared connection pool for the process lifespan.
 
 Stage 6 stores application metadata under the restricted `app_metadata` schema. Execution claims
 retain only a SHA-256 digest of the client idempotency key, the request fingerprint, sanitized state,
@@ -189,6 +190,9 @@ different payload reuse conflicts, and an in-flight outcome is not applied again
 stricter claim bound to the session, candidate revision, and candidate fingerprint before approval
 consumption or source access. The PostgreSQL claim adapters acquire keys atomically across API
 processes; process-local implementations remain development fallbacks.
+Startup reconciliation compares unfinished start, revision, and approval claims with the
+authoritative Query Session. It completes a claim only when the exact request fingerprint is proven
+applied; otherwise it finalizes the claim as non-retryable `unknown` rather than applying it again.
 Before source access, the claim receives a durable execution identifier. On startup, reconciliation
 repairs a known succeeded or failed claim from its authoritative session and audit state; otherwise
 it appends an idempotent `execution_outcome_unknown` audit event, emits a safe progress state, and
@@ -198,7 +202,9 @@ SSE events use monotonic numeric IDs and contain only stage, status, display mes
 references, and timestamp—never hidden reasoning or private rows. `Last-Event-ID` resumes strictly
 after the acknowledged event within the same workspace and Query Session. The endpoint emits comment
 heartbeats while following live progress; a finite replay mode is available for deterministic clients
-and tests.
+and tests. Disconnect checks occur before each pending event, so a client can resume after the last
+event it actually received. Disconnecting an execution request cancels the source operation; the CSV
+adapter interrupts DuckDB and waits for its worker to stop.
 
 During Stage 2, a CSV source remains in `reviewing` while files are added. Each
 addition creates a new immutable catalog version and may return structural

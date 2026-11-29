@@ -49,9 +49,8 @@ telemetry.
 ## Safety boundaries
 
 - An idempotency key is claimed atomically before execution and is bound to a request fingerprint.
-- Unknown execution outcomes are retained as in-flight; they are never silently retried.
+- Unknown command and execution outcomes are finalized explicitly and are never silently retried.
 - Audit, logs, spans, SSE events, and durable summaries exclude raw rows, credentials, uploaded file
   contents, full prompts/responses, and hidden reasoning.
 - Complete result rows remain ephemeral and workspace/session scoped.
 - Feedback cannot influence retrieval until explicit review approval.
-

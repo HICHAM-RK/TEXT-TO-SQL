@@ -284,6 +284,63 @@ class ReviewedQueryService:
                 reconciled_at=self._clock(),
             )
 
+    async def reconcile_unresolved_commands(self) -> None:
+        """Resolve interrupted command claims from authoritative session state."""
+
+        store = self._command_claim_store
+        if store is None:
+            return
+        for claim in await store.list_unresolved():
+            applied_fingerprint: str | None = None
+            record = await self._query_repository.get(
+                workspace_id=claim.workspace_id,
+                session_id=claim.session_id,
+            )
+            if record is not None:
+                snapshot = record.snapshot
+                if claim.command_kind == "start":
+                    applied_fingerprint = _command_request_fingerprint(
+                        command_kind="start",
+                        workspace_id=claim.workspace_id,
+                        session_id=None,
+                        payload=(snapshot.source_id, snapshot.question),
+                    )
+                elif claim.command_kind == "revise_sql" and snapshot.candidate is not None:
+                    applied_fingerprint = _command_request_fingerprint(
+                        command_kind="revise_sql",
+                        workspace_id=claim.workspace_id,
+                        session_id=claim.session_id,
+                        payload=(snapshot.candidate.sql,),
+                    )
+                elif (
+                    claim.command_kind == "approve"
+                    and snapshot.candidate is not None
+                    and snapshot.session.approval is not None
+                ):
+                    applied_fingerprint = _command_request_fingerprint(
+                        command_kind="approve",
+                        workspace_id=claim.workspace_id,
+                        session_id=claim.session_id,
+                        payload=(
+                            str(snapshot.session.candidate_revision),
+                            snapshot.candidate.binding.candidate_fingerprint,
+                        ),
+                    )
+            if applied_fingerprint == claim.request_fingerprint:
+                await store.complete(
+                    workspace_id=claim.workspace_id,
+                    key_hash=claim.key_hash,
+                    request_fingerprint=claim.request_fingerprint,
+                    completed_at=self._clock(),
+                )
+            else:
+                await store.mark_unknown(
+                    workspace_id=claim.workspace_id,
+                    key_hash=claim.key_hash,
+                    request_fingerprint=claim.request_fingerprint,
+                    reconciled_at=self._clock(),
+                )
+
     async def _append_recovery_audit(
         self,
         *,
@@ -915,13 +972,23 @@ class ReviewedQueryService:
                 "Execution command is still in progress or its outcome is unknown"
             )
 
+        execution_id = self._execution_id_factory()
+        if not execution_id:
+            raise ValueError("Generated execution identifier is invalid")
+        await self._execution_claim_store.mark_attempted(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            execution_id=execution_id,
+            attempted_at=self._clock(),
+        )
+
         try:
             outcome = await self._execute_once(
                 session_id=session_id,
                 workspace_id=workspace_id,
                 entry=entry,
-                key_hash=key_hash,
-                request_fingerprint=request_fingerprint,
+                execution_id=execution_id,
             )
         except (DomainError, ConcurrentSessionUpdateError) as error:
             await self._execution_claim_store.reject(
@@ -931,9 +998,7 @@ class ReviewedQueryService:
                 rejection_type=type(error).__name__,
                 rejection_message=str(error),
                 rejected_at=self._clock(),
-                execution_id=(
-                    error.execution_id if isinstance(error, ExecutionAttemptFailedError) else None
-                ),
+                execution_id=execution_id,
             )
             raise
 
@@ -952,8 +1017,7 @@ class ReviewedQueryService:
         session_id: str,
         workspace_id: str,
         entry: _ReviewedQueryEntry,
-        key_hash: str,
-        request_fingerprint: str,
+        execution_id: str,
     ) -> _ExecutionOutcome:
         """Consume one exact approval and execute through the Data Source boundary."""
 
@@ -998,16 +1062,6 @@ class ReviewedQueryService:
             candidate=snapshot.candidate,
             validation=snapshot.validation,
             approval=snapshot.session.approval,
-            attempted_at=self._clock(),
-        )
-        execution_id = self._execution_id_factory()
-        if not execution_id:
-            raise ValueError("Generated execution identifier is invalid")
-        await self._execution_claim_store.mark_attempted(
-            workspace_id=workspace_id,
-            key_hash=key_hash,
-            request_fingerprint=request_fingerprint,
-            execution_id=execution_id,
             attempted_at=self._clock(),
         )
         await self._append_audit(

@@ -50,6 +50,8 @@ class FeedbackRepository(Protocol):
 
     async def mark_audited(self, *, workspace_id: str, feedback_id: str) -> None: ...
 
+    async def list_unaudited(self) -> tuple[FeedbackSubmission, ...]: ...
+
     async def list_pending(self, *, workspace_id: str) -> tuple[ReviewCandidate, ...]: ...
 
 
@@ -157,13 +159,21 @@ class FeedbackService:
             key_hash=hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest(),
             request_fingerprint=request_fingerprint,
         )
+        return await self._record_audit(stored)
+
+    async def reconcile_unaudited_feedback(self) -> None:
+        """Repair durable feedback whose deterministic audit append was interrupted."""
+
+        for submission in await self._repository.list_unaudited():
+            await self._record_audit(submission)
+
+    async def _record_audit(self, stored: FeedbackSubmission) -> FeedbackSubmission:
         if stored.audit_recorded:
             return stored
-
         await self._ensure_audit(
             feedback_id=stored.feedback.feedback_id,
-            workspace_id=workspace_id,
-            session_id=session_id,
+            workspace_id=stored.workspace_id,
+            session_id=stored.feedback.session_id,
             kind=AuditEventKind.FEEDBACK_SUBMITTED,
             status=stored.feedback.rating.value,
             binding=stored.binding,
@@ -171,14 +181,14 @@ class FeedbackService:
         if stored.review_candidate is not None:
             await self._ensure_audit(
                 feedback_id=stored.feedback.feedback_id,
-                workspace_id=workspace_id,
-                session_id=session_id,
+                workspace_id=stored.workspace_id,
+                session_id=stored.feedback.session_id,
                 kind=AuditEventKind.REVIEW_CANDIDATE_QUEUED,
                 status=stored.review_candidate.status.value,
                 binding=stored.binding,
             )
         await self._repository.mark_audited(
-            workspace_id=workspace_id,
+            workspace_id=stored.workspace_id,
             feedback_id=stored.feedback.feedback_id,
         )
         return replace(stored, audit_recorded=True)

@@ -124,7 +124,7 @@ async def test_correction_is_idempotent_audited_and_pending_only() -> None:
 
 
 @pytest.mark.anyio
-async def test_feedback_retry_repairs_partial_audit_without_duplicates() -> None:
+async def test_startup_reconciliation_repairs_partial_audit_without_duplicates() -> None:
     repository = InMemoryFeedbackRepository()
     audit_store = _FailOnSecondAuditStore()
     feedback_ids = iter(("feedback-repair", "feedback-replay"))
@@ -148,17 +148,10 @@ async def test_feedback_retry_repairs_partial_audit_without_duplicates() -> None
             idempotency_key="feedback-repair-key",
         )
 
-    repaired = await service.submit(
-        workspace_id="workspace-1",
-        session_id="session-1",
-        rating=FeedbackRating.NEEDS_CORRECTION,
-        corrected_meaning="Use recognized revenue",
-        corrected_sql=None,
-        idempotency_key="feedback-repair-key",
-    )
+    await service.reconcile_unaudited_feedback()
+    await service.reconcile_unaudited_feedback()
 
-    assert repaired.created is False
-    assert repaired.audit_recorded is True
+    assert await repository.list_unaudited() == ()
     trail = await audit_store.read(workspace_id="workspace-1", session_id="session-1")
     assert tuple(event.kind for event in trail.events) == (
         AuditEventKind.FEEDBACK_SUBMITTED,

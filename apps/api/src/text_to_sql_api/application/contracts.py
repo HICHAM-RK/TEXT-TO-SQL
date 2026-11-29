@@ -93,6 +93,7 @@ class CommandClaimStatus(StrEnum):
     """Durable state for one retry-safe non-execution command."""
 
     IN_FLIGHT = "in_flight"
+    UNKNOWN = "unknown"
     COMPLETED = "completed"
     REJECTED = "rejected"
 

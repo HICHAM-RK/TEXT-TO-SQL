@@ -73,6 +73,17 @@ SET audit_recorded = TRUE
 WHERE workspace_id = %s AND feedback_id = %s
 RETURNING feedback_id
 """
+_LIST_UNAUDITED_SQL = """
+SELECT f.workspace_id, f.feedback_id, f.session_id, f.rating,
+       f.corrected_meaning, f.corrected_sql, f.request_fingerprint, f.created_at,
+       f.source_id, f.candidate_fingerprint, f.catalog_version,
+       f.semantic_version, f.policy_version, f.audit_recorded,
+       r.review_id, r.status
+FROM app_metadata.feedback AS f
+LEFT JOIN app_metadata.review_candidates AS r ON r.feedback_id = f.feedback_id
+WHERE f.audit_recorded = FALSE
+ORDER BY f.created_at, f.feedback_id
+"""
 
 
 class PostgresFeedbackRepository:
@@ -165,6 +176,12 @@ class PostgresFeedbackRepository:
             cursor = await connection.execute(_LIST_PENDING_SQL, (workspace_id,))
             rows = await cursor.fetchall()
         return tuple(_review_from_row(row) for row in rows)
+
+    async def list_unaudited(self) -> tuple[FeedbackSubmission, ...]:
+        async with self._connection_factory() as connection:
+            cursor = await connection.execute(_LIST_UNAUDITED_SQL)
+            rows = await cursor.fetchall()
+        return tuple(_submission_from_row(row, created=False)[0] for row in rows)
 
 
 def _submission_from_row(

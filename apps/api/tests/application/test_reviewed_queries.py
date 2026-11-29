@@ -11,6 +11,7 @@ import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
+from text_to_sql_api.adapters.in_memory_command_claims import InMemoryCommandClaimStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
 from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
@@ -20,6 +21,8 @@ from text_to_sql_api.adapters.in_memory_reviewed_queries import (
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.application.contracts import (
+    CommandClaim,
+    CommandClaimStatus,
     ProgressStage,
     ProgressStatus,
     QueryLimits,
@@ -34,6 +37,8 @@ from text_to_sql_api.application.reviewed_queries import (
     REVIEWED_JOIN_QUESTION,
     REVIEWED_POLICY_VERSION,
     ReviewedQueryService,
+    ReviewedQuerySnapshot,
+    _command_request_fingerprint,
 )
 from text_to_sql_api.domain import (
     ApprovalError,
@@ -43,10 +48,90 @@ from text_to_sql_api.domain import (
     ExecutionAttemptFailedError,
     ExecutionAuthorization,
     InvalidTransitionError,
+    QuerySession,
     QuerySessionState,
     ValidationDisposition,
     ValidationPolicy,
 )
+
+
+@pytest.mark.anyio
+async def test_startup_reconciles_applied_and_unknown_command_claims(tmp_path: Path) -> None:
+    now = datetime(2026, 11, 29, 18, tzinfo=UTC)
+    repository = InMemoryReviewedQueryRepository()
+    command_store = InMemoryCommandClaimStore()
+    source_service = CsvSourceService(
+        file_store=LocalCsvFileStore(root=tmp_path / "uploads", max_file_bytes=1024),
+        adapter_factory=CsvDuckDBAdapter,
+        source_id_factory=lambda: "unused-source",
+        catalog_version_factory=lambda: "unused-catalog",
+    )
+    snapshot = ReviewedQuerySnapshot(
+        source_id="source-recovered",
+        question="What is net revenue by region?",
+        session=QuerySession(
+            session_id="session-recovered",
+            workspace_id="workspace-1",
+            state=QuerySessionState.UNDERSTANDING,
+            candidate_revision=0,
+        ),
+        evidence=None,
+        plan=None,
+        candidate=None,
+        validation=None,
+        result=None,
+    )
+    await repository.create(snapshot, created_at=now)
+    applied = CommandClaim(
+        workspace_id="workspace-1",
+        key_hash="a" * 64,
+        request_fingerprint=_command_request_fingerprint(
+            command_kind="start",
+            workspace_id="workspace-1",
+            session_id=None,
+            payload=(snapshot.source_id, snapshot.question),
+        ),
+        command_kind="start",
+        session_id="session-recovered",
+        status=CommandClaimStatus.IN_FLIGHT,
+        created_at=now,
+        updated_at=now,
+    )
+    missing = CommandClaim(
+        workspace_id="workspace-1",
+        key_hash="b" * 64,
+        request_fingerprint="c" * 64,
+        command_kind="start",
+        session_id="session-missing",
+        status=CommandClaimStatus.IN_FLIGHT,
+        created_at=now,
+        updated_at=now,
+    )
+    await command_store.claim(applied)
+    await command_store.claim(missing)
+    service = ReviewedQueryService(
+        csv_sources=source_service,
+        validator_factory=_validator_factory(),
+        audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
+        query_repository=repository,
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
+        session_id_factory=lambda: "unused-session",
+        clock=lambda: now,
+        limits=QueryLimits(timeout_seconds=2, max_rows=100),
+        command_claim_store=command_store,
+    )
+
+    try:
+        await service.reconcile_unresolved_commands()
+        await service.reconcile_unresolved_commands()
+        assert (await command_store.claim(applied)).claim.status is CommandClaimStatus.COMPLETED
+        assert (await command_store.claim(missing)).claim.status is CommandClaimStatus.UNKNOWN
+    finally:
+        await source_service.close()
 
 
 @pytest.mark.anyio
