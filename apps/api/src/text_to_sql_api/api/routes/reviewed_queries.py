@@ -15,6 +15,7 @@ from starlette.responses import StreamingResponse
 
 from text_to_sql_api.application.contracts import ProgressEvent
 from text_to_sql_api.application.errors import (
+    ConcurrentSessionUpdateError,
     IdempotencyConflictError,
     IdempotencyInProgressError,
 )
@@ -136,7 +137,7 @@ async def start_reviewed_query(
         )
     except LookupError:
         raise _not_found() from None
-    except DomainError as error:
+    except (DomainError, ConcurrentSessionUpdateError) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -161,7 +162,7 @@ async def revise_sql_candidate(
         )
     except LookupError:
         raise _not_found() from None
-    except DomainError as error:
+    except (DomainError, ConcurrentSessionUpdateError) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -185,7 +186,7 @@ async def approve_reviewed_query(
         )
     except LookupError:
         raise _not_found() from None
-    except DomainError as error:
+    except (DomainError, ConcurrentSessionUpdateError) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -216,7 +217,11 @@ async def execute_reviewed_query(
         raise _not_found() from None
     except DomainError as error:
         raise _conflict(error) from None
-    except (IdempotencyConflictError, IdempotencyInProgressError) as error:
+    except (
+        ConcurrentSessionUpdateError,
+        IdempotencyConflictError,
+        IdempotencyInProgressError,
+    ) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -225,7 +230,7 @@ async def execute_reviewed_query(
     "/query-sessions/{session_id}",
     response_model=ReviewedQueryResponse,
 )
-def get_reviewed_query(
+async def get_reviewed_query(
     session_id: str,
     workspace_id: str,
     request: Request,
@@ -234,7 +239,7 @@ def get_reviewed_query(
 
     service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
     try:
-        snapshot = service.get(
+        snapshot = await service.get(
             session_id=session_id,
             workspace_id=workspace_id,
         )
@@ -292,7 +297,7 @@ async def stream_reviewed_query_events(
 
 
 @router.get("/query-sessions/{session_id}/export.csv")
-def export_reviewed_query(
+async def export_reviewed_query(
     session_id: str,
     workspace_id: str,
     request: Request,
@@ -301,7 +306,7 @@ def export_reviewed_query(
 
     service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
     try:
-        content = service.export_csv(
+        content = await service.export_csv(
             session_id=session_id,
             workspace_id=workspace_id,
         )

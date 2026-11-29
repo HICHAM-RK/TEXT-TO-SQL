@@ -6,12 +6,15 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
+import httpx
 import psycopg
 import pytest
+from pydantic import SecretStr
 
 from text_to_sql_api.adapters.postgres_audit import (
     AsyncAuditConnection,
@@ -28,20 +31,43 @@ from text_to_sql_api.adapters.postgres_progress import (
     PostgresProgressEventStore,
     ProgressConnectionFactory,
 )
+from text_to_sql_api.adapters.postgres_reviewed_queries import (
+    AsyncReviewedQueryConnection,
+    PostgresReviewedQueryRepository,
+    ReviewedQueryConnectionFactory,
+)
+from text_to_sql_api.api.main import create_app
 from text_to_sql_api.application.contracts import (
     ExecutionClaim,
     ExecutionClaimStatus,
     ProgressEventDraft,
     ProgressStage,
     ProgressStatus,
+    QueryResult,
 )
-from text_to_sql_api.application.errors import IdempotencyConflictError
+from text_to_sql_api.application.errors import (
+    ConcurrentSessionUpdateError,
+    IdempotencyConflictError,
+)
+from text_to_sql_api.application.reviewed_queries import ReviewedQuerySnapshot
+from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import (
+    Approval,
+    ApprovalStatus,
     AuditActorType,
     AuditEvent,
     AuditEventKind,
     DuplicateAuditEventError,
+    EvidenceBundle,
+    EvidenceKind,
+    EvidenceReference,
     OutOfOrderAuditEventError,
+    QueryPlan,
+    QuerySession,
+    QuerySessionState,
+    SQLCandidate,
+    SQLCandidateAuthor,
+    ValidationReport,
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -82,14 +108,23 @@ def _progress_connection_factory() -> ProgressConnectionFactory:
     return factory
 
 
+def _reviewed_query_connection_factory() -> ReviewedQueryConnectionFactory:
+    @asynccontextmanager
+    async def factory() -> AsyncIterator[AsyncReviewedQueryConnection]:
+        async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+            yield cast(AsyncReviewedQueryConnection, connection)
+
+    return factory
+
+
 async def _reset_database() -> None:
     migration_sql = MIGRATION_PATH.read_text(encoding="utf-8")
     async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
         await connection.execute("CREATE SCHEMA IF NOT EXISTS app_metadata")
         await connection.execute(migration_sql)
         await connection.execute(
-            "TRUNCATE app_metadata.execution_claims, app_metadata.audit_events, "
-            "app_metadata.progress_events RESTART IDENTITY"
+            "TRUNCATE app_metadata.query_sessions, app_metadata.execution_claims, "
+            "app_metadata.audit_events, app_metadata.progress_events RESTART IDENTITY"
         )
 
 
@@ -126,6 +161,77 @@ def _audit_event(
         policy_version="policy-v1",
         execution_id=None,
         status="passed",
+    )
+
+
+def _reviewed_snapshot() -> ReviewedQuerySnapshot:
+    candidate = SQLCandidate.create(
+        candidate_id="candidate-pg-1",
+        sql="SELECT region, SUM(net_revenue) FROM uploaded_data GROUP BY region",
+        dialect="duckdb",
+        source_id="source-pg",
+        catalog_version="catalog-pg-v1",
+        semantic_version="semantic-pg-v1",
+        policy_version="policy-pg-v1",
+        evidence_bundle_id="evidence-pg-1",
+        query_plan_id="plan-pg-1",
+        author=SQLCandidateAuthor.USER,
+    )
+    validation = ValidationReport.passed_for(candidate, checks=("read_only", "bounded"))
+    approval = Approval.grant(
+        approval_id="approval-pg-1",
+        candidate=candidate,
+        validation=validation,
+        granted_at=datetime(2026, 11, 28, 13, tzinfo=UTC),
+    )
+    consumed = replace(
+        approval,
+        status=ApprovalStatus.CONSUMED,
+        consumed_at=datetime(2026, 11, 28, 13, 1, tzinfo=UTC),
+    )
+    return ReviewedQuerySnapshot(
+        source_id="source-pg",
+        question="What is net revenue by region?",
+        session=QuerySession(
+            session_id="session-pg",
+            workspace_id="workspace-pg",
+            state=QuerySessionState.SUCCEEDED,
+            candidate_revision=1,
+            candidate_binding=candidate.binding,
+            validation=validation,
+            approval=consumed,
+        ),
+        evidence=EvidenceBundle(
+            bundle_id="evidence-pg-1",
+            workspace_id="workspace-pg",
+            references=(
+                EvidenceReference(
+                    reference_id="catalog-pg-ref",
+                    kind=EvidenceKind.CATALOG,
+                    owner_id="source-pg",
+                    version="catalog-pg-v1",
+                    excerpt="uploaded_data(region, net_revenue)",
+                    retrieval_reason="Ground the query plan",
+                    relevance_score=1.0,
+                ),
+            ),
+        ),
+        plan=QueryPlan(
+            plan_id="plan-pg-1",
+            source_id="source-pg",
+            catalog_version="catalog-pg-v1",
+            relation_names=("uploaded_data",),
+            relationship_ids=(),
+            selected_fields=("uploaded_data.region", "uploaded_data.net_revenue"),
+            unresolved_assumptions=(),
+        ),
+        candidate=candidate,
+        validation=validation,
+        result=QueryResult(
+            columns=("region", "net_revenue"),
+            rows=(("PRIVATE-POSTGRES-ROW", 500),),
+            is_truncated=False,
+        ),
     )
 
 
@@ -316,3 +422,116 @@ async def test_progress_store_replays_ordered_workspace_scoped_suffixes() -> Non
             after_event_id=None,
             limit=101,
         )
+
+
+@pytest.mark.anyio
+async def test_query_session_survives_repository_restart_without_storing_rows() -> None:
+    await _reset_database()
+    snapshot = _reviewed_snapshot()
+    now = datetime(2026, 11, 28, 13, tzinfo=UTC)
+    first_repository = PostgresReviewedQueryRepository(
+        connection_factory=_reviewed_query_connection_factory()
+    )
+
+    created = await first_repository.create(snapshot, created_at=now)
+    second_repository = PostgresReviewedQueryRepository(
+        connection_factory=_reviewed_query_connection_factory()
+    )
+    restored = await second_repository.get(
+        workspace_id="workspace-pg",
+        session_id="session-pg",
+    )
+
+    assert created.version == 1
+    assert restored is not None
+    assert restored.snapshot == replace(snapshot, result=None)
+    assert (
+        await second_repository.get(workspace_id="workspace-other", session_id="session-pg") is None
+    )
+    async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+        cursor = await connection.execute(
+            "SELECT snapshot::text FROM app_metadata.query_sessions WHERE session_id = %s",
+            ("session-pg",),
+        )
+        row = await cursor.fetchone()
+    assert row is not None
+    serialized = cast(str, row[0])
+    assert "PRIVATE-POSTGRES-ROW" not in serialized
+    assert '"result"' not in serialized
+    assert '"rows"' not in serialized
+
+
+@pytest.mark.anyio
+async def test_query_session_save_rejects_stale_and_missing_versions() -> None:
+    await _reset_database()
+    snapshot = _reviewed_snapshot()
+    now = datetime(2026, 11, 28, 13, tzinfo=UTC)
+    first_repository = PostgresReviewedQueryRepository(
+        connection_factory=_reviewed_query_connection_factory()
+    )
+    second_repository = PostgresReviewedQueryRepository(
+        connection_factory=_reviewed_query_connection_factory()
+    )
+    created = await first_repository.create(snapshot, created_at=now)
+
+    saved = await first_repository.save(
+        snapshot,
+        expected_version=created.version,
+        updated_at=now + timedelta(seconds=1),
+    )
+
+    assert saved.version == 2
+    with pytest.raises(ConcurrentSessionUpdateError, match="concurrently"):
+        await second_repository.save(
+            snapshot,
+            expected_version=created.version,
+            updated_at=now + timedelta(seconds=2),
+        )
+    missing = replace(
+        snapshot,
+        session=replace(snapshot.session, session_id="missing-session"),
+    )
+    with pytest.raises(LookupError, match="not found"):
+        await first_repository.save(
+            missing,
+            expected_version=1,
+            updated_at=now,
+        )
+
+
+@pytest.mark.anyio
+async def test_application_composes_and_manages_all_postgres_metadata_stores() -> None:
+    await _reset_database()
+    repository = PostgresReviewedQueryRepository(
+        connection_factory=_reviewed_query_connection_factory()
+    )
+    await repository.create(
+        _reviewed_snapshot(),
+        created_at=datetime(2026, 11, 28, 13, tzinfo=UTC),
+    )
+    app = create_app(
+        Settings(
+            environment="test",
+            app_database_dsn=SecretStr(_dsn()),
+        )
+    )
+
+    assert isinstance(app.state.audit_store, PostgresAuditStore)
+    assert isinstance(app.state.execution_claim_store, PostgresExecutionClaimStore)
+    assert isinstance(app.state.progress_event_store, PostgresProgressEventStore)
+    assert isinstance(app.state.query_repository, PostgresReviewedQueryRepository)
+    assert app.state.application_pool.closed
+
+    async with app.router.lifespan_context(app):
+        assert not app.state.application_pool.closed
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/query-sessions/session-pg",
+                params={"workspace_id": "workspace-pg"},
+            )
+        assert response.status_code == 200
+        assert response.json()["session"]["state"] == "succeeded"
+        assert response.json()["result"] is None
+
+    assert app.state.application_pool.closed

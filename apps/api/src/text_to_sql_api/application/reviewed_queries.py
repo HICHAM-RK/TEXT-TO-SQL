@@ -21,6 +21,7 @@ from text_to_sql_api.application.contracts import (
 from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
 from text_to_sql_api.application.errors import (
+    ConcurrentSessionUpdateError,
     IdempotencyConflictError,
     IdempotencyInProgressError,
 )
@@ -75,6 +76,7 @@ class CandidateValidatorFactory(Protocol):
 class ReviewedQuerySnapshot:
     """Server-authoritative state exposed for one reviewed Query Session."""
 
+    source_id: str
     question: str
     session: QuerySession
     evidence: EvidenceBundle | None
@@ -87,7 +89,41 @@ class ReviewedQuerySnapshot:
 @dataclass(slots=True)
 class _ReviewedQueryEntry:
     snapshot: ReviewedQuerySnapshot
-    active_source: ActiveCsvSource
+    version: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewedQueryRecord:
+    """One optimistic-lock version of a durable Query Session snapshot."""
+
+    snapshot: ReviewedQuerySnapshot
+    version: int
+
+
+class ReviewedQueryRepository(Protocol):
+    """Persist authoritative Query Sessions without complete result rows."""
+
+    async def create(
+        self,
+        snapshot: ReviewedQuerySnapshot,
+        *,
+        created_at: datetime,
+    ) -> ReviewedQueryRecord: ...
+
+    async def save(
+        self,
+        snapshot: ReviewedQuerySnapshot,
+        *,
+        expected_version: int,
+        updated_at: datetime,
+    ) -> ReviewedQueryRecord: ...
+
+    async def get(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+    ) -> ReviewedQueryRecord | None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +153,7 @@ class ReviewedQueryService:
         audit_store: AuditStore,
         execution_claim_store: ExecutionClaimStore,
         progress_event_store: ProgressEventStore,
+        query_repository: ReviewedQueryRepository,
         audit_event_id_factory: Callable[[], str],
         execution_id_factory: Callable[[], str],
         session_id_factory: Callable[[], str],
@@ -128,6 +165,7 @@ class ReviewedQueryService:
         self._audit_store = audit_store
         self._execution_claim_store = execution_claim_store
         self._progress_event_store = progress_event_store
+        self._query_repository = query_repository
         self._audit_event_id_factory = audit_event_id_factory
         self._execution_id_factory = execution_id_factory
         self._session_id_factory = session_id_factory
@@ -174,6 +212,7 @@ class ReviewedQueryService:
                 display_message="The question is unsupported or needs clarification",
             )
             snapshot = ReviewedQuerySnapshot(
+                source_id=source_id,
                 question=question,
                 session=session,
                 evidence=None,
@@ -182,7 +221,11 @@ class ReviewedQueryService:
                 validation=None,
                 result=None,
             )
-            self._entries[session_id] = _ReviewedQueryEntry(snapshot, active_source)
+            record = await self._query_repository.create(
+                snapshot,
+                created_at=self._clock(),
+            )
+            self._entries[session_id] = _ReviewedQueryEntry(snapshot, record.version)
             return snapshot
 
         await self._append_progress(
@@ -299,6 +342,7 @@ class ReviewedQueryService:
             status=validation.disposition.value,
         )
         snapshot = ReviewedQuerySnapshot(
+            source_id=source_id,
             question=question,
             session=session,
             evidence=evidence,
@@ -307,7 +351,11 @@ class ReviewedQueryService:
             validation=validation,
             result=None,
         )
-        self._entries[session_id] = _ReviewedQueryEntry(snapshot, active_source)
+        record = await self._query_repository.create(
+            snapshot,
+            created_at=self._clock(),
+        )
+        self._entries[session_id] = _ReviewedQueryEntry(snapshot, record.version)
         return snapshot
 
     async def revise_sql(
@@ -319,7 +367,7 @@ class ReviewedQueryService:
     ) -> ReviewedQuerySnapshot:
         """Create and revalidate a user-authored SQL Candidate revision."""
 
-        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        entry = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         snapshot = entry.snapshot
         if snapshot.candidate is None or snapshot.plan is None or snapshot.evidence is None:
             raise InvalidTransitionError("Query Session has no SQL Candidate available to revise")
@@ -379,22 +427,25 @@ class ReviewedQueryService:
             execution_id=None,
             status=validation.disposition.value,
         )
-        entry.active_source = active_source
-        entry.snapshot = ReviewedQuerySnapshot(
-            question=snapshot.question,
-            session=session,
-            evidence=snapshot.evidence,
-            plan=snapshot.plan,
-            candidate=candidate,
-            validation=validation,
-            result=None,
+        await self._save_entry(
+            entry,
+            ReviewedQuerySnapshot(
+                source_id=snapshot.source_id,
+                question=snapshot.question,
+                session=session,
+                evidence=snapshot.evidence,
+                plan=snapshot.plan,
+                candidate=candidate,
+                validation=validation,
+                result=None,
+            ),
         )
         return entry.snapshot
 
     async def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
         """Grant approval for the exact current reviewed candidate."""
 
-        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        entry = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         candidate = entry.snapshot.candidate
         validation = entry.snapshot.validation
         if candidate is None or validation is None:
@@ -423,7 +474,7 @@ class ReviewedQueryService:
             display_message="Approval granted for the exact validated candidate",
             artifact_reference=f"approval:{approval.approval_id}",
         )
-        entry.snapshot = _replace_session(entry.snapshot, session)
+        await self._save_entry(entry, _replace_session(entry.snapshot, session))
         return entry.snapshot
 
     async def execute(
@@ -438,7 +489,7 @@ class ReviewedQueryService:
         if not idempotency_key or len(idempotency_key) > 200:
             raise ValueError("Idempotency key must contain between 1 and 200 characters")
 
-        entry = self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        entry = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         request_fingerprint = _execution_request_fingerprint(
             session_id=session_id,
             workspace_id=workspace_id,
@@ -477,7 +528,7 @@ class ReviewedQueryService:
                 workspace_id=workspace_id,
                 entry=entry,
             )
-        except DomainError as error:
+        except (DomainError, ConcurrentSessionUpdateError) as error:
             await self._execution_claim_store.reject(
                 workspace_id=workspace_id,
                 key_hash=key_hash,
@@ -570,7 +621,7 @@ class ReviewedQueryService:
             artifact_reference=f"execution:{execution_id}",
         )
         executing = snapshot.session.begin_execution(authorization)
-        entry.snapshot = _replace_session(snapshot, executing)
+        await self._save_entry(entry, _replace_session(snapshot, executing))
         try:
             result = await active_source.adapter.execute(authorization, self._limits)
         except Exception:
@@ -591,9 +642,12 @@ class ReviewedQueryService:
                 display_message="Execution failed without exposing private source details",
                 artifact_reference=f"execution:{execution_id}",
             )
-            entry.snapshot = _replace_session(
-                entry.snapshot,
-                executing.transition_to(QuerySessionState.FAILED),
+            await self._save_entry(
+                entry,
+                _replace_session(
+                    entry.snapshot,
+                    executing.transition_to(QuerySessionState.FAILED),
+                ),
             )
             raise
 
@@ -615,34 +669,42 @@ class ReviewedQueryService:
             display_message="Execution completed within the configured limits",
             artifact_reference=f"execution:{execution_id}",
         )
-        entry.snapshot = ReviewedQuerySnapshot(
-            question=snapshot.question,
-            session=completed,
-            evidence=snapshot.evidence,
-            plan=snapshot.plan,
-            candidate=snapshot.candidate,
-            validation=snapshot.validation,
-            result=result,
+        await self._save_entry(
+            entry,
+            ReviewedQuerySnapshot(
+                source_id=snapshot.source_id,
+                question=snapshot.question,
+                session=completed,
+                evidence=snapshot.evidence,
+                plan=snapshot.plan,
+                candidate=snapshot.candidate,
+                validation=snapshot.validation,
+                result=result,
+            ),
         )
         return _ExecutionOutcome(snapshot=entry.snapshot, execution_id=execution_id)
 
-    def export_csv(self, *, session_id: str, workspace_id: str) -> bytes:
+    async def export_csv(self, *, session_id: str, workspace_id: str) -> bytes:
         """Serialize only a completed bounded result with formula safeguards."""
 
-        snapshot = self._entry_for(
-            session_id=session_id,
-            workspace_id=workspace_id,
+        snapshot = (
+            await self._entry_for(
+                session_id=session_id,
+                workspace_id=workspace_id,
+            )
         ).snapshot
         if snapshot.session.state is not QuerySessionState.SUCCEEDED or snapshot.result is None:
             raise InvalidTransitionError("Query Session has no completed result to export")
         return render_safe_csv(snapshot.result)
 
-    def get(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
+    async def get(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
         """Return the current server-authoritative Query Session state."""
 
-        return self._entry_for(
-            session_id=session_id,
-            workspace_id=workspace_id,
+        return (
+            await self._entry_for(
+                session_id=session_id,
+                workspace_id=workspace_id,
+            )
         ).snapshot
 
     async def progress_after(
@@ -655,7 +717,7 @@ class ReviewedQueryService:
     ) -> tuple[ProgressEvent, ...]:
         """Read a bounded safe progress suffix for an owned Query Session."""
 
-        self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         return await self._progress_event_store.read_after(
             workspace_id=workspace_id,
             session_id=session_id,
@@ -663,11 +725,45 @@ class ReviewedQueryService:
             limit=limit,
         )
 
-    def _entry_for(self, *, session_id: str, workspace_id: str) -> _ReviewedQueryEntry:
-        entry = self._entries.get(session_id)
-        if entry is None or entry.snapshot.session.workspace_id != workspace_id:
+    async def _entry_for(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+    ) -> _ReviewedQueryEntry:
+        record = await self._query_repository.get(
+            workspace_id=workspace_id,
+            session_id=session_id,
+        )
+        if record is None:
             raise LookupError("Query Session was not found in this workspace")
+        entry = self._entries.get(session_id)
+        if (
+            entry is not None
+            and entry.snapshot.session.workspace_id == workspace_id
+            and entry.version == record.version
+        ):
+            return entry
+        entry = _ReviewedQueryEntry(snapshot=record.snapshot, version=record.version)
+        self._entries[session_id] = entry
         return entry
+
+    async def _save_entry(
+        self,
+        entry: _ReviewedQueryEntry,
+        snapshot: ReviewedQuerySnapshot,
+    ) -> None:
+        try:
+            record = await self._query_repository.save(
+                snapshot,
+                expected_version=entry.version,
+                updated_at=self._clock(),
+            )
+        except ConcurrentSessionUpdateError:
+            self._entries.pop(snapshot.session.session_id, None)
+            raise
+        entry.snapshot = snapshot
+        entry.version = record.version
 
     async def _append_audit(
         self,
@@ -890,6 +986,7 @@ def _replace_session(
     session: QuerySession,
 ) -> ReviewedQuerySnapshot:
     return ReviewedQuerySnapshot(
+        source_id=snapshot.source_id,
         question=snapshot.question,
         session=session,
         evidence=snapshot.evidence,

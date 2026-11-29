@@ -13,6 +13,9 @@ from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_reviewed_queries import (
+    InMemoryReviewedQueryRepository,
+)
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.application.contracts import (
@@ -61,6 +64,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -162,6 +166,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-edit",
@@ -236,6 +241,7 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-1",
@@ -305,6 +311,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
@@ -390,6 +397,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: "execution-failed",
         session_id_factory=lambda: "session-failed",
@@ -433,7 +441,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
                 idempotency_key="failed-execution",
             )
 
-        failed = query_service.get(
+        failed = await query_service.get(
             session_id="session-failed",
             workspace_id="workspace-1",
         )
@@ -490,6 +498,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=progress_store,
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: next(event_ids),
         execution_id_factory=lambda: "execution-1",
         session_id_factory=lambda: "session-audit",
@@ -620,6 +629,7 @@ async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: next(session_ids),
@@ -686,13 +696,11 @@ async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
                 idempotency_key="run-first",
             )
         assert adapters[0].execute_calls == 1
-        assert (
-            query_service.get(
-                session_id="session-second",
-                workspace_id="workspace-1",
-            ).session.state
-            is QuerySessionState.AWAITING_APPROVAL
+        second = await query_service.get(
+            session_id="session-second",
+            workspace_id="workspace-1",
         )
+        assert second.session.state is QuerySessionState.AWAITING_APPROVAL
     finally:
         release.set()
         await source_service.close()

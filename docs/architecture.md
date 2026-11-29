@@ -139,13 +139,19 @@ Stores encrypted source credentials by opaque reference, retrieves them only for
 
 Appends domain audit events and reads reconstructed query-session history. It receives redacted typed events, not arbitrary log payloads.
 
-The Stage 2 local slice uses a process-local implementation for typed source-deletion events. Durable query-session and execution audit persistence remains Stage 6 work; the process-local store must not be presented as durable history.
+The local development fallback uses process-local stores when no application database DSN is
+configured. With `TEXT_TO_SQL_APP_DATABASE_DSN`, the API composes the restricted PostgreSQL
+application-metadata stores and manages their shared connection pool for the process lifespan.
 
 Stage 6 stores application metadata under the restricted `app_metadata` schema. Execution claims
 retain only a SHA-256 digest of the client idempotency key, the request fingerprint, sanitized state,
 and timestamps. Audit events are append-only and workspace-scoped; each event records an allow-listed
 actor category plus the source and catalog/semantic/policy versions relevant to the candidate. Raw
-rows, credentials, and arbitrary payloads are absent from both schemas.
+rows, credentials, and arbitrary payloads are absent from these schemas. Query Session snapshots use
+an explicit versioned JSON codec, optimistic version checks, and workspace-scoped reads. They retain
+the question, evidence references, plan, SQL candidate, validation, approval, and workflow state, but
+never complete result rows. A second API process can reconstruct this authoritative state after a
+restart; ephemeral rows remain available only in the process that executed the query.
 
 ## API shape
 
@@ -171,8 +177,8 @@ Commands use idempotency keys where retries could duplicate state. The execution
 `Idempotency-Key` header. A key is workspace-scoped and bound to the session, candidate revision, and
 candidate fingerprint before approval consumption or source access. An identical completed retry
 replays its response, reuse for a different command conflicts, and an in-flight or unknown outcome is
-never executed again automatically. The initial process-local claim store will be replaced by the
-durable PostgreSQL execution-claim adapter before Stage 6 is complete.
+never executed again automatically. The PostgreSQL execution-claim adapter acquires the key
+atomically across API processes; the process-local implementation remains a development fallback.
 
 SSE events use monotonic numeric IDs and contain only stage, status, display message, artifact
 references, and timestamp—never hidden reasoning or private rows. `Last-Event-ID` resumes strictly
