@@ -130,8 +130,9 @@ promote an approved correction to a Verified Query or evaluation case.
 
 Feedback persistence and its audit stream are restart-repairable. The protected feedback record
 retains the candidate binding plus an audit-completion marker, while deterministic event identifiers
-make repeated repair idempotent. A retry after partial audit completion appends only missing events
-and never revalidates, executes, indexes, or exposes the proposed correction.
+make repeated repair idempotent. Startup scans every unaudited record and appends only missing events;
+a client retry provides the same repair path. Repair never revalidates, executes, indexes, or exposes
+the proposed correction.
 
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 
@@ -139,7 +140,13 @@ HTTP telemetry cannot accept arbitrary fields. It records only a validated/gener
 method, route template, status code, outcome category, and duration. It never records the raw URL,
 query string, headers, request/response body, exception text, SQL, feedback correction, prompt, or row
 value. Server failures return a generic response while retaining the correlation ID. RED metric labels
-exclude request IDs and path values to avoid high-cardinality or private dimensions.
+exclude request IDs and path values to avoid high-cardinality or private dimensions. Request duration
+and span completion occur after the final streamed response body or disconnect, not merely after SSE
+headers are sent.
+
+Production requires durable application metadata. The service refuses to start in production when
+the restricted PostgreSQL DSN is absent. `make compose-up` waits for PostgreSQL and reapplies the
+idempotent application migration, covering existing volumes as well as fresh bootstrap volumes.
 
 ## Threat-to-control map
 

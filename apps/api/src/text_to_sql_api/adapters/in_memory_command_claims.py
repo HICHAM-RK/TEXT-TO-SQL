@@ -50,6 +50,32 @@ class InMemoryCommandClaimStore:
             rejection_message=None,
         )
 
+    async def list_unresolved(self) -> tuple[CommandClaim, ...]:
+        async with self._lock:
+            return tuple(
+                claim
+                for claim in self._claims.values()
+                if claim.status is CommandClaimStatus.IN_FLIGHT
+            )
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        reconciled_at: datetime,
+    ) -> CommandClaim:
+        return await self._finalize(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            status=CommandClaimStatus.UNKNOWN,
+            occurred_at=reconciled_at,
+            rejection_type=None,
+            rejection_message=None,
+        )
+
     async def reject(
         self,
         *,

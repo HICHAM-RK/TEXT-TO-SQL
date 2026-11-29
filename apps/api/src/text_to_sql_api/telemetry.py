@@ -12,13 +12,12 @@ from time import monotonic_ns
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import Request, Response, status
+from fastapi import Request, status
 from opentelemetry import metrics, trace
 from opentelemetry.metrics import Meter
 from opentelemetry.trace import Tracer
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 type RequestOutcome = Literal["success", "client_error", "server_error"]
 
@@ -104,7 +103,7 @@ class AllowlistedTelemetry:
             self._event_observer(event)
 
 
-class RequestTelemetryMiddleware(BaseHTTPMiddleware):
+class RequestTelemetryMiddleware:
     """Correlate requests and emit one sanitized completion event."""
 
     def __init__(
@@ -115,38 +114,66 @@ class RequestTelemetryMiddleware(BaseHTTPMiddleware):
         request_id_factory: Callable[[], str] | None = None,
         clock_ns: Callable[[], int] = monotonic_ns,
     ) -> None:
-        super().__init__(app)
+        self.app = app
         self._telemetry = telemetry
         self._request_id_factory = request_id_factory or (lambda: uuid4().hex)
         self._clock_ns = clock_ns
 
-    async def dispatch(
-        self,
-        request: Request,
-        call_next: RequestResponseEndpoint,
-    ) -> Response:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive=receive)
         request_id = _request_id(request.headers.get("X-Request-ID"), self._request_id_factory)
         started_ns = self._clock_ns()
         method = _method(request.method)
+        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+        response_started = False
+        recorded = False
+
+        def record() -> None:
+            nonlocal recorded
+            if recorded:
+                return
+            recorded = True
+            self._telemetry.record(
+                RequestTelemetry(
+                    request_id=request_id,
+                    method=method,
+                    route=_route_template(request),
+                    status_code=status_code,
+                    outcome=_outcome(status_code),
+                    duration_ms=max(0.0, (self._clock_ns() - started_ns) / 1_000_000),
+                )
+            )
+
+        async def send_with_telemetry(message: Message) -> None:
+            nonlocal response_started, status_code
+            if message["type"] == "http.response.start":
+                response_started = True
+                status_code = int(message["status"])
+                headers = list(message.get("headers", ()))
+                headers.append((b"x-request-id", request_id.encode("ascii")))
+                message["headers"] = headers
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                record()
+
         with self._telemetry.request_span(request_id=request_id, method=method):
             try:
-                response = await call_next(request)
+                await self.app(scope, receive, send_with_telemetry)
             except Exception:
+                status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+                if response_started:
+                    record()
+                    raise
                 response = JSONResponse(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    status_code=status_code,
                     content={"detail": "Internal server error"},
                 )
-            event = RequestTelemetry(
-                request_id=request_id,
-                method=method,
-                route=_route_template(request),
-                status_code=response.status_code,
-                outcome=_outcome(response.status_code),
-                duration_ms=max(0.0, (self._clock_ns() - started_ns) / 1_000_000),
-            )
-            self._telemetry.record(event)
-        response.headers["X-Request-ID"] = request_id
-        return response
+                await response(scope, receive, send_with_telemetry)
+            finally:
+                record()
 
 
 def _request_id(value: str | None, factory: Callable[[], str]) -> str:

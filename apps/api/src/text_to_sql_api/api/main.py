@@ -79,6 +79,8 @@ def create_app(
     """Create an application with explicit, testable configuration."""
 
     current_settings = settings or Settings()
+    if current_settings.environment == "production" and current_settings.app_database_dsn is None:
+        raise ValueError("Production requires TEXT_TO_SQL_APP_DATABASE_DSN")
     current_telemetry = telemetry or AllowlistedTelemetry(
         service_name=current_settings.app_name,
     )
@@ -178,7 +180,9 @@ def create_app(
         try:
             if owns_csv_source_service:
                 await current_csv_source_service.restore()
+            await current_reviewed_query_service.reconcile_unresolved_commands()
             await current_reviewed_query_service.reconcile_unresolved_executions()
+            await feedback_service.reconcile_unaudited_feedback()
             yield
         finally:
             if owns_csv_source_service:

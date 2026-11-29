@@ -340,6 +340,23 @@ async def test_command_claim_is_atomic_replayable_and_payload_bound() -> None:
     assert conflict.acquired is False
     assert conflict.claim.request_fingerprint == proposed.request_fingerprint
 
+    unresolved = replace(
+        proposed,
+        key_hash="4" * 64,
+        request_fingerprint="5" * 64,
+        session_id="session-unknown",
+    )
+    assert (await first_store.claim(unresolved)).acquired is True
+    assert await second_store.list_unresolved() == (unresolved,)
+    unknown = await second_store.mark_unknown(
+        workspace_id=unresolved.workspace_id,
+        key_hash=unresolved.key_hash,
+        request_fingerprint=unresolved.request_fingerprint,
+        reconciled_at=now + timedelta(seconds=2),
+    )
+    assert unknown.status is CommandClaimStatus.UNKNOWN
+    assert await first_store.list_unresolved() == ()
+
 
 @pytest.mark.anyio
 async def test_claim_is_atomic_across_connections_and_final_outcomes_are_idempotent() -> None:
@@ -724,6 +741,7 @@ async def test_feedback_is_idempotent_durable_and_pending_reviews_are_workspace_
     assert sorted((first.created, replay.created)) == [False, True]
     assert first.audit_recorded is False
     assert replay.audit_recorded is False
+    assert await second_repository.list_unaudited() == (replace(first, created=False),)
     assert first.feedback == replay.feedback
     restarted_repository = PostgresFeedbackRepository(
         connection_factory=_feedback_connection_factory()
@@ -736,6 +754,7 @@ async def test_feedback_is_idempotent_durable_and_pending_reviews_are_workspace_
         workspace_id="workspace-pg",
         feedback_id="feedback-pg",
     )
+    assert await restarted_repository.list_unaudited() == ()
     audited = await restarted_repository.submit(
         submission,
         key_hash="f" * 64,

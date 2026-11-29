@@ -18,6 +18,8 @@ from text_to_sql_api.application.errors import IdempotencyConflictError
 class AsyncCommandClaimCursor(Protocol):
     async def fetchone(self) -> tuple[object, ...] | None: ...
 
+    async def fetchall(self) -> list[tuple[object, ...]]: ...
+
 
 class AsyncCommandClaimConnection(Protocol):
     async def execute(
@@ -56,6 +58,21 @@ RETURNING workspace_id, key_hash, request_fingerprint, command_kind, session_id,
 _REJECT_SQL = """
 UPDATE app_metadata.command_claims
 SET status = 'rejected', rejection_type = %s, rejection_message = %s, updated_at = %s
+WHERE workspace_id = %s AND key_hash = %s
+  AND request_fingerprint = %s AND status = 'in_flight'
+RETURNING workspace_id, key_hash, request_fingerprint, command_kind, session_id,
+          status, created_at, updated_at, rejection_type, rejection_message
+"""
+_LIST_UNRESOLVED_SQL = """
+SELECT workspace_id, key_hash, request_fingerprint, command_kind, session_id,
+       status, created_at, updated_at, rejection_type, rejection_message
+FROM app_metadata.command_claims
+WHERE status = 'in_flight'
+ORDER BY created_at, workspace_id, key_hash
+"""
+_UNKNOWN_SQL = """
+UPDATE app_metadata.command_claims
+SET status = 'unknown', updated_at = %s
 WHERE workspace_id = %s AND key_hash = %s
   AND request_fingerprint = %s AND status = 'in_flight'
 RETURNING workspace_id, key_hash, request_fingerprint, command_kind, session_id,
@@ -107,6 +124,29 @@ class PostgresCommandClaimStore:
             expected_status=CommandClaimStatus.COMPLETED,
             query=_COMPLETE_SQL,
             params=(completed_at, workspace_id, key_hash, request_fingerprint),
+        )
+
+    async def list_unresolved(self) -> tuple[CommandClaim, ...]:
+        async with self._connection_factory() as connection:
+            cursor = await connection.execute(_LIST_UNRESOLVED_SQL)
+            rows = await cursor.fetchall()
+        return tuple(_claim_from_row(row) for row in rows)
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        reconciled_at: datetime,
+    ) -> CommandClaim:
+        return await self._finalize(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            expected_status=CommandClaimStatus.UNKNOWN,
+            query=_UNKNOWN_SQL,
+            params=(reconciled_at, workspace_id, key_hash, request_fingerprint),
         )
 
     async def reject(

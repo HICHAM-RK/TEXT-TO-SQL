@@ -67,3 +67,9 @@ SELECT format(
 ) \gexec
 REVOKE ALL ON retrieval.index_records FROM PUBLIC;
 SQL
+
+PGPASSWORD="${APP_DB_PASSWORD}" psql \
+  --username "${APP_DB_USER}" \
+  --dbname "${POSTGRES_DB}" \
+  --set ON_ERROR_STOP=1 \
+  --file /opt/text-to-sql/migrations/001-stage6-application-metadata.sql

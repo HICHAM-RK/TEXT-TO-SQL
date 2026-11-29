@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from contextlib import suppress
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, cast
@@ -247,12 +248,25 @@ async def execute_reviewed_query(
     """Execute one consumed Approval through the bounded source adapter."""
 
     service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
-    try:
-        snapshot = await service.execute(
+    execution_task = asyncio.create_task(
+        service.execute(
             session_id=session_id,
             workspace_id=command.workspace_id,
             idempotency_key=idempotency_key,
         )
+    )
+    disconnect_task = asyncio.create_task(_wait_for_disconnect(request))
+    try:
+        completed, _ = await asyncio.wait(
+            (execution_task, disconnect_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if disconnect_task in completed:
+            execution_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await execution_task
+            raise HTTPException(status_code=499, detail="Client disconnected")
+        snapshot = await execution_task
     except LookupError:
         raise _not_found() from None
     except DomainError as error:
@@ -263,7 +277,21 @@ async def execute_reviewed_query(
         IdempotencyInProgressError,
     ) as error:
         raise _conflict(error) from None
+    finally:
+        disconnect_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await disconnect_task
     return _response_from(snapshot)
+
+
+async def _wait_for_disconnect(request: Request) -> None:
+    """Yield to execution, then monitor transport loss without reading private payloads."""
+
+    await asyncio.sleep(0)
+    while True:
+        message = await request.receive()
+        if message["type"] == "http.disconnect":
+            return
 
 
 @router.get(
@@ -314,6 +342,8 @@ async def stream_reviewed_query_events(
         pending = initial_events
         while True:
             for event in pending:
+                if await request.is_disconnected():
+                    return
                 cursor = event.event_id
                 yield _sse_progress_event(event)
             if not follow or await request.is_disconnected():

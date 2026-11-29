@@ -72,5 +72,13 @@ class InMemoryFeedbackRepository:
             and submission.review_candidate.status.value == "pending"
         )
 
+    async def list_unaudited(self) -> tuple[FeedbackSubmission, ...]:
+        async with self._lock:
+            return tuple(
+                replace(stored.submission, created=False)
+                for stored in self._submissions.values()
+                if not stored.submission.audit_recorded
+            )
+
 
 __all__ = ["InMemoryFeedbackRepository"]
