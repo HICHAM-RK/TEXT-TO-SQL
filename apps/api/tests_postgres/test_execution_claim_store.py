@@ -63,6 +63,7 @@ from text_to_sql_api.domain import (
     EvidenceReference,
     OutOfOrderAuditEventError,
     QueryPlan,
+    QueryResultSummary,
     QuerySession,
     QuerySessionState,
     SQLCandidate,
@@ -231,6 +232,12 @@ def _reviewed_snapshot() -> ReviewedQuerySnapshot:
             columns=("region", "net_revenue"),
             rows=(("PRIVATE-POSTGRES-ROW", 500),),
             is_truncated=False,
+        ),
+        result_summary=QueryResultSummary(
+            columns=("region", "net_revenue"),
+            row_count=1,
+            is_truncated=False,
+            display_summary="Returned 1 row across 2 columns",
         ),
     )
 
@@ -530,8 +537,21 @@ async def test_application_composes_and_manages_all_postgres_metadata_stores() -
                 "/api/v1/query-sessions/session-pg",
                 params={"workspace_id": "workspace-pg"},
             )
+            expired_result = await client.get(
+                "/api/v1/query-sessions/session-pg/results",
+                params={"workspace_id": "workspace-pg"},
+            )
         assert response.status_code == 200
         assert response.json()["session"]["state"] == "succeeded"
         assert response.json()["result"] is None
+        assert response.json()["result_summary"] == {
+            "columns": ["region", "net_revenue"],
+            "row_count": 1,
+            "is_truncated": False,
+            "display_summary": "Returned 1 row across 2 columns",
+            "export_reference": None,
+        }
+        assert expired_result.status_code == 409
+        assert expired_result.json()["detail"] == "Complete result rows are no longer available"
 
     assert app.state.application_pool.closed

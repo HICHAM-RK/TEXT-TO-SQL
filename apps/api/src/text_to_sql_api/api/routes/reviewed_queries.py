@@ -9,11 +9,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
-from text_to_sql_api.application.contracts import ProgressEvent
+from text_to_sql_api.application.contracts import MAX_RESULT_PAGE_SIZE, ProgressEvent
 from text_to_sql_api.application.errors import (
     ConcurrentSessionUpdateError,
     IdempotencyConflictError,
@@ -106,6 +106,23 @@ class ResultResponse(BaseModel):
     is_truncated: bool
 
 
+class ResultSummaryResponse(BaseModel):
+    columns: list[str]
+    row_count: int
+    is_truncated: bool
+    display_summary: str
+    export_reference: str | None
+
+
+class ResultPageResponse(BaseModel):
+    columns: list[str]
+    rows: list[list[ApiScalar]]
+    offset: int
+    returned_count: int
+    total_row_count: int
+    has_more: bool
+
+
 class ReviewedQueryResponse(BaseModel):
     question: str
     session: QuerySessionResponse
@@ -115,6 +132,7 @@ class ReviewedQueryResponse(BaseModel):
     validation: ValidationResponse | None
     approval: ApprovalResponse | None
     result: ResultResponse | None
+    result_summary: ResultSummaryResponse | None
 
 
 @router.post(
@@ -321,6 +339,41 @@ async def export_reviewed_query(
     )
 
 
+@router.get(
+    "/query-sessions/{session_id}/results",
+    response_model=ResultPageResponse,
+)
+async def get_reviewed_query_result_page(
+    session_id: str,
+    workspace_id: str,
+    request: Request,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=MAX_RESULT_PAGE_SIZE)] = 100,
+) -> ResultPageResponse:
+    """Read one bounded page while complete rows remain in ephemeral memory."""
+
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        page = await service.result_page(
+            session_id=session_id,
+            workspace_id=workspace_id,
+            offset=offset,
+            limit=limit,
+        )
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    return ResultPageResponse(
+        columns=list(page.columns),
+        rows=[list(row) for row in page.rows],
+        offset=page.offset,
+        returned_count=page.returned_count,
+        total_row_count=page.total_row_count,
+        has_more=page.has_more,
+    )
+
+
 def _not_found() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
@@ -371,6 +424,7 @@ def _response_from(snapshot: ReviewedQuerySnapshot) -> ReviewedQueryResponse:
     validation = snapshot.validation
     approval = snapshot.session.approval
     result = snapshot.result
+    result_summary = snapshot.result_summary
     return ReviewedQueryResponse(
         question=snapshot.question,
         session=QuerySessionResponse(
@@ -450,6 +504,17 @@ def _response_from(snapshot: ReviewedQuerySnapshot) -> ReviewedQueryResponse:
                 is_truncated=result.is_truncated,
             )
             if result is not None
+            else None
+        ),
+        result_summary=(
+            ResultSummaryResponse(
+                columns=list(result_summary.columns),
+                row_count=result_summary.row_count,
+                is_truncated=result_summary.is_truncated,
+                display_summary=result_summary.display_summary,
+                export_reference=result_summary.export_reference,
+            )
+            if result_summary is not None
             else None
         ),
     )

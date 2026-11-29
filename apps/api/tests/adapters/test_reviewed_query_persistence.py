@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
 from text_to_sql_api.adapters.in_memory_reviewed_queries import (
     InMemoryReviewedQueryRepository,
 )
@@ -25,6 +26,7 @@ from text_to_sql_api.domain import (
     EvidenceKind,
     EvidenceReference,
     QueryPlan,
+    QueryResultSummary,
     QuerySession,
     QuerySessionState,
     SQLCandidate,
@@ -102,6 +104,12 @@ def reviewed_snapshot() -> ReviewedQuerySnapshot:
             rows=(("PRIVATE-ROW-SENTINEL", 1250),),
             is_truncated=False,
         ),
+        result_summary=QueryResultSummary(
+            columns=("region", "net_revenue"),
+            row_count=1,
+            is_truncated=False,
+            display_summary="Returned 1 row across 2 columns",
+        ),
     )
 
 
@@ -143,3 +151,45 @@ async def test_in_memory_repository_is_workspace_scoped_row_free_and_optimistic(
     assert await repository.get(workspace_id="workspace-2", session_id="session-1") is None
     with pytest.raises(ConcurrentSessionUpdateError, match="concurrently"):
         await repository.save(snapshot, expected_version=1, updated_at=now)
+
+
+@pytest.mark.anyio
+async def test_ephemeral_result_store_pages_isolates_and_deletes_complete_rows() -> None:
+    store = InMemoryResultStore()
+    result = QueryResult(
+        columns=("region", "net_revenue"),
+        rows=(("North", 10), ("South", 20), ("West", 30)),
+        is_truncated=False,
+    )
+    await store.put(workspace_id="workspace-1", session_id="session-1", result=result)
+
+    page = await store.page(
+        workspace_id="workspace-1",
+        session_id="session-1",
+        offset=1,
+        limit=1,
+    )
+
+    assert page is not None
+    assert page.rows == (("South", 20),)
+    assert page.returned_count == 1
+    assert page.total_row_count == 3
+    assert page.has_more is True
+    assert (
+        await store.page(
+            workspace_id="workspace-2",
+            session_id="session-1",
+            offset=0,
+            limit=1,
+        )
+        is None
+    )
+    with pytest.raises(ValueError, match="between"):
+        await store.page(
+            workspace_id="workspace-1",
+            session_id="session-1",
+            offset=0,
+            limit=201,
+        )
+    await store.delete(workspace_id="workspace-1", session_id="session-1")
+    assert await store.get(workspace_id="workspace-1", session_id="session-1") is None

@@ -169,6 +169,7 @@ Representative commands:
 - `POST /query-sessions/{id}/approvals`
 - `POST /query-sessions/{id}/executions`
 - `GET /query-sessions/{id}`
+- `GET /query-sessions/{id}/results`
 - `GET /query-sessions/{id}/export.csv`
 - `POST /query-sessions/{id}/feedback`
 - `GET /query-sessions/{id}/events` (SSE)
@@ -191,6 +192,12 @@ addition creates a new immutable catalog version and may return structural
 relationship proposals. The catalog-review command activates only the exact
 proposal identifiers the user selected; field-name similarity never activates
 a relationship by itself.
+
+Complete bounded result rows live only in the process-scoped `ResultStore`. The results endpoint
+returns workspace-scoped windows capped at 200 rows, and CSV export reads the same ephemeral result.
+The authoritative Query Session persists only a result schema/summary: columns, returned row count,
+truncation status, and a display-safe sentence. After a process restart, session history still shows
+that summary while page and export requests explicitly report that complete rows are unavailable.
 
 ## Persistence roles
 
