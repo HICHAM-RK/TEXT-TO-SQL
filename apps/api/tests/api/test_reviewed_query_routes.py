@@ -168,6 +168,34 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                 params={"workspace_id": "workspace-1", "follow": "false"},
                 headers={"Last-Event-ID": "not-an-event"},
             )
+            feedback = await client.post(
+                "/api/v1/query-sessions/session-1/feedback",
+                json={
+                    "workspace_id": "workspace-1",
+                    "rating": "needs_correction",
+                    "corrected_meaning": "Use recognized revenue after refunds",
+                    "corrected_sql": (
+                        "SELECT region, SUM(net_revenue) FROM uploaded_data GROUP BY region"
+                    ),
+                },
+                headers={"Idempotency-Key": "feedback-session-1"},
+            )
+            feedback_replay = await client.post(
+                "/api/v1/query-sessions/session-1/feedback",
+                json={
+                    "workspace_id": "workspace-1",
+                    "rating": "needs_correction",
+                    "corrected_meaning": "Use recognized revenue after refunds",
+                    "corrected_sql": (
+                        "SELECT region, SUM(net_revenue) FROM uploaded_data GROUP BY region"
+                    ),
+                },
+                headers={"Idempotency-Key": "feedback-session-1"},
+            )
+            pending_reviews = await client.get("/api/v1/workspaces/workspace-1/review-candidates")
+            cross_workspace_reviews = await client.get(
+                "/api/v1/workspaces/workspace-2/review-candidates"
+            )
     finally:
         await source_service.close()
 
@@ -271,3 +299,17 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     assert export.headers["content-disposition"] == 'attachment; filename="query-result.csv"'
     assert export.content.startswith(b"\xef\xbb\xbfregion,net_revenue\r\n")
     assert b"North,2680.25\r\n" in export.content
+    assert feedback.status_code == 201
+    feedback_payload = feedback.json()
+    assert feedback_payload["feedback"]["rating"] == "needs_correction"
+    assert feedback_payload["feedback"]["session_id"] == "session-1"
+    assert feedback_payload["review_candidate"]["status"] == "pending"
+    assert feedback_payload["review_candidate"]["corrected_meaning"] == (
+        "Use recognized revenue after refunds"
+    )
+    assert feedback_replay.status_code == 201
+    assert feedback_replay.json() == feedback_payload
+    assert pending_reviews.status_code == 200
+    assert pending_reviews.json() == [feedback_payload["review_candidate"]]
+    assert cross_workspace_reviews.status_code == 200
+    assert cross_workspace_reviews.json() == []

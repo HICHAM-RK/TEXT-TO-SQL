@@ -172,6 +172,7 @@ Representative commands:
 - `GET /query-sessions/{id}/results`
 - `GET /query-sessions/{id}/export.csv`
 - `POST /query-sessions/{id}/feedback`
+- `GET /workspaces/{id}/review-candidates`
 - `GET /query-sessions/{id}/events` (SSE)
 
 Commands use idempotency keys where retries could duplicate state. The execution command requires an
@@ -198,6 +199,12 @@ returns workspace-scoped windows capped at 200 rows, and CSV export reads the sa
 The authoritative Query Session persists only a result schema/summary: columns, returned row count,
 truncation status, and a display-safe sentence. After a process restart, session history still shows
 that summary while page and export requests explicitly report that complete rows are unavailable.
+
+Feedback submission requires a workspace-scoped idempotency key whose raw value is never stored.
+Ratings are accepted only for completed, blocked, failed, or abstained Query Sessions. A proposed
+meaning or SQL correction creates a durable `pending` Review Candidate; the queue has no path into
+retrieval, prompt assembly, execution, or evaluation until a later explicit human-review promotion
+use case is implemented.
 
 ## Persistence roles
 

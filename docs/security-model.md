@@ -107,6 +107,12 @@ stale writers receive a conflict instead of overwriting a newer approval or exec
 The durable result summary contains schema and counts but no cell values; pagination and CSV export
 are unavailable after the process holding the ephemeral result terminates.
 
+Feedback idempotency keys are SHA-256 hashed before persistence. Proposed meaning and SQL corrections
+are untrusted review data: they are stored in the protected application schema, excluded from audit
+payloads and general telemetry, and always enter with `pending` status. Submission never validates,
+executes, indexes, embeds, or retrieves corrected SQL. Only a separate future human-review command may
+promote an approved correction to a Verified Query or evaluation case.
+
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 
 ## Threat-to-control map

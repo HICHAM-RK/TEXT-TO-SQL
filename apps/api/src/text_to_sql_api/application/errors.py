@@ -17,8 +17,13 @@ class ConcurrentSessionUpdateError(RuntimeError):
     """A Query Session changed after the caller read its version."""
 
 
+class FeedbackIdempotencyConflictError(RuntimeError):
+    """A feedback idempotency key is bound to a different submission."""
+
+
 __all__ = [
     "ConcurrentSessionUpdateError",
+    "FeedbackIdempotencyConflictError",
     "IdempotencyConflictError",
     "IdempotencyInProgressError",
     "ModelProviderError",
