@@ -19,6 +19,7 @@ from text_to_sql_api.application.contracts import (
     ProgressEventDraft,
     QueryLimits,
     QueryResult,
+    QueryResultPage,
     RetrievalQuery,
     SourceCapabilities,
     StoredCsvFile,
@@ -186,6 +187,37 @@ class ProgressEventStore(Protocol):
     ) -> tuple[ProgressEvent, ...]: ...
 
 
+@runtime_checkable
+class ResultStore(Protocol):
+    """Retain complete bounded results only in ephemeral application memory."""
+
+    async def put(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        result: QueryResult,
+    ) -> None: ...
+
+    async def get(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+    ) -> QueryResult | None: ...
+
+    async def page(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        offset: int,
+        limit: int,
+    ) -> QueryResultPage | None: ...
+
+    async def delete(self, *, workspace_id: str, session_id: str) -> None: ...
+
+
 __all__ = [
     "AuditStore",
     "CandidateValidator",
@@ -196,5 +228,6 @@ __all__ = [
     "ExecutionClaimStore",
     "ModelProvider",
     "ProgressEventStore",
+    "ResultStore",
     "RetrievalStore",
 ]

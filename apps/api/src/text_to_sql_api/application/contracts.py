@@ -20,6 +20,7 @@ from text_to_sql_api.domain.evidence import EvidenceBundle, EvidenceKind
 type ScalarValue = str | int | float | bool | date | datetime | Decimal | None
 MAX_RETRIEVAL_RESULTS = 50
 MAX_PROGRESS_EVENTS = 100
+MAX_RESULT_PAGE_SIZE = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,18 @@ class QueryResult:
     columns: tuple[str, ...]
     rows: tuple[tuple[ScalarValue, ...], ...]
     is_truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class QueryResultPage:
+    """One bounded window over an ephemeral Query Execution result."""
+
+    columns: tuple[str, ...]
+    rows: tuple[tuple[ScalarValue, ...], ...]
+    offset: int
+    returned_count: int
+    total_row_count: int
+    has_more: bool
 
 
 class ExecutionClaimStatus(StrEnum):
@@ -262,6 +275,7 @@ __all__ = [
     "HealthStatus",
     "IndexRecord",
     "MAX_PROGRESS_EVENTS",
+    "MAX_RESULT_PAGE_SIZE",
     "MAX_RETRIEVAL_RESULTS",
     "ModelResponse",
     "ModelTask",
@@ -272,6 +286,7 @@ __all__ = [
     "ProgressStatus",
     "QueryLimits",
     "QueryResult",
+    "QueryResultPage",
     "RetrievalQuery",
     "SourceCapabilities",
     "ScalarValue",

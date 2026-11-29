@@ -15,6 +15,7 @@ from text_to_sql_api.application.contracts import (
     ModelUsage,
     QueryLimits,
     QueryResult,
+    QueryResultPage,
     RetrievalQuery,
     SourceCapabilities,
     StoredCsvFile,
@@ -28,6 +29,7 @@ from text_to_sql_api.application.ports import (
     DataSource,
     EmbeddingProvider,
     ModelProvider,
+    ResultStore,
     RetrievalStore,
 )
 from text_to_sql_api.domain import (
@@ -168,6 +170,40 @@ class _AuditStoreFake:
         return AuditTrail.empty(session_id=session_id, workspace_id=workspace_id)
 
 
+class _ResultStoreFake:
+    async def put(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        result: QueryResult,
+    ) -> None:
+        del workspace_id, session_id, result
+
+    async def get(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+    ) -> QueryResult | None:
+        del workspace_id, session_id
+        return None
+
+    async def page(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        offset: int,
+        limit: int,
+    ) -> QueryResultPage | None:
+        del workspace_id, session_id, offset, limit
+        return None
+
+    async def delete(self, *, workspace_id: str, session_id: str) -> None:
+        del workspace_id, session_id
+
+
 _DATA_SOURCE: DataSource = _DataSourceFake()
 _CSV_FILE_STORE: CsvFileStore = _CsvFileStoreFake()
 _MODEL_PROVIDER: ModelProvider = _ModelProviderFake()
@@ -176,6 +212,7 @@ _RETRIEVAL_STORE: RetrievalStore = _RetrievalStoreFake()
 _CANDIDATE_VALIDATOR: CandidateValidator = _CandidateValidatorFake()
 _CREDENTIAL_STORE: CredentialStore = _CredentialStoreFake()
 _AUDIT_STORE: AuditStore = _AuditStoreFake()
+_RESULT_STORE: ResultStore = _ResultStoreFake()
 
 
 def test_all_provider_seams_are_runtime_checkable_protocols() -> None:
@@ -187,6 +224,7 @@ def test_all_provider_seams_are_runtime_checkable_protocols() -> None:
     assert isinstance(_CANDIDATE_VALIDATOR, CandidateValidator)
     assert isinstance(_CREDENTIAL_STORE, CredentialStore)
     assert isinstance(_AUDIT_STORE, AuditStore)
+    assert isinstance(_RESULT_STORE, ResultStore)
 
 
 def test_credential_material_never_reveals_its_value_in_debug_output() -> None:

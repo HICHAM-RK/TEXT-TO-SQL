@@ -13,6 +13,7 @@ from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
 from text_to_sql_api.adapters.in_memory_reviewed_queries import (
     InMemoryReviewedQueryRepository,
 )
@@ -64,6 +65,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -125,6 +127,7 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
 
         assert completed.session.state is QuerySessionState.SUCCEEDED
         assert completed.result is not None
+        assert completed.candidate is not None
         assert completed.result.columns == ("region", "net_revenue")
         assert tuple(row[0] for row in completed.result.rows) == (
             "North",
@@ -135,12 +138,35 @@ async def test_reviewed_query_requires_approval_and_executes_only_once(tmp_path:
             (2680.25, 980.5, 760.0)
         )
         assert completed.result.is_truncated is False
+        assert completed.result_summary is not None
+        assert completed.result_summary.row_count == 3
+        page = await query_service.result_page(
+            session_id="session-1",
+            workspace_id="workspace-1",
+            offset=1,
+            limit=1,
+        )
+        assert page.rows[0][0] == "South"
+        assert page.rows[0][1] == pytest.approx(980.5)
 
         with pytest.raises(InvalidTransitionError):
             await query_service.execute(
                 session_id="session-1",
                 workspace_id="workspace-1",
                 idempotency_key="second-execution",
+            )
+
+        await query_service.revise_sql(
+            session_id="session-1",
+            workspace_id="workspace-1",
+            sql=completed.candidate.sql,
+        )
+        with pytest.raises(InvalidTransitionError, match="no completed result"):
+            await query_service.result_page(
+                session_id="session-1",
+                workspace_id="workspace-1",
+                offset=0,
+                limit=10,
             )
     finally:
         await source_service.close()
@@ -166,6 +192,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -241,6 +268,7 @@ async def test_unsupported_question_abstains_without_a_candidate(tmp_path: Path)
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -311,6 +339,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -397,6 +426,7 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: "execution-failed",
@@ -498,6 +528,7 @@ async def test_execution_paths_write_one_complete_privacy_shaped_audit_trail(
         audit_store=audit_store,
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=progress_store,
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: next(event_ids),
         execution_id_factory=lambda: "execution-1",
@@ -629,6 +660,7 @@ async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,

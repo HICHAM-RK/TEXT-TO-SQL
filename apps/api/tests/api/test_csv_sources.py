@@ -11,6 +11,7 @@ from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
 from text_to_sql_api.adapters.in_memory_reviewed_queries import (
     InMemoryReviewedQueryRepository,
 )
@@ -275,6 +276,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -432,6 +434,7 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from text_to_sql_api.application.reviewed_queries import ReviewedQuerySnapshot
 from text_to_sql_api.domain import (
@@ -16,6 +16,7 @@ from text_to_sql_api.domain import (
     EvidenceKind,
     EvidenceReference,
     QueryPlan,
+    QueryResultSummary,
     QuerySession,
     QuerySessionState,
     SQLCandidate,
@@ -99,6 +100,14 @@ class _CandidatePayload(_Payload):
     author: str
 
 
+class _ResultSummaryPayload(_Payload):
+    columns: list[str]
+    row_count: int = Field(ge=0)
+    is_truncated: bool
+    display_summary: str
+    export_reference: str | None
+
+
 class _SnapshotPayload(_Payload):
     schema_version: int
     source_id: str
@@ -108,6 +117,7 @@ class _SnapshotPayload(_Payload):
     plan: _PlanPayload | None
     candidate: _CandidatePayload | None
     validation: _ValidationPayload | None
+    result_summary: _ResultSummaryPayload | None = None
 
 
 def encode_reviewed_query_snapshot(snapshot: ReviewedQuerySnapshot) -> dict[str, Any]:
@@ -122,6 +132,7 @@ def encode_reviewed_query_snapshot(snapshot: ReviewedQuerySnapshot) -> dict[str,
         plan=_encode_plan(snapshot.plan),
         candidate=_encode_candidate(snapshot.candidate),
         validation=_encode_validation(snapshot.validation),
+        result_summary=_encode_result_summary(snapshot.result_summary),
     )
     return payload.model_dump(mode="json")
 
@@ -147,6 +158,7 @@ def decode_reviewed_query_snapshot(payload: object) -> ReviewedQuerySnapshot:
             candidate=candidate,
             validation=validation,
             result=None,
+            result_summary=_decode_result_summary(stored.result_summary),
         )
         _verify_snapshot(snapshot)
         return snapshot
@@ -350,6 +362,34 @@ def _decode_candidate(payload: _CandidatePayload | None) -> SQLCandidate | None:
     if candidate.binding != _decode_binding(payload.binding):
         raise ValueError("Stored SQL Candidate fingerprint is invalid")
     return candidate
+
+
+def _encode_result_summary(
+    summary: QueryResultSummary | None,
+) -> _ResultSummaryPayload | None:
+    if summary is None:
+        return None
+    return _ResultSummaryPayload(
+        columns=list(summary.columns),
+        row_count=summary.row_count,
+        is_truncated=summary.is_truncated,
+        display_summary=summary.display_summary,
+        export_reference=summary.export_reference,
+    )
+
+
+def _decode_result_summary(
+    payload: _ResultSummaryPayload | None,
+) -> QueryResultSummary | None:
+    if payload is None:
+        return None
+    return QueryResultSummary(
+        columns=tuple(payload.columns),
+        row_count=payload.row_count,
+        is_truncated=payload.is_truncated,
+        display_summary=payload.display_summary,
+        export_reference=payload.export_reference,
+    )
 
 
 def _verify_snapshot(snapshot: ReviewedQuerySnapshot) -> None:

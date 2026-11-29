@@ -15,6 +15,7 @@ from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
 from text_to_sql_api.adapters.in_memory_reviewed_queries import (
     InMemoryReviewedQueryRepository,
 )
@@ -60,6 +61,7 @@ def create_app(
     execution_claim_store: ExecutionClaimStore
     progress_event_store: ProgressEventStore
     query_repository: ReviewedQueryRepository
+    result_store = InMemoryResultStore()
     if current_settings.app_database_dsn is None:
         audit_store = InMemoryAuditStore()
         execution_claim_store = InMemoryExecutionClaimStore()
@@ -105,6 +107,7 @@ def create_app(
         audit_store=audit_store,
         execution_claim_store=execution_claim_store,
         progress_event_store=progress_event_store,
+        result_store=result_store,
         query_repository=query_repository,
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -140,6 +143,7 @@ def create_app(
     application.state.execution_claim_store = execution_claim_store
     application.state.progress_event_store = progress_event_store
     application.state.query_repository = query_repository
+    application.state.result_store = result_store
     application.state.application_pool = application_pool
     application.add_middleware(
         CORSMiddleware,

@@ -84,6 +84,8 @@ String matching alone is never the safety boundary. Database permissions remain 
 - Protect command endpoints against cross-site request forgery according to deployment mode.
 - Set restrictive content-security, framing, and MIME-sniffing headers.
 - CSV downloads must mitigate spreadsheet-formula injection for cells beginning with formula markers.
+- Result pages are workspace-scoped and capped at 200 rows per response. Complete rows remain only in
+  process memory and are removed when a new SQL Candidate revision invalidates the prior result.
 - Error messages shown to users are useful but exclude credentials, internal paths, and provider payloads.
 
 ## Audit and observability
@@ -102,6 +104,8 @@ Durable Query Session snapshots use an explicit allow-listed schema and optimist
 The serializer has no result-row field, validates candidate fingerprints and artifact bindings while
 loading, and always reconstructs `result=None`. Reads and writes include the workspace identifier;
 stale writers receive a conflict instead of overwriting a newer approval or execution transition.
+The durable result summary contains schema and counts but no cell values; pagination and CSV export
+are unavailable after the process holding the ephemeral result terminates.
 
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 

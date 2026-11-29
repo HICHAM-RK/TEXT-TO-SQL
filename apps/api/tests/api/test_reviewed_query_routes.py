@@ -11,6 +11,7 @@ from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
 from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
 from text_to_sql_api.adapters.in_memory_reviewed_queries import (
     InMemoryReviewedQueryRepository,
 )
@@ -47,6 +48,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         audit_store=InMemoryAuditStore(),
         execution_claim_store=InMemoryExecutionClaimStore(),
         progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
         query_repository=InMemoryReviewedQueryRepository(),
         audit_event_id_factory=lambda: uuid4().hex,
         execution_id_factory=lambda: uuid4().hex,
@@ -117,6 +119,18 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                 "/api/v1/query-sessions/session-1/executions",
                 json={"workspace_id": "workspace-1"},
                 headers={"Idempotency-Key": "run-session-1"},
+            )
+            first_result_page = await client.get(
+                "/api/v1/query-sessions/session-1/results",
+                params={"workspace_id": "workspace-1", "offset": 0, "limit": 2},
+            )
+            second_result_page = await client.get(
+                "/api/v1/query-sessions/session-1/results",
+                params={"workspace_id": "workspace-1", "offset": 2, "limit": 2},
+            )
+            cross_workspace_result_page = await client.get(
+                "/api/v1/query-sessions/session-1/results",
+                params={"workspace_id": "workspace-2", "offset": 0, "limit": 2},
             )
             current = await client.get(
                 "/api/v1/query-sessions/session-1",
@@ -207,6 +221,32 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
         ],
         "is_truncated": False,
     }
+    assert execution.json()["result_summary"] == {
+        "columns": ["region", "net_revenue"],
+        "row_count": 3,
+        "is_truncated": False,
+        "display_summary": "Returned 3 rows across 2 columns",
+        "export_reference": None,
+    }
+    assert first_result_page.status_code == 200
+    assert first_result_page.json() == {
+        "columns": ["region", "net_revenue"],
+        "rows": [["North", 2680.25], ["South", 980.5]],
+        "offset": 0,
+        "returned_count": 2,
+        "total_row_count": 3,
+        "has_more": True,
+    }
+    assert second_result_page.status_code == 200
+    assert second_result_page.json() == {
+        "columns": ["region", "net_revenue"],
+        "rows": [["West", 760.0]],
+        "offset": 2,
+        "returned_count": 1,
+        "total_row_count": 3,
+        "has_more": False,
+    }
+    assert cross_workspace_result_page.status_code == 404
     assert current.status_code == 200
     assert current.json() == execution.json()
     assert idempotent_replay.status_code == 200

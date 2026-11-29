@@ -17,6 +17,7 @@ from text_to_sql_api.application.contracts import (
     ProgressStatus,
     QueryLimits,
     QueryResult,
+    QueryResultPage,
 )
 from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
@@ -30,6 +31,7 @@ from text_to_sql_api.application.ports import (
     CandidateValidator,
     ExecutionClaimStore,
     ProgressEventStore,
+    ResultStore,
 )
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
@@ -45,6 +47,7 @@ from text_to_sql_api.domain import (
     ExecutionContext,
     InvalidTransitionError,
     QueryPlan,
+    QueryResultSummary,
     QuerySession,
     QuerySessionState,
     SQLCandidate,
@@ -84,6 +87,7 @@ class ReviewedQuerySnapshot:
     candidate: SQLCandidate | None
     validation: ValidationReport | None
     result: QueryResult | None
+    result_summary: QueryResultSummary | None = None
 
 
 @dataclass(slots=True)
@@ -153,6 +157,7 @@ class ReviewedQueryService:
         audit_store: AuditStore,
         execution_claim_store: ExecutionClaimStore,
         progress_event_store: ProgressEventStore,
+        result_store: ResultStore,
         query_repository: ReviewedQueryRepository,
         audit_event_id_factory: Callable[[], str],
         execution_id_factory: Callable[[], str],
@@ -165,6 +170,7 @@ class ReviewedQueryService:
         self._audit_store = audit_store
         self._execution_claim_store = execution_claim_store
         self._progress_event_store = progress_event_store
+        self._result_store = result_store
         self._query_repository = query_repository
         self._audit_event_id_factory = audit_event_id_factory
         self._execution_id_factory = execution_id_factory
@@ -440,6 +446,7 @@ class ReviewedQueryService:
                 result=None,
             ),
         )
+        await self._result_store.delete(workspace_id=workspace_id, session_id=session_id)
         return entry.snapshot
 
     async def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
@@ -652,6 +659,7 @@ class ReviewedQueryService:
             raise
 
         completed = executing.transition_to(QuerySessionState.SUCCEEDED)
+        result_summary = _summarize_result(result)
         await self._append_audit(
             session_id=session_id,
             workspace_id=workspace_id,
@@ -669,33 +677,72 @@ class ReviewedQueryService:
             display_message="Execution completed within the configured limits",
             artifact_reference=f"execution:{execution_id}",
         )
-        await self._save_entry(
-            entry,
-            ReviewedQuerySnapshot(
-                source_id=snapshot.source_id,
-                question=snapshot.question,
-                session=completed,
-                evidence=snapshot.evidence,
-                plan=snapshot.plan,
-                candidate=snapshot.candidate,
-                validation=snapshot.validation,
-                result=result,
-            ),
+        await self._result_store.put(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            result=result,
         )
+        try:
+            await self._save_entry(
+                entry,
+                ReviewedQuerySnapshot(
+                    source_id=snapshot.source_id,
+                    question=snapshot.question,
+                    session=completed,
+                    evidence=snapshot.evidence,
+                    plan=snapshot.plan,
+                    candidate=snapshot.candidate,
+                    validation=snapshot.validation,
+                    result=result,
+                    result_summary=result_summary,
+                ),
+            )
+        except Exception:
+            await self._result_store.delete(
+                workspace_id=workspace_id,
+                session_id=session_id,
+            )
+            raise
         return _ExecutionOutcome(snapshot=entry.snapshot, execution_id=execution_id)
 
     async def export_csv(self, *, session_id: str, workspace_id: str) -> bytes:
         """Serialize only a completed bounded result with formula safeguards."""
 
         snapshot = (
-            await self._entry_for(
-                session_id=session_id,
-                workspace_id=workspace_id,
-            )
+            await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         ).snapshot
-        if snapshot.session.state is not QuerySessionState.SUCCEEDED or snapshot.result is None:
+        result = await self._result_store.get(
+            workspace_id=workspace_id,
+            session_id=session_id,
+        )
+        if snapshot.session.state is not QuerySessionState.SUCCEEDED or result is None:
             raise InvalidTransitionError("Query Session has no completed result to export")
-        return render_safe_csv(snapshot.result)
+        return render_safe_csv(result)
+
+    async def result_page(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        offset: int,
+        limit: int,
+    ) -> QueryResultPage:
+        """Return one bounded page only while complete result rows remain ephemeral."""
+
+        snapshot = (
+            await self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        ).snapshot
+        if snapshot.session.state is not QuerySessionState.SUCCEEDED:
+            raise InvalidTransitionError("Query Session has no completed result")
+        page = await self._result_store.page(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            offset=offset,
+            limit=limit,
+        )
+        if page is None:
+            raise InvalidTransitionError("Complete result rows are no longer available")
+        return page
 
     async def get(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
         """Return the current server-authoritative Query Session state."""
@@ -994,6 +1041,20 @@ def _replace_session(
         candidate=snapshot.candidate,
         validation=snapshot.validation,
         result=snapshot.result,
+        result_summary=snapshot.result_summary,
+    )
+
+
+def _summarize_result(result: QueryResult) -> QueryResultSummary:
+    row_count = len(result.rows)
+    column_count = len(result.columns)
+    row_label = "row" if row_count == 1 else "rows"
+    column_label = "column" if column_count == 1 else "columns"
+    return QueryResultSummary(
+        columns=result.columns,
+        row_count=row_count,
+        is_truncated=result.is_truncated,
+        display_summary=(f"Returned {row_count} {row_label} across {column_count} {column_label}"),
     )
 
 
