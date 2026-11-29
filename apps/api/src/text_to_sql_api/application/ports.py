@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import BinaryIO, Protocol, runtime_checkable
 
 from text_to_sql_api.application.contracts import (
+    CommandClaim,
+    CommandClaimDecision,
     CredentialMaterial,
     CredentialReference,
     Embedding,
@@ -144,6 +146,33 @@ class AuditStore(Protocol):
 
 
 @runtime_checkable
+class CommandClaimStore(Protocol):
+    """Atomically retain hashed idempotency claims for state-changing commands."""
+
+    async def claim(self, proposed: CommandClaim) -> CommandClaimDecision: ...
+
+    async def complete(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        completed_at: datetime,
+    ) -> CommandClaim: ...
+
+    async def reject(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        rejection_type: str,
+        rejection_message: str,
+        rejected_at: datetime,
+    ) -> CommandClaim: ...
+
+
+@runtime_checkable
 class ExecutionClaimStore(Protocol):
     """Atomically retain hashed idempotency claims and sanitized outcomes."""
 
@@ -244,6 +273,7 @@ class ResultStore(Protocol):
 __all__ = [
     "AuditStore",
     "CandidateValidator",
+    "CommandClaimStore",
     "CredentialStore",
     "CsvFileStore",
     "DataSource",

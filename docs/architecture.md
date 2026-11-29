@@ -182,12 +182,13 @@ Representative commands:
 - `GET /workspaces/{id}/review-candidates`
 - `GET /query-sessions/{id}/events` (SSE)
 
-Commands use idempotency keys where retries could duplicate state. The execution command requires an
-`Idempotency-Key` header. A key is workspace-scoped and bound to the session, candidate revision, and
-candidate fingerprint before approval consumption or source access. An identical completed retry
-replays its response, reuse for a different command conflicts, and an in-flight or unknown outcome is
-never executed again automatically. The PostgreSQL execution-claim adapter acquires the key
-atomically across API processes; the process-local implementation remains a development fallback.
+Session creation, SQL revision, approval, execution, and feedback require an `Idempotency-Key`
+header. Start, revision, and approval use a shared workspace-scoped command-claim store bound to the
+command kind and request fingerprint; identical completed retries read the authoritative session,
+different payload reuse conflicts, and an in-flight outcome is not applied again. Execution uses its
+stricter claim bound to the session, candidate revision, and candidate fingerprint before approval
+consumption or source access. The PostgreSQL claim adapters acquire keys atomically across API
+processes; process-local implementations remain development fallbacks.
 Before source access, the claim receives a durable execution identifier. On startup, reconciliation
 repairs a known succeeded or failed claim from its authoritative session and audit state; otherwise
 it appends an idempotent `execution_outcome_unknown` audit event, emits a safe progress state, and

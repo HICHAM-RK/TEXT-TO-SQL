@@ -28,6 +28,10 @@ from text_to_sql_api.domain import DomainError
 router = APIRouter(tags=["query-sessions"])
 
 type ApiScalar = str | int | float | bool | date | datetime | Decimal | None
+type IdempotencyKeyHeader = Annotated[
+    str,
+    Header(alias="Idempotency-Key", min_length=1, max_length=200),
+]
 
 
 class StartReviewedQueryRequest(BaseModel):
@@ -143,6 +147,7 @@ class ReviewedQueryResponse(BaseModel):
 async def start_reviewed_query(
     command: StartReviewedQueryRequest,
     request: Request,
+    idempotency_key: IdempotencyKeyHeader,
 ) -> ReviewedQueryResponse:
     """Prepare the reviewed query or return a visible abstention."""
 
@@ -152,10 +157,16 @@ async def start_reviewed_query(
             workspace_id=command.workspace_id,
             source_id=command.source_id,
             question=command.question,
+            idempotency_key=idempotency_key,
         )
     except LookupError:
         raise _not_found() from None
-    except (DomainError, ConcurrentSessionUpdateError) as error:
+    except (
+        DomainError,
+        ConcurrentSessionUpdateError,
+        IdempotencyConflictError,
+        IdempotencyInProgressError,
+    ) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -168,6 +179,7 @@ async def revise_sql_candidate(
     session_id: str,
     command: ReviseSqlCandidateRequest,
     request: Request,
+    idempotency_key: IdempotencyKeyHeader,
 ) -> ReviewedQueryResponse:
     """Create and validate a new user-authored SQL Candidate revision."""
 
@@ -177,10 +189,16 @@ async def revise_sql_candidate(
             session_id=session_id,
             workspace_id=command.workspace_id,
             sql=command.sql,
+            idempotency_key=idempotency_key,
         )
     except LookupError:
         raise _not_found() from None
-    except (DomainError, ConcurrentSessionUpdateError) as error:
+    except (
+        DomainError,
+        ConcurrentSessionUpdateError,
+        IdempotencyConflictError,
+        IdempotencyInProgressError,
+    ) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -193,6 +211,7 @@ async def approve_reviewed_query(
     session_id: str,
     command: WorkspaceCommand,
     request: Request,
+    idempotency_key: IdempotencyKeyHeader,
 ) -> ReviewedQueryResponse:
     """Approve the exact server-side candidate for one execution."""
 
@@ -201,10 +220,16 @@ async def approve_reviewed_query(
         snapshot = await service.approve(
             session_id=session_id,
             workspace_id=command.workspace_id,
+            idempotency_key=idempotency_key,
         )
     except LookupError:
         raise _not_found() from None
-    except (DomainError, ConcurrentSessionUpdateError) as error:
+    except (
+        DomainError,
+        ConcurrentSessionUpdateError,
+        IdempotencyConflictError,
+        IdempotencyInProgressError,
+    ) as error:
         raise _conflict(error) from None
     return _response_from(snapshot)
 
@@ -217,10 +242,7 @@ async def execute_reviewed_query(
     session_id: str,
     command: WorkspaceCommand,
     request: Request,
-    idempotency_key: Annotated[
-        str,
-        Header(alias="Idempotency-Key", min_length=1, max_length=200),
-    ],
+    idempotency_key: IdempotencyKeyHeader,
 ) -> ReviewedQueryResponse:
     """Execute one consumed Approval through the bounded source adapter."""
 

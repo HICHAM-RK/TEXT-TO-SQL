@@ -9,6 +9,9 @@ from datetime import datetime
 from typing import Protocol
 
 from text_to_sql_api.application.contracts import (
+    CommandClaim,
+    CommandClaimDecision,
+    CommandClaimStatus,
     ExecutionClaim,
     ExecutionClaimStatus,
     ProgressEvent,
@@ -29,6 +32,7 @@ from text_to_sql_api.application.errors import (
 from text_to_sql_api.application.ports import (
     AuditStore,
     CandidateValidator,
+    CommandClaimStore,
     ExecutionClaimStore,
     ProgressEventStore,
     ResultStore,
@@ -166,6 +170,7 @@ class ReviewedQueryService:
         session_id_factory: Callable[[], str],
         clock: Callable[[], datetime],
         limits: QueryLimits,
+        command_claim_store: CommandClaimStore | None = None,
     ) -> None:
         self._csv_sources = csv_sources
         self._validator_factory = validator_factory
@@ -179,6 +184,7 @@ class ReviewedQueryService:
         self._session_id_factory = session_id_factory
         self._clock = clock
         self._limits = limits
+        self._command_claim_store = command_claim_store
         self._entries: dict[str, _ReviewedQueryEntry] = {}
 
     async def reconcile_unresolved_executions(self) -> None:
@@ -309,16 +315,74 @@ class ReviewedQueryService:
         workspace_id: str,
         source_id: str,
         question: str,
+        idempotency_key: str | None = None,
     ) -> ReviewedQuerySnapshot:
         """Prepare the reviewed query or abstain from every unsupported question."""
+
+        session_id = self._session_id_factory()
+        if not session_id:
+            raise ValueError("Generated Query Session identifier is invalid")
+        if self._command_claim_store is None or idempotency_key is None:
+            return await self._start_once(
+                workspace_id=workspace_id,
+                source_id=source_id,
+                question=question,
+                session_id=session_id,
+            )
+        fingerprint = _command_request_fingerprint(
+            command_kind="start",
+            workspace_id=workspace_id,
+            session_id=None,
+            payload=(source_id, question),
+        )
+        decision, key_hash = await self._claim_command(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            command_kind="start",
+            request_fingerprint=fingerprint,
+            idempotency_key=idempotency_key,
+        )
+        if not decision.acquired:
+            return await self._replay_command(decision.claim, fingerprint)
+        try:
+            snapshot = await self._start_once(
+                workspace_id=workspace_id,
+                source_id=source_id,
+                question=question,
+                session_id=session_id,
+            )
+        except (DomainError, ConcurrentSessionUpdateError, LookupError, ValueError) as error:
+            await self._reject_command(
+                workspace_id=workspace_id,
+                key_hash=key_hash,
+                request_fingerprint=fingerprint,
+                error=error,
+            )
+            raise
+        await self._complete_command(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=fingerprint,
+        )
+        return snapshot
+
+    async def _start_once(
+        self,
+        *,
+        workspace_id: str,
+        source_id: str,
+        question: str,
+        session_id: str,
+    ) -> ReviewedQuerySnapshot:
+        """Apply one start command after its idempotency claim is acquired."""
+
+        if session_id in self._entries:
+            raise ValueError("Generated Query Session identifier already exists")
 
         active_source = self._csv_sources.resolve_active(
             workspace_id=workspace_id,
             source_id=source_id,
         )
-        session_id = self._session_id_factory()
-        if not session_id or session_id in self._entries:
-            raise ValueError("Generated Query Session identifier is invalid or already exists")
 
         session = QuerySession.create(
             session_id=session_id,
@@ -494,8 +558,60 @@ class ReviewedQueryService:
         session_id: str,
         workspace_id: str,
         sql: str,
+        idempotency_key: str | None = None,
     ) -> ReviewedQuerySnapshot:
         """Create and revalidate a user-authored SQL Candidate revision."""
+
+        if self._command_claim_store is None or idempotency_key is None:
+            return await self._revise_sql_once(
+                session_id=session_id,
+                workspace_id=workspace_id,
+                sql=sql,
+            )
+        fingerprint = _command_request_fingerprint(
+            command_kind="revise_sql",
+            workspace_id=workspace_id,
+            session_id=session_id,
+            payload=(sql,),
+        )
+        decision, key_hash = await self._claim_command(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            command_kind="revise_sql",
+            request_fingerprint=fingerprint,
+            idempotency_key=idempotency_key,
+        )
+        if not decision.acquired:
+            return await self._replay_command(decision.claim, fingerprint)
+        try:
+            snapshot = await self._revise_sql_once(
+                session_id=session_id,
+                workspace_id=workspace_id,
+                sql=sql,
+            )
+        except (DomainError, ConcurrentSessionUpdateError, LookupError, ValueError) as error:
+            await self._reject_command(
+                workspace_id=workspace_id,
+                key_hash=key_hash,
+                request_fingerprint=fingerprint,
+                error=error,
+            )
+            raise
+        await self._complete_command(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=fingerprint,
+        )
+        return snapshot
+
+    async def _revise_sql_once(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        sql: str,
+    ) -> ReviewedQuerySnapshot:
+        """Apply one SQL revision after its idempotency claim is acquired."""
 
         entry = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         snapshot = entry.snapshot
@@ -573,8 +689,67 @@ class ReviewedQueryService:
         await self._result_store.delete(workspace_id=workspace_id, session_id=session_id)
         return entry.snapshot
 
-    async def approve(self, *, session_id: str, workspace_id: str) -> ReviewedQuerySnapshot:
+    async def approve(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+        idempotency_key: str | None = None,
+    ) -> ReviewedQuerySnapshot:
         """Grant approval for the exact current reviewed candidate."""
+
+        if self._command_claim_store is None or idempotency_key is None:
+            return await self._approve_once(session_id=session_id, workspace_id=workspace_id)
+        current = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        candidate = current.snapshot.candidate
+        candidate_fingerprint = (
+            candidate.binding.candidate_fingerprint if candidate is not None else "no-candidate"
+        )
+        fingerprint = _command_request_fingerprint(
+            command_kind="approve",
+            workspace_id=workspace_id,
+            session_id=session_id,
+            payload=(
+                str(current.snapshot.session.candidate_revision),
+                candidate_fingerprint,
+            ),
+        )
+        decision, key_hash = await self._claim_command(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            command_kind="approve",
+            request_fingerprint=fingerprint,
+            idempotency_key=idempotency_key,
+        )
+        if not decision.acquired:
+            return await self._replay_command(decision.claim, fingerprint)
+        try:
+            snapshot = await self._approve_once(
+                session_id=session_id,
+                workspace_id=workspace_id,
+            )
+        except (DomainError, ConcurrentSessionUpdateError, LookupError, ValueError) as error:
+            await self._reject_command(
+                workspace_id=workspace_id,
+                key_hash=key_hash,
+                request_fingerprint=fingerprint,
+                error=error,
+            )
+            raise
+        await self._complete_command(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=fingerprint,
+        )
+        return snapshot
+
+    async def _approve_once(
+        self,
+        *,
+        session_id: str,
+        workspace_id: str,
+    ) -> ReviewedQuerySnapshot:
+        """Apply one approval after its idempotency claim is acquired."""
 
         entry = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
         candidate = entry.snapshot.candidate
@@ -607,6 +782,93 @@ class ReviewedQueryService:
         )
         await self._save_entry(entry, _replace_session(entry.snapshot, session))
         return entry.snapshot
+
+    async def _claim_command(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        command_kind: str,
+        request_fingerprint: str,
+        idempotency_key: str,
+    ) -> tuple[CommandClaimDecision, str]:
+        store = self._command_claim_store
+        if store is None:
+            raise RuntimeError("Command idempotency store is not configured")
+        if not idempotency_key or len(idempotency_key) > 200:
+            raise ValueError("Idempotency key must contain between 1 and 200 characters")
+        key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        claimed_at = self._clock()
+        decision = await store.claim(
+            CommandClaim(
+                workspace_id=workspace_id,
+                key_hash=key_hash,
+                request_fingerprint=request_fingerprint,
+                command_kind=command_kind,
+                session_id=session_id,
+                status=CommandClaimStatus.IN_FLIGHT,
+                created_at=claimed_at,
+                updated_at=claimed_at,
+            )
+        )
+        return decision, key_hash
+
+    async def _replay_command(
+        self,
+        claim: CommandClaim,
+        request_fingerprint: str,
+    ) -> ReviewedQuerySnapshot:
+        if claim.request_fingerprint != request_fingerprint:
+            raise IdempotencyConflictError(
+                "Idempotency key is already bound to a different command"
+            )
+        if claim.status is CommandClaimStatus.COMPLETED:
+            return (
+                await self._entry_for(
+                    session_id=claim.session_id,
+                    workspace_id=claim.workspace_id,
+                )
+            ).snapshot
+        if claim.status is CommandClaimStatus.REJECTED:
+            raise _replayed_command_error(claim.rejection_type, claim.rejection_message)
+        raise IdempotencyInProgressError("Command is still in progress or its outcome is unknown")
+
+    async def _complete_command(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+    ) -> None:
+        store = self._command_claim_store
+        if store is None:
+            raise RuntimeError("Command idempotency store is not configured")
+        await store.complete(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            completed_at=self._clock(),
+        )
+
+    async def _reject_command(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        error: Exception,
+    ) -> None:
+        store = self._command_claim_store
+        if store is None:
+            raise RuntimeError("Command idempotency store is not configured")
+        await store.reject(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            rejection_type=type(error).__name__,
+            rejection_message=str(error),
+            rejected_at=self._clock(),
+        )
 
     async def execute(
         self,
@@ -1076,6 +1338,41 @@ def _execution_request_fingerprint(
         )
     )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _command_request_fingerprint(
+    *,
+    command_kind: str,
+    workspace_id: str,
+    session_id: str | None,
+    payload: tuple[str, ...],
+) -> str:
+    material = "\x00".join(
+        (
+            "command-v1",
+            command_kind,
+            workspace_id,
+            session_id or "",
+            *payload,
+        )
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _replayed_command_error(
+    rejection_type: str | None,
+    rejection_message: str | None,
+) -> Exception:
+    message = rejection_message or "Command was rejected"
+    if rejection_type == LookupError.__name__:
+        return LookupError(message)
+    if rejection_type == ValueError.__name__:
+        return ValueError(message)
+    if rejection_type == ConcurrentSessionUpdateError.__name__:
+        return ConcurrentSessionUpdateError(message)
+    if rejection_type == InvalidTransitionError.__name__:
+        return InvalidTransitionError(message)
+    return DomainError(message)
 
 
 def _replayed_domain_error(
