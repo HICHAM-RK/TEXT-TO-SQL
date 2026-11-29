@@ -12,7 +12,9 @@ from text_to_sql_api.application.errors import FeedbackIdempotencyConflictError
 from text_to_sql_api.application.feedback import FeedbackService
 from text_to_sql_api.application.reviewed_queries import ReviewedQuerySnapshot
 from text_to_sql_api.domain import (
+    AuditEvent,
     AuditEventKind,
+    AuditTrail,
     DomainError,
     FeedbackRating,
     QuerySession,
@@ -58,7 +60,6 @@ def _service(
 ) -> tuple[FeedbackService, InMemoryAuditStore]:
     feedback_ids = iter(("feedback-1", "feedback-replay", "feedback-conflict", "feedback-2"))
     review_ids = iter(("review-1", "review-replay", "review-conflict"))
-    audit_ids = iter(("audit-1", "audit-2", "audit-3"))
     audit_store = InMemoryAuditStore()
     return (
         FeedbackService(
@@ -67,7 +68,6 @@ def _service(
             audit_store=audit_store,
             feedback_id_factory=lambda: next(feedback_ids),
             review_id_factory=lambda: next(review_ids),
-            audit_event_id_factory=lambda: next(audit_ids),
             clock=lambda: datetime(2026, 11, 29, 14, tzinfo=UTC),
         ),
         audit_store,
@@ -96,7 +96,9 @@ async def test_correction_is_idempotent_audited_and_pending_only() -> None:
     )
 
     assert submitted.created is True
+    assert submitted.audit_recorded is True
     assert replayed.created is False
+    assert replayed.audit_recorded is True
     assert replayed.feedback == submitted.feedback
     assert replayed.review_candidate == submitted.review_candidate
     pending = await service.list_pending(workspace_id="workspace-1")
@@ -119,6 +121,67 @@ async def test_correction_is_idempotent_audited_and_pending_only() -> None:
             corrected_sql=None,
             idempotency_key="feedback-key",
         )
+
+
+@pytest.mark.anyio
+async def test_feedback_retry_repairs_partial_audit_without_duplicates() -> None:
+    repository = InMemoryFeedbackRepository()
+    audit_store = _FailOnSecondAuditStore()
+    feedback_ids = iter(("feedback-repair", "feedback-replay"))
+    review_ids = iter(("review-repair", "review-replay"))
+    service = FeedbackService(
+        query_sessions=_QuerySessionReader(QuerySessionState.ABSTAINED),
+        repository=repository,
+        audit_store=audit_store,
+        feedback_id_factory=lambda: next(feedback_ids),
+        review_id_factory=lambda: next(review_ids),
+        clock=lambda: datetime(2026, 11, 29, 15, tzinfo=UTC),
+    )
+
+    with pytest.raises(RuntimeError, match="synthetic audit interruption"):
+        await service.submit(
+            workspace_id="workspace-1",
+            session_id="session-1",
+            rating=FeedbackRating.NEEDS_CORRECTION,
+            corrected_meaning="Use recognized revenue",
+            corrected_sql=None,
+            idempotency_key="feedback-repair-key",
+        )
+
+    repaired = await service.submit(
+        workspace_id="workspace-1",
+        session_id="session-1",
+        rating=FeedbackRating.NEEDS_CORRECTION,
+        corrected_meaning="Use recognized revenue",
+        corrected_sql=None,
+        idempotency_key="feedback-repair-key",
+    )
+
+    assert repaired.created is False
+    assert repaired.audit_recorded is True
+    trail = await audit_store.read(workspace_id="workspace-1", session_id="session-1")
+    assert tuple(event.kind for event in trail.events) == (
+        AuditEventKind.FEEDBACK_SUBMITTED,
+        AuditEventKind.REVIEW_CANDIDATE_QUEUED,
+    )
+    assert len({event.event_id for event in trail.events}) == 2
+
+
+class _FailOnSecondAuditStore:
+    def __init__(self) -> None:
+        self._delegate = InMemoryAuditStore()
+        self._calls = 0
+        self._failed = False
+
+    async def append(self, event: AuditEvent) -> None:
+        self._calls += 1
+        if self._calls == 2 and not self._failed:
+            self._failed = True
+            raise RuntimeError("synthetic audit interruption")
+        await self._delegate.append(event)
+
+    async def read(self, *, workspace_id: str, session_id: str) -> AuditTrail:
+        return await self._delegate.read(workspace_id=workspace_id, session_id=session_id)
 
 
 @pytest.mark.anyio

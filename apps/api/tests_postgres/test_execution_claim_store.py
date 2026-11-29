@@ -281,6 +281,7 @@ def _feedback_submission() -> FeedbackSubmission:
         ),
         created_at=datetime(2026, 11, 28, 14, tzinfo=UTC),
         created=True,
+        binding=cast(SQLCandidate, _reviewed_snapshot().candidate).binding,
     )
 
 
@@ -665,6 +666,8 @@ async def test_feedback_is_idempotent_durable_and_pending_reviews_are_workspace_
     )
 
     assert sorted((first.created, replay.created)) == [False, True]
+    assert first.audit_recorded is False
+    assert replay.audit_recorded is False
     assert first.feedback == replay.feedback
     restarted_repository = PostgresFeedbackRepository(
         connection_factory=_feedback_connection_factory()
@@ -673,6 +676,17 @@ async def test_feedback_is_idempotent_durable_and_pending_reviews_are_workspace_
         submission.review_candidate,
     )
     assert await restarted_repository.list_pending(workspace_id="workspace-other") == ()
+    await restarted_repository.mark_audited(
+        workspace_id="workspace-pg",
+        feedback_id="feedback-pg",
+    )
+    audited = await restarted_repository.submit(
+        submission,
+        key_hash="f" * 64,
+        request_fingerprint="e" * 64,
+    )
+    assert audited.audit_recorded is True
+    assert audited.binding == submission.binding
     with pytest.raises(FeedbackIdempotencyConflictError, match="different feedback"):
         await restarted_repository.submit(
             submission,

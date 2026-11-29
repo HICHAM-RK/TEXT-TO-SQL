@@ -10,6 +10,7 @@ from typing import Protocol, cast
 from text_to_sql_api.application.errors import FeedbackIdempotencyConflictError
 from text_to_sql_api.application.feedback import FeedbackSubmission
 from text_to_sql_api.domain import (
+    CandidateBinding,
     Feedback,
     FeedbackRating,
     ReviewCandidate,
@@ -37,6 +38,8 @@ _LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))"
 _READ_BY_KEY_SQL = """
 SELECT f.workspace_id, f.feedback_id, f.session_id, f.rating,
        f.corrected_meaning, f.corrected_sql, f.request_fingerprint, f.created_at,
+       f.source_id, f.candidate_fingerprint, f.catalog_version,
+       f.semantic_version, f.policy_version, f.audit_recorded,
        r.review_id, r.status
 FROM app_metadata.feedback AS f
 LEFT JOIN app_metadata.review_candidates AS r ON r.feedback_id = f.feedback_id
@@ -45,9 +48,11 @@ WHERE f.workspace_id = %s AND f.key_hash = %s
 _INSERT_FEEDBACK_SQL = """
 INSERT INTO app_metadata.feedback (
     feedback_id, workspace_id, session_id, rating, corrected_meaning,
-    corrected_sql, key_hash, request_fingerprint, created_at
+    corrected_sql, key_hash, request_fingerprint, created_at,
+    source_id, candidate_fingerprint, catalog_version, semantic_version,
+    policy_version, audit_recorded
 )
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE)
 """
 _INSERT_REVIEW_SQL = """
 INSERT INTO app_metadata.review_candidates (
@@ -61,6 +66,12 @@ SELECT review_id, feedback_id, session_id, corrected_meaning, corrected_sql, sta
 FROM app_metadata.review_candidates
 WHERE workspace_id = %s AND status = 'pending'
 ORDER BY created_at, review_id
+"""
+_MARK_AUDITED_SQL = """
+UPDATE app_metadata.feedback
+SET audit_recorded = TRUE
+WHERE workspace_id = %s AND feedback_id = %s
+RETURNING feedback_id
 """
 
 
@@ -98,6 +109,7 @@ class PostgresFeedbackRepository:
                 return stored
 
             feedback = submission.feedback
+            binding = submission.binding
             await connection.execute(
                 _INSERT_FEEDBACK_SQL,
                 (
@@ -110,6 +122,11 @@ class PostgresFeedbackRepository:
                     key_hash,
                     request_fingerprint,
                     submission.created_at,
+                    binding.source_id if binding is not None else None,
+                    binding.candidate_fingerprint if binding is not None else None,
+                    binding.catalog_version if binding is not None else None,
+                    binding.semantic_version if binding is not None else None,
+                    binding.policy_version if binding is not None else None,
                 ),
             )
             review = submission.review_candidate
@@ -129,6 +146,18 @@ class PostgresFeedbackRepository:
                 )
         return submission
 
+    async def mark_audited(self, *, workspace_id: str, feedback_id: str) -> None:
+        """Finalize feedback only after its deterministic audit events exist."""
+
+        async with self._connection_factory() as connection:
+            cursor = await connection.execute(
+                _MARK_AUDITED_SQL,
+                (workspace_id, feedback_id),
+            )
+            row = await cursor.fetchone()
+        if row is None:
+            raise LookupError("Feedback was not found in this workspace")
+
     async def list_pending(self, *, workspace_id: str) -> tuple[ReviewCandidate, ...]:
         """List only pending candidates within one workspace."""
 
@@ -143,7 +172,7 @@ def _submission_from_row(
     *,
     created: bool,
 ) -> tuple[FeedbackSubmission, str]:
-    if len(row) != 10:
+    if len(row) != 16:
         raise RuntimeError("PostgreSQL feedback repository returned an invalid row")
     (
         workspace_id,
@@ -154,15 +183,32 @@ def _submission_from_row(
         corrected_sql,
         request_fingerprint,
         created_at,
+        source_id,
+        candidate_fingerprint,
+        catalog_version,
+        semantic_version,
+        policy_version,
+        audit_recorded,
         review_id,
         review_status,
     ) = row
     required = (workspace_id, feedback_id, session_id, rating, request_fingerprint)
-    optional = (corrected_meaning, corrected_sql, review_id, review_status)
+    optional = (
+        corrected_meaning,
+        corrected_sql,
+        source_id,
+        candidate_fingerprint,
+        catalog_version,
+        semantic_version,
+        policy_version,
+        review_id,
+        review_status,
+    )
     if (
         not all(isinstance(value, str) for value in required)
         or any(value is not None and not isinstance(value, str) for value in optional)
         or not isinstance(created_at, datetime)
+        or not isinstance(audit_recorded, bool)
     ):
         raise RuntimeError("PostgreSQL feedback repository returned an invalid row")
     feedback = Feedback(
@@ -182,6 +228,24 @@ def _submission_from_row(
             corrected_sql=feedback.corrected_sql,
             status=ReviewStatus(cast(str, review_status)),
         )
+    binding_values = (
+        source_id,
+        candidate_fingerprint,
+        catalog_version,
+        semantic_version,
+        policy_version,
+    )
+    binding = None
+    if any(value is not None for value in binding_values):
+        if not all(isinstance(value, str) for value in binding_values):
+            raise RuntimeError("PostgreSQL feedback binding is incomplete")
+        binding = CandidateBinding(
+            source_id=cast(str, source_id),
+            candidate_fingerprint=cast(str, candidate_fingerprint),
+            catalog_version=cast(str, catalog_version),
+            semantic_version=cast(str, semantic_version),
+            policy_version=cast(str, policy_version),
+        )
     return (
         FeedbackSubmission(
             workspace_id=cast(str, workspace_id),
@@ -189,6 +253,8 @@ def _submission_from_row(
             review_candidate=review,
             created_at=created_at,
             created=created,
+            binding=binding,
+            audit_recorded=audit_recorded,
         ),
         cast(str, request_fingerprint),
     )

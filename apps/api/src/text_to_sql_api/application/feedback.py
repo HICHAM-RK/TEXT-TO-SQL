@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
@@ -16,6 +16,7 @@ from text_to_sql_api.domain import (
     AuditEventKind,
     CandidateBinding,
     DomainError,
+    DuplicateAuditEventError,
     Feedback,
     FeedbackRating,
     QuerySessionState,
@@ -32,6 +33,8 @@ class FeedbackSubmission:
     review_candidate: ReviewCandidate | None
     created_at: datetime
     created: bool
+    binding: CandidateBinding | None = None
+    audit_recorded: bool = False
 
 
 class FeedbackRepository(Protocol):
@@ -44,6 +47,8 @@ class FeedbackRepository(Protocol):
         key_hash: str,
         request_fingerprint: str,
     ) -> FeedbackSubmission: ...
+
+    async def mark_audited(self, *, workspace_id: str, feedback_id: str) -> None: ...
 
     async def list_pending(self, *, workspace_id: str) -> tuple[ReviewCandidate, ...]: ...
 
@@ -70,7 +75,6 @@ class FeedbackService:
         audit_store: AuditStore,
         feedback_id_factory: Callable[[], str],
         review_id_factory: Callable[[], str],
-        audit_event_id_factory: Callable[[], str],
         clock: Callable[[], datetime],
     ) -> None:
         self._query_sessions = query_sessions
@@ -78,7 +82,6 @@ class FeedbackService:
         self._audit_store = audit_store
         self._feedback_id_factory = feedback_id_factory
         self._review_id_factory = review_id_factory
-        self._audit_event_id_factory = audit_event_id_factory
         self._clock = clock
 
     async def submit(
@@ -141,6 +144,7 @@ class FeedbackService:
             corrected_meaning=meaning,
             corrected_sql=sql,
         )
+        binding = snapshot.candidate.binding if snapshot.candidate is not None else None
         stored = await self._repository.submit(
             FeedbackSubmission(
                 workspace_id=workspace_id,
@@ -148,67 +152,74 @@ class FeedbackService:
                 review_candidate=review_candidate,
                 created_at=self._clock(),
                 created=True,
+                binding=binding,
             ),
             key_hash=hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest(),
             request_fingerprint=request_fingerprint,
         )
-        if not stored.created:
+        if stored.audit_recorded:
             return stored
 
-        binding = snapshot.candidate.binding if snapshot.candidate is not None else None
-        await self._append_audit(
+        await self._ensure_audit(
+            feedback_id=stored.feedback.feedback_id,
             workspace_id=workspace_id,
             session_id=session_id,
             kind=AuditEventKind.FEEDBACK_SUBMITTED,
-            status=rating.value,
-            binding=binding,
+            status=stored.feedback.rating.value,
+            binding=stored.binding,
         )
-        if review_candidate is not None:
-            await self._append_audit(
+        if stored.review_candidate is not None:
+            await self._ensure_audit(
+                feedback_id=stored.feedback.feedback_id,
                 workspace_id=workspace_id,
                 session_id=session_id,
                 kind=AuditEventKind.REVIEW_CANDIDATE_QUEUED,
-                status=review_candidate.status.value,
-                binding=binding,
+                status=stored.review_candidate.status.value,
+                binding=stored.binding,
             )
-        return stored
+        await self._repository.mark_audited(
+            workspace_id=workspace_id,
+            feedback_id=stored.feedback.feedback_id,
+        )
+        return replace(stored, audit_recorded=True)
 
     async def list_pending(self, *, workspace_id: str) -> tuple[ReviewCandidate, ...]:
         """List only pending corrections owned by one workspace."""
 
         return await self._repository.list_pending(workspace_id=workspace_id)
 
-    async def _append_audit(
+    async def _ensure_audit(
         self,
         *,
+        feedback_id: str,
         workspace_id: str,
         session_id: str,
         kind: AuditEventKind,
         status: str,
         binding: CandidateBinding | None,
     ) -> None:
-        event_id = self._audit_event_id_factory()
-        if not event_id:
-            raise ValueError("Generated Audit Event identifier is invalid")
-        await self._audit_store.append(
-            AuditEvent(
-                event_id=event_id,
-                session_id=session_id,
-                workspace_id=workspace_id,
-                actor_type=AuditActorType.USER,
-                kind=kind,
-                occurred_at=self._clock(),
-                source_id=binding.source_id if binding is not None else None,
-                candidate_fingerprint=(
-                    binding.candidate_fingerprint if binding is not None else None
-                ),
-                catalog_version=(binding.catalog_version if binding is not None else None),
-                semantic_version=(binding.semantic_version if binding is not None else None),
-                policy_version=(binding.policy_version if binding is not None else None),
-                execution_id=None,
-                status=status,
+        try:
+            await self._audit_store.append(
+                AuditEvent(
+                    event_id=f"feedback:{feedback_id}:{kind.value}",
+                    session_id=session_id,
+                    workspace_id=workspace_id,
+                    actor_type=AuditActorType.USER,
+                    kind=kind,
+                    occurred_at=self._clock(),
+                    source_id=binding.source_id if binding is not None else None,
+                    candidate_fingerprint=(
+                        binding.candidate_fingerprint if binding is not None else None
+                    ),
+                    catalog_version=(binding.catalog_version if binding is not None else None),
+                    semantic_version=(binding.semantic_version if binding is not None else None),
+                    policy_version=(binding.policy_version if binding is not None else None),
+                    execution_id=None,
+                    status=status,
+                )
             )
-        )
+        except DuplicateAuditEventError:
+            return
 
 
 def _optional_text(value: str | None) -> str | None:

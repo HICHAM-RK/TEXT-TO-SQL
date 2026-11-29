@@ -124,6 +124,11 @@ payloads and general telemetry, and always enter with `pending` status. Submissi
 executes, indexes, embeds, or retrieves corrected SQL. Only a separate future human-review command may
 promote an approved correction to a Verified Query or evaluation case.
 
+Feedback persistence and its audit stream are restart-repairable. The protected feedback record
+retains the candidate binding plus an audit-completion marker, while deterministic event identifiers
+make repeated repair idempotent. A retry after partial audit completion appends only missing events
+and never revalidates, executes, indexes, or exposes the proposed correction.
+
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
 
 HTTP telemetry cannot accept arbitrary fields. It records only a validated/generated request ID,

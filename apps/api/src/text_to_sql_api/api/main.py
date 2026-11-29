@@ -152,7 +152,6 @@ def create_app(
         audit_store=audit_store,
         feedback_id_factory=lambda: uuid4().hex,
         review_id_factory=lambda: uuid4().hex,
-        audit_event_id_factory=lambda: uuid4().hex,
         clock=lambda: datetime.now(UTC),
     )
 

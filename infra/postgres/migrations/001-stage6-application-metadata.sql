@@ -98,8 +98,22 @@ CREATE TABLE IF NOT EXISTS app_metadata.feedback (
     key_hash CHAR(64) NOT NULL CHECK (key_hash ~ '^[0-9a-f]{64}$'),
     request_fingerprint CHAR(64) NOT NULL
         CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
+    source_id TEXT,
+    candidate_fingerprint CHAR(64),
+    catalog_version TEXT,
+    semantic_version TEXT,
+    policy_version TEXT,
+    audit_recorded BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL,
-    UNIQUE (workspace_id, key_hash)
+    UNIQUE (workspace_id, key_hash),
+    CHECK (
+        (source_id IS NULL AND candidate_fingerprint IS NULL
+            AND catalog_version IS NULL AND semantic_version IS NULL
+            AND policy_version IS NULL)
+        OR (source_id IS NOT NULL AND candidate_fingerprint IS NOT NULL
+            AND catalog_version IS NOT NULL AND semantic_version IS NOT NULL
+            AND policy_version IS NOT NULL)
+    )
 );
 
 CREATE INDEX IF NOT EXISTS feedback_session_idx
