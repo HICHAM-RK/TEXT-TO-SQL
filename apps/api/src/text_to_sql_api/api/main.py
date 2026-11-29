@@ -163,6 +163,7 @@ def create_app(
         try:
             if owns_csv_source_service:
                 await current_csv_source_service.restore()
+            await current_reviewed_query_service.reconcile_unresolved_executions()
             yield
         finally:
             if owns_csv_source_service:

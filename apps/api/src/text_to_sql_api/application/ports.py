@@ -149,6 +149,28 @@ class ExecutionClaimStore(Protocol):
 
     async def claim(self, proposed: ExecutionClaim) -> ExecutionClaimDecision: ...
 
+    async def mark_attempted(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        attempted_at: datetime,
+    ) -> ExecutionClaim: ...
+
+    async def list_unresolved(self) -> tuple[ExecutionClaim, ...]: ...
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        reconciled_at: datetime,
+    ) -> ExecutionClaim: ...
+
     async def complete(
         self,
         *,
@@ -168,6 +190,7 @@ class ExecutionClaimStore(Protocol):
         rejection_type: str,
         rejection_message: str,
         rejected_at: datetime,
+        execution_id: str | None = None,
     ) -> ExecutionClaim: ...
 
 

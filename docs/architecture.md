@@ -188,6 +188,10 @@ candidate fingerprint before approval consumption or source access. An identical
 replays its response, reuse for a different command conflicts, and an in-flight or unknown outcome is
 never executed again automatically. The PostgreSQL execution-claim adapter acquires the key
 atomically across API processes; the process-local implementation remains a development fallback.
+Before source access, the claim receives a durable execution identifier. On startup, reconciliation
+repairs a known succeeded or failed claim from its authoritative session and audit state; otherwise
+it appends an idempotent `execution_outcome_unknown` audit event, emits a safe progress state, and
+finalizes the claim as permanently non-retryable `unknown`.
 
 SSE events use monotonic numeric IDs and contain only stage, status, display message, artifact
 references, and timestamp—never hidden reasoning or private rows. `Last-Event-ID` resumes strictly

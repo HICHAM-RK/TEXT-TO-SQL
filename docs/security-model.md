@@ -95,6 +95,10 @@ Audit every candidate, validation, approval, blocked execution, attempted execut
 Idempotency keys are hashed before entering persistence. PostgreSQL claim acquisition uses a
 transaction-scoped lock over the workspace and key digest, so concurrent processes cannot consume the
 same approval twice. An explicit unknown/in-flight outcome remains non-retryable until reconciled.
+The execution identifier is bound to the claim before attempt-side effects. Startup reconciliation
+uses the authoritative Query Session and audit stream to finish known outcomes; an interrupted or
+contradictory attempt receives a deterministic privacy-shaped unknown-outcome audit event and a
+durable `unknown` claim. Reconciliation never reruns business SQL.
 
 Progress events are an allow-listed projection rather than workflow traces. They contain a stage,
 status, safe display message, optional artifact identifier, and timestamp. SSE replay always applies

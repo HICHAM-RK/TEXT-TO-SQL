@@ -84,6 +84,7 @@ class ExecutionClaimStatus(StrEnum):
     """Durable outcome state for one idempotent execution command."""
 
     IN_FLIGHT = "in_flight"
+    UNKNOWN = "unknown"
     COMPLETED = "completed"
     REJECTED = "rejected"
 
@@ -131,6 +132,7 @@ class ProgressStatus(StrEnum):
     COMPLETED = "completed"
     BLOCKED = "blocked"
     FAILED = "failed"
+    UNKNOWN = "unknown"
     AWAITING_APPROVAL = "awaiting_approval"
 
 

@@ -56,6 +56,72 @@ class InMemoryExecutionClaimStore:
             rejection_message=None,
         )
 
+    async def mark_attempted(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        attempted_at: datetime,
+    ) -> ExecutionClaim:
+        """Bind an execution identifier before any attempt-side effects occur."""
+
+        key = (workspace_id, key_hash)
+        async with self._lock:
+            current = self._claims.get(key)
+            if current is None:
+                raise LookupError("Execution claim was not found")
+            if current.request_fingerprint != request_fingerprint:
+                raise IdempotencyConflictError(
+                    "Execution claim does not match the command fingerprint"
+                )
+            if current.status is not ExecutionClaimStatus.IN_FLIGHT:
+                raise IdempotencyConflictError("Execution claim already has a final outcome")
+            if current.execution_id is not None:
+                if current.execution_id == execution_id:
+                    return current
+                raise IdempotencyConflictError("Execution claim already has an execution attempt")
+            updated = replace(
+                current,
+                updated_at=attempted_at,
+                execution_id=execution_id,
+            )
+            self._claims[key] = updated
+            return updated
+
+    async def list_unresolved(self) -> tuple[ExecutionClaim, ...]:
+        """Return attempts that began but never received a durable final outcome."""
+
+        async with self._lock:
+            return tuple(
+                claim
+                for claim in self._claims.values()
+                if claim.status is ExecutionClaimStatus.IN_FLIGHT and claim.execution_id is not None
+            )
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        reconciled_at: datetime,
+    ) -> ExecutionClaim:
+        """Finalize an interrupted attempt as unknown and permanently non-retryable."""
+
+        return await self._transition(
+            workspace_id=workspace_id,
+            key_hash=key_hash,
+            request_fingerprint=request_fingerprint,
+            status=ExecutionClaimStatus.UNKNOWN,
+            occurred_at=reconciled_at,
+            execution_id=execution_id,
+            rejection_type=None,
+            rejection_message=None,
+        )
+
     async def reject(
         self,
         *,
@@ -65,6 +131,7 @@ class InMemoryExecutionClaimStore:
         rejection_type: str,
         rejection_message: str,
         rejected_at: datetime,
+        execution_id: str | None = None,
     ) -> ExecutionClaim:
         """Record one deterministic rejection that may be replayed safely."""
 
@@ -74,7 +141,7 @@ class InMemoryExecutionClaimStore:
             request_fingerprint=request_fingerprint,
             status=ExecutionClaimStatus.REJECTED,
             occurred_at=rejected_at,
-            execution_id=None,
+            execution_id=execution_id,
             rejection_type=rejection_type,
             rejection_message=rejection_message,
         )
@@ -104,6 +171,14 @@ class InMemoryExecutionClaimStore:
                 if current.status is status:
                     return current
                 raise IdempotencyConflictError("Execution claim already has a final outcome")
+            if execution_id is None and current.execution_id is not None:
+                raise IdempotencyConflictError("An attempted execution cannot become a rejection")
+            if (
+                execution_id is not None
+                and current.execution_id is not None
+                and current.execution_id != execution_id
+            ):
+                raise IdempotencyConflictError("Execution claim has a different execution attempt")
             updated = replace(
                 current,
                 status=status,

@@ -39,6 +39,8 @@ from text_to_sql_api.domain import (
     ApprovalError,
     ApprovalStatus,
     AuditEventKind,
+    DomainError,
+    ExecutionAttemptFailedError,
     ExecutionAuthorization,
     InvalidTransitionError,
     QuerySessionState,
@@ -458,13 +460,19 @@ async def test_failed_execution_remains_available_as_authoritative_session_state
             workspace_id="workspace-1",
         )
 
-        with pytest.raises(RuntimeError, match="synthetic execution failure"):
+        with pytest.raises(
+            ExecutionAttemptFailedError,
+            match="Execution failed without exposing private source details",
+        ):
             await query_service.execute(
                 session_id="session-failed",
                 workspace_id="workspace-1",
                 idempotency_key="failed-execution",
             )
-        with pytest.raises(IdempotencyInProgressError):
+        with pytest.raises(
+            DomainError,
+            match="Execution failed without exposing private source details",
+        ):
             await query_service.execute(
                 session_id="session-failed",
                 workspace_id="workspace-1",
@@ -733,6 +741,130 @@ async def test_execution_key_is_atomic_replayable_and_bound_to_its_request(
             workspace_id="workspace-1",
         )
         assert second.session.state is QuerySessionState.AWAITING_APPROVAL
+    finally:
+        release.set()
+        await source_service.close()
+
+
+@pytest.mark.anyio
+async def test_interrupted_execution_is_reconciled_as_audited_unknown_outcome(
+    tmp_path: Path,
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    claim_store = InMemoryExecutionClaimStore()
+    audit_store = InMemoryAuditStore()
+    progress_store = InMemoryProgressEventStore()
+
+    def adapter_factory(
+        *,
+        source_id: str,
+        catalog_version: str,
+        tables: Mapping[str, Path],
+        sensitive_fields: frozenset[str],
+    ) -> CsvDuckDBAdapter:
+        return BlockingExecuteCsvDuckDBAdapter(
+            started=started,
+            release=release,
+            source_id=source_id,
+            catalog_version=catalog_version,
+            tables=tables,
+            sensitive_fields=sensitive_fields,
+        )
+
+    source_service = CsvSourceService(
+        file_store=LocalCsvFileStore(
+            root=tmp_path / "uploads",
+            max_file_bytes=1024,
+            id_factory=lambda: "upload-recovery",
+        ),
+        adapter_factory=adapter_factory,
+        source_id_factory=lambda: "source-recovery",
+        catalog_version_factory=lambda: "catalog-recovery-v1",
+    )
+    query_service = ReviewedQueryService(
+        csv_sources=source_service,
+        validator_factory=_validator_factory(),
+        audit_store=audit_store,
+        execution_claim_store=claim_store,
+        progress_event_store=progress_store,
+        result_store=InMemoryResultStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: "execution-recovery",
+        session_id_factory=lambda: "session-recovery",
+        clock=lambda: datetime(2026, 11, 29, 16, tzinfo=UTC),
+        limits=QueryLimits(timeout_seconds=2, max_rows=100),
+    )
+
+    try:
+        await source_service.upload_csv(
+            workspace_id="workspace-1",
+            submitted_filename="sales.csv",
+            content_type="text/csv",
+            content_length=None,
+            content=BytesIO(b"region,net_revenue\nNorth,1250.00\n"),
+        )
+        await source_service.review_catalog(
+            workspace_id="workspace-1",
+            source_id="source-recovery",
+            catalog_version="catalog-recovery-v1",
+        )
+        await query_service.start(
+            workspace_id="workspace-1",
+            source_id="source-recovery",
+            question="What is net revenue by region?",
+        )
+        await query_service.approve(
+            session_id="session-recovery",
+            workspace_id="workspace-1",
+        )
+
+        interrupted = asyncio.create_task(
+            query_service.execute(
+                session_id="session-recovery",
+                workspace_id="workspace-1",
+                idempotency_key="interrupted-run",
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+        interrupted.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await interrupted
+
+        assert len(await claim_store.list_unresolved()) == 1
+        await query_service.reconcile_unresolved_executions()
+        await query_service.reconcile_unresolved_executions()
+
+        assert await claim_store.list_unresolved() == ()
+        with pytest.raises(IdempotencyInProgressError, match="outcome is unknown"):
+            await query_service.execute(
+                session_id="session-recovery",
+                workspace_id="workspace-1",
+                idempotency_key="interrupted-run",
+            )
+        trail = await audit_store.read(
+            workspace_id="workspace-1",
+            session_id="session-recovery",
+        )
+        execution_events = tuple(
+            event for event in trail.events if event.execution_id == "execution-recovery"
+        )
+        assert tuple(event.kind for event in execution_events) == (
+            AuditEventKind.EXECUTION_ATTEMPTED,
+            AuditEventKind.EXECUTION_OUTCOME_UNKNOWN,
+        )
+        progress = await progress_store.read_after(
+            workspace_id="workspace-1",
+            session_id="session-recovery",
+            after_event_id=None,
+            limit=100,
+        )
+        unknown_events = tuple(
+            event for event in progress if event.status is ProgressStatus.UNKNOWN
+        )
+        assert len(unknown_events) == 1
+        assert "1250" not in unknown_events[0].display_message
     finally:
         release.set()
         await source_service.close()
