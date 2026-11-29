@@ -45,6 +45,19 @@ class InMemoryFeedbackRepository:
             )
             return submission
 
+    async def mark_audited(self, *, workspace_id: str, feedback_id: str) -> None:
+        """Record that deterministic feedback audit events are durable."""
+
+        async with self._lock:
+            for key, stored in self._submissions.items():
+                if key[0] == workspace_id and stored.submission.feedback.feedback_id == feedback_id:
+                    self._submissions[key] = replace(
+                        stored,
+                        submission=replace(stored.submission, audit_recorded=True),
+                    )
+                    return
+        raise LookupError("Feedback was not found in this workspace")
+
     async def list_pending(self, *, workspace_id: str) -> tuple[ReviewCandidate, ...]:
         async with self._lock:
             submissions = tuple(

@@ -215,7 +215,10 @@ Feedback submission requires a workspace-scoped idempotency key whose raw value 
 Ratings are accepted only for completed, blocked, failed, or abstained Query Sessions. A proposed
 meaning or SQL correction creates a durable `pending` Review Candidate; the queue has no path into
 retrieval, prompt assembly, execution, or evaluation until a later explicit human-review promotion
-use case is implemented.
+use case is implemented. The repository also retains the candidate binding and an `audit_recorded`
+marker. Feedback audit event IDs are deterministic, so a same-key retry repairs an interruption
+between feedback persistence and audit completion without duplicating events or changing the bound
+artifact versions.
 
 ## Persistence roles
 
