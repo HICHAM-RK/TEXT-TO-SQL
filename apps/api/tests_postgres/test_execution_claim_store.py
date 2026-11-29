@@ -21,6 +21,7 @@ from text_to_sql_api.adapters.postgres_audit import (
     AuditConnectionFactory,
     PostgresAuditStore,
 )
+from text_to_sql_api.adapters.postgres_csv_sources import PostgresCsvSourceRepository
 from text_to_sql_api.adapters.postgres_execution_claims import (
     AsyncClaimConnection,
     ClaimConnectionFactory,
@@ -144,7 +145,8 @@ async def _reset_database() -> None:
         await connection.execute(migration_sql)
         await connection.execute(
             "TRUNCATE app_metadata.review_candidates, app_metadata.feedback, "
-            "app_metadata.query_sessions, app_metadata.execution_claims, "
+            "app_metadata.query_sessions, app_metadata.csv_sources, "
+            "app_metadata.execution_claims, "
             "app_metadata.audit_events, app_metadata.progress_events RESTART IDENTITY"
         )
 
@@ -600,6 +602,82 @@ async def test_feedback_is_idempotent_durable_and_pending_reviews_are_workspace_
 
 
 @pytest.mark.anyio
+async def test_csv_session_restores_after_restart_and_executes_without_reupload(
+    tmp_path: Path,
+) -> None:
+    await _reset_database()
+    settings = Settings(
+        environment="test",
+        app_database_dsn=SecretStr(_dsn()),
+        csv_upload_root=tmp_path / "uploads",
+        csv_max_file_bytes=1024,
+    )
+    first_app = create_app(settings)
+
+    async with first_app.router.lifespan_context(first_app):
+        transport = httpx.ASGITransport(app=first_app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            upload = await client.post(
+                "/api/v1/workspaces/workspace-restart/sources/csv",
+                content=b"region,net_revenue\nNorth,1250.00\nSouth,980.50\n",
+                headers={"content-type": "text/csv", "x-filename": "sales.csv"},
+            )
+            assert upload.status_code == 201
+            source_id = upload.json()["source"]["source_id"]
+            catalog_version = upload.json()["catalog"]["version"]
+            review = await client.post(
+                f"/api/v1/sources/{source_id}/catalog/review",
+                json={
+                    "workspace_id": "workspace-restart",
+                    "catalog_version": catalog_version,
+                },
+            )
+            assert review.status_code == 200
+            started = await client.post(
+                "/api/v1/query-sessions",
+                json={
+                    "workspace_id": "workspace-restart",
+                    "source_id": source_id,
+                    "question": "What is net revenue by region?",
+                },
+            )
+            assert started.status_code == 201
+            session_id = started.json()["session"]["session_id"]
+            approval = await client.post(
+                f"/api/v1/query-sessions/{session_id}/approvals",
+                json={"workspace_id": "workspace-restart"},
+            )
+            assert approval.status_code == 200
+
+    restarted_app = create_app(settings)
+    assert isinstance(restarted_app.state.csv_source_repository, PostgresCsvSourceRepository)
+    async with restarted_app.router.lifespan_context(restarted_app):
+        transport = httpx.ASGITransport(app=restarted_app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            execution = await client.post(
+                f"/api/v1/query-sessions/{session_id}/executions",
+                json={"workspace_id": "workspace-restart"},
+                headers={"Idempotency-Key": "restart-execution"},
+            )
+
+    assert execution.status_code == 200
+    assert execution.json()["session"]["state"] == "succeeded"
+    assert execution.json()["result"]["rows"] == [
+        ["North", 1250.0],
+        ["South", 980.5],
+    ]
+    async with await psycopg.AsyncConnection.connect(_dsn()) as connection:
+        cursor = await connection.execute(
+            "SELECT snapshot::text FROM app_metadata.csv_sources WHERE source_id = %s",
+            (source_id,),
+        )
+        row = await cursor.fetchone()
+    assert row is not None
+    assert "1250.00" not in row[0]
+    assert str(tmp_path) not in row[0]
+
+
+@pytest.mark.anyio
 async def test_application_composes_and_manages_all_postgres_metadata_stores() -> None:
     await _reset_database()
     repository = PostgresReviewedQueryRepository(
@@ -621,6 +699,7 @@ async def test_application_composes_and_manages_all_postgres_metadata_stores() -
     assert isinstance(app.state.progress_event_store, PostgresProgressEventStore)
     assert isinstance(app.state.query_repository, PostgresReviewedQueryRepository)
     assert isinstance(app.state.feedback_repository, PostgresFeedbackRepository)
+    assert isinstance(app.state.csv_source_repository, PostgresCsvSourceRepository)
     assert app.state.application_pool.closed
 
     async with app.router.lifespan_context(app):

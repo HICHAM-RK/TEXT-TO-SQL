@@ -107,6 +107,13 @@ stale writers receive a conflict instead of overwriting a newer approval or exec
 The durable result summary contains schema and counts but no cell values; pagination and CSV export
 are unavailable after the process holding the ephemeral result terminates.
 
+Durable CSV source metadata stores upload identifiers, original names, sizes, SHA-256 digests, and
+the reviewed structural catalog, but not uploaded rows or absolute file paths. On restart, paths are
+reconstructed through the workspace-scoped file store, each owned file is checked for symlink,
+size, and digest drift, and the adapter re-introspects its schema before the source becomes
+available. Missing or changed files fail startup rather than invalidating an approved binding
+silently.
+
 Feedback idempotency keys are SHA-256 hashed before persistence. Proposed meaning and SQL corrections
 are untrusted review data: they are stored in the protected application schema, excluded from audit
 payloads and general telemetry, and always enter with `pending` status. Submission never validates,

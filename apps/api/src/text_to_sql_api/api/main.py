@@ -22,6 +22,11 @@ from text_to_sql_api.adapters.in_memory_reviewed_queries import (
 )
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.postgres_audit import AuditConnectionFactory, PostgresAuditStore
+from text_to_sql_api.adapters.postgres_csv_sources import (
+    CsvSourceConnectionFactory,
+    PostgresCsvSourceRepository,
+    local_upload_path_resolver,
+)
 from text_to_sql_api.adapters.postgres_execution_claims import (
     ClaimConnectionFactory,
     PostgresExecutionClaimStore,
@@ -41,7 +46,7 @@ from text_to_sql_api.adapters.postgres_reviewed_queries import (
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
 from text_to_sql_api.application.contracts import QueryLimits
-from text_to_sql_api.application.csv_sources import CsvSourceService
+from text_to_sql_api.application.csv_sources import CsvSourceRepository, CsvSourceService
 from text_to_sql_api.application.feedback import FeedbackRepository, FeedbackService
 from text_to_sql_api.application.ports import AuditStore, ExecutionClaimStore, ProgressEventStore
 from text_to_sql_api.application.reviewed_queries import (
@@ -74,6 +79,11 @@ def create_app(
     query_repository: ReviewedQueryRepository
     feedback_repository: FeedbackRepository
     result_store = InMemoryResultStore()
+    csv_file_store = LocalCsvFileStore(
+        root=current_settings.csv_upload_root,
+        max_file_bytes=current_settings.csv_max_file_bytes,
+    )
+    csv_source_repository: CsvSourceRepository | None = None
     if current_settings.app_database_dsn is None:
         audit_store = InMemoryAuditStore()
         execution_claim_store = InMemoryExecutionClaimStore()
@@ -102,14 +112,16 @@ def create_app(
         feedback_repository = PostgresFeedbackRepository(
             connection_factory=cast(FeedbackConnectionFactory, application_pool.connection)
         )
+        csv_source_repository = PostgresCsvSourceRepository(
+            connection_factory=cast(CsvSourceConnectionFactory, application_pool.connection),
+            path_resolver=local_upload_path_resolver(csv_file_store),
+        )
     current_csv_source_service = csv_source_service or CsvSourceService(
-        file_store=LocalCsvFileStore(
-            root=current_settings.csv_upload_root,
-            max_file_bytes=current_settings.csv_max_file_bytes,
-        ),
+        file_store=csv_file_store,
         adapter_factory=CsvDuckDBAdapter,
         source_id_factory=lambda: uuid4().hex,
         catalog_version_factory=lambda: f"catalog-{uuid4().hex}",
+        repository=csv_source_repository,
         audit_store=audit_store,
         audit_event_id_factory=lambda: uuid4().hex,
         clock=lambda: datetime.now(UTC),
@@ -149,6 +161,8 @@ def create_app(
         if application_pool is not None:
             await application_pool.open(wait=True)
         try:
+            if owns_csv_source_service:
+                await current_csv_source_service.restore()
             yield
         finally:
             if owns_csv_source_service:
@@ -170,6 +184,7 @@ def create_app(
     application.state.query_repository = query_repository
     application.state.result_store = result_store
     application.state.feedback_repository = feedback_repository
+    application.state.csv_source_repository = csv_source_repository
     application.state.feedback_service = feedback_service
     application.state.telemetry = current_telemetry
     application.state.application_pool = application_pool

@@ -123,7 +123,7 @@ Done when:
 Work:
 
 - Implement FastAPI command endpoints and resumable SSE progress.
-- Persist query sessions and append-only audit events.
+- Persist CSV source metadata and query sessions, and append audit events.
 - Add execution gateway, result summaries, ephemeral paging, downloads, and feedback/review queue.
 - Add allow-listed OpenTelemetry traces and structured logs.
 
