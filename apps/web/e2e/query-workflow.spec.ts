@@ -147,12 +147,7 @@ test('unsupported question abstains without exposing execution', async ({page}) 
 
 test('unapproved relationship forces the reviewed join to abstain', async ({page}) => {
   const runtimeErrors = captureRuntimeErrors(page);
-  await page.goto('/#ask');
-  await page.locator('input[type="file"]').setInputFiles(ORDERS_CSV);
-  await page.getByRole('button', {name: 'Inspect CSV'}).click();
-
-  await page.locator('input[type="file"]').setInputFiles(CUSTOMERS_CSV);
-  await page.getByRole('button', {name: 'Add and inspect file'}).click();
+  await inspectOrdersAndCustomers(page);
   await expect(page.getByText('No relationship selected')).toBeVisible();
   await page.getByRole('button', {name: 'Approve with no relationships'}).click();
   await expect(page.getByText('A relationship is required')).toBeVisible();
@@ -163,6 +158,36 @@ test('unapproved relationship forces the reviewed join to abstain', async ({page
   await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
   await expect(page.getByText('The agent abstained')).toBeVisible();
   await expect(page.getByRole('button', {name: /run once/i})).toHaveCount(0);
+  expect(runtimeErrors).toEqual([]);
+});
+
+test('approved relationship executes a validated two-file join', async ({page}) => {
+  const runtimeErrors = captureRuntimeErrors(page);
+  await inspectOrdersAndCustomers(page);
+  await page
+    .getByRole('checkbox', {
+      name: 'customers.customer_id ↔ uploaded_data.customer_id',
+    })
+    .check();
+  await page
+    .getByRole('button', {name: 'Approve catalog and relationships'})
+    .click();
+
+  await page
+    .getByRole('button', {name: 'What is net revenue by customer segment?'})
+    .click();
+  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+
+  await expect(page.getByText('Deterministic validation passed')).toBeVisible();
+  await expect(page.getByText('JOIN customers AS customer')).toBeVisible();
+  await expect(
+    page.getByText('ON revenue.customer_id = customer.customer_id'),
+  ).toBeVisible();
+
+  await page.getByRole('button', {name: 'Approve and run once'}).click();
+  await expect(page.getByText('Returned 2 rows across 2 columns')).toBeVisible();
+  await expect(page.getByRole('row', {name: 'Enterprise 150'})).toBeVisible();
+  await expect(page.getByRole('row', {name: 'SMB 100'})).toBeVisible();
   expect(runtimeErrors).toEqual([]);
 });
 
@@ -283,6 +308,15 @@ async function openCsvWorkspace(page: Page, csvPath: string) {
   await page.getByRole('button', {name: 'Inspect CSV'}).click();
   await page.getByRole('button', {name: 'Approve catalog'}).click();
   await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();
+}
+
+async function inspectOrdersAndCustomers(page: Page) {
+  await page.goto('/#ask');
+  await page.locator('input[type="file"]').setInputFiles(ORDERS_CSV);
+  await page.getByRole('button', {name: 'Inspect CSV'}).click();
+
+  await page.locator('input[type="file"]').setInputFiles(CUSTOMERS_CSV);
+  await page.getByRole('button', {name: 'Add and inspect file'}).click();
 }
 
 function captureRuntimeErrors(page: Page): string[] {
