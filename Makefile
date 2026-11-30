@@ -1,4 +1,4 @@
-.PHONY: help install install-api install-web dev-api dev-web floor lint-api test-api test-postgres eval-smoke lint-web build-web doctor-web check-links audit check compose-up compose-test-up compose-down
+.PHONY: help install install-api install-web dev-api dev-web floor lint-api test-api test-postgres eval-smoke lint-web build-web doctor-web test-web check-links audit check compose-up compose-test-up compose-down
 
 help:
 	@echo "install          Install backend and frontend dependencies"
@@ -50,6 +50,9 @@ build-web:
 doctor-web:
 	cd apps/web && npx astryx doctor --built src
 
+test-web:
+	npm --prefix apps/web run test:e2e
+
 check-links:
 	uv run --project apps/api python scripts/check_markdown_links.py
 
@@ -57,7 +60,7 @@ audit:
 	cd apps/api && uv run pip-audit
 	npm audit --prefix apps/web --audit-level=high
 
-check: floor lint-api test-api eval-smoke lint-web build-web doctor-web check-links audit
+check: floor lint-api test-api eval-smoke lint-web build-web doctor-web test-web check-links audit
 
 compose-up:
 	docker compose up -d postgres

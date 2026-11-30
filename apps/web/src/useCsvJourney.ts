@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 
 import {
   addCsvFile,
@@ -6,15 +6,28 @@ import {
   deleteCsvSource,
   executeReviewedQuery,
   getReviewedQuery,
+  getReviewedQueryProgress,
+  getReviewedQueryResultPage,
+  openProgressStream,
   reviewCatalog,
+  reviseSqlCandidate,
   startReviewedQuery,
+  submitQueryFeedback,
   uploadCsv,
 } from './api';
-import type {CsvSourceResponse, ReviewedQueryResponse} from './api';
+import type {
+  CsvSourceResponse,
+  FeedbackRating,
+  FeedbackSubmissionResponse,
+  ProgressEvent,
+  QueryResultPage,
+  ReviewedQueryResponse,
+} from './api';
 
 export const WORKSPACE_ID = 'local-workspace';
 export const REVIEWED_QUESTION = 'What is net revenue by region?';
 export const REVIEWED_JOIN_QUESTION = 'What is net revenue by customer segment?';
+export const RESULT_PAGE_SIZE = 100;
 
 export type JourneyPhase =
   | 'idle'
@@ -22,10 +35,13 @@ export type JourneyPhase =
   | 'adding_file'
   | 'reviewing'
   | 'activating'
+  | 'ready'
+  | 'submitting'
   | 'awaiting_approval'
   | 'executing'
   | 'succeeded'
   | 'failed'
+  | 'blocked'
   | 'abstained'
   | 'deleting'
   | 'error';
@@ -34,7 +50,14 @@ export function useCsvJourney() {
   const [phase, setPhase] = useState<JourneyPhase>('idle');
   const [source, setSource] = useState<CsvSourceResponse | null>(null);
   const [query, setQuery] = useState<ReviewedQueryResponse | null>(null);
+  const [resultPage, setResultPage] = useState<QueryResultPage | null>(null);
+  const [resultError, setResultError] = useState<string | null>(null);
+  const [progressEvents, setProgressEvents] = useState<ProgressEvent[]>([]);
+  const [isProgressConnected, setIsProgressConnected] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackSubmissionResponse | null>(null);
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const commandKeys = useRef(new Map<string, string>());
 
   const upload = async (file: File) => {
     setError(null);
@@ -42,18 +65,16 @@ export function useCsvJourney() {
     try {
       const nextSource = await uploadCsv(WORKSPACE_ID, file);
       setSource(nextSource);
-      setQuery(null);
+      clearAnalysis();
       setPhase('reviewing');
     } catch (cause) {
-      setError(messageFrom(cause));
-      setPhase('error');
+      fail(cause);
     }
   };
 
-  const activateAndPrepare = async (approvedRelationshipIds: string[] = []) => {
+  const activateCatalog = async (approvedRelationshipIds: string[] = []) => {
     if (source == null) {
-      setError('Upload a CSV before approving its catalog.');
-      setPhase('error');
+      fail(new Error('Upload a CSV before approving its catalog.'));
       return;
     }
     setError(null);
@@ -64,32 +85,50 @@ export function useCsvJourney() {
         source,
         approvedRelationshipIds,
       );
-      const question =
-        activeSource.files.length > 1
-          ? REVIEWED_JOIN_QUESTION
-          : REVIEWED_QUESTION;
+      setSource(activeSource);
+      clearAnalysis();
+      setPhase('ready');
+    } catch (cause) {
+      fail(cause);
+    }
+  };
+
+  const askQuestion = async (question: string) => {
+    if (source?.source.status !== 'active') {
+      fail(new Error('Approve the current catalog before asking a question.'));
+      return;
+    }
+    const normalizedQuestion = question.trim();
+    if (normalizedQuestion.length === 0) {
+      fail(new Error('Enter a question about the active CSV source.'));
+      return;
+    }
+    setError(null);
+    setResultError(null);
+    setResultPage(null);
+    setProgressEvents([]);
+    setPhase('submitting');
+    try {
       const nextQuery = await startReviewedQuery(
         WORKSPACE_ID,
-        activeSource.source.source_id,
-        question,
+        source.source.source_id,
+        normalizedQuestion,
+        keyFor(
+          commandKeys.current,
+          `start:${source.source.source_id}:${source.catalog.version}:${normalizedQuestion}`,
+        ),
       );
-      setSource(activeSource);
       setQuery(nextQuery);
-      setPhase(
-        nextQuery.session.state === 'abstained'
-          ? 'abstained'
-          : 'awaiting_approval',
-      );
+      await refreshProgress(nextQuery.session.session_id);
+      setPhase(phaseFrom(nextQuery));
     } catch (cause) {
-      setError(messageFrom(cause));
-      setPhase('error');
+      fail(cause);
     }
   };
 
   const addFile = async (file: File) => {
     if (source == null) {
-      setError('Upload the first CSV before adding a related file.');
-      setPhase('error');
+      fail(new Error('Upload the first CSV before adding a related file.'));
       return;
     }
     setError(null);
@@ -101,37 +140,56 @@ export function useCsvJourney() {
         file,
       );
       setSource(nextSource);
-      setQuery(null);
+      clearAnalysis();
       setPhase('reviewing');
     } catch (cause) {
-      setError(messageFrom(cause));
-      setPhase('error');
+      fail(cause);
     }
   };
 
   const approveAndExecute = async () => {
     if (query == null) {
-      setError('No validated Query Session is available.');
-      setPhase('error');
+      fail(new Error('No validated Query Session is available.'));
       return;
     }
     setError(null);
+    setResultError(null);
     setPhase('executing');
     let latest = query;
+    let closeProgress: () => void = () => undefined;
     try {
       if (latest.approval == null) {
         latest = await approveReviewedQuery(
           WORKSPACE_ID,
           query.session.session_id,
+          keyFor(
+            commandKeys.current,
+            `approve:${query.session.session_id}:${query.session.candidate_revision}`,
+          ),
         );
         setQuery(latest);
       }
+      setIsProgressConnected(true);
+      closeProgress = openProgressStream(
+        WORKSPACE_ID,
+        query.session.session_id,
+        appendProgress,
+        () => setIsProgressConnected(false),
+      );
       const completed = await executeReviewedQuery(
         WORKSPACE_ID,
         query.session.session_id,
+        keyFor(
+          commandKeys.current,
+          `execute:${query.session.session_id}:${query.session.candidate_revision}`,
+        ),
       );
       setQuery(completed);
-      setPhase(completed.session.state === 'succeeded' ? 'succeeded' : 'error');
+      await refreshProgress(completed.session.session_id);
+      setPhase(phaseFrom(completed));
+      if (completed.session.state === 'succeeded') {
+        await loadResultPage(completed.session.session_id, 0, RESULT_PAGE_SIZE);
+      }
     } catch (cause) {
       setError(messageFrom(cause));
       try {
@@ -140,18 +198,97 @@ export function useCsvJourney() {
           query.session.session_id,
         );
         setQuery(latest);
-        setPhase(latest.session.state === 'failed' ? 'failed' : 'error');
-      } catch {
+        setPhase(phaseFrom(latest));
+      } catch (refreshCause) {
         setQuery(latest);
+        setError(
+          `${messageFrom(cause)} ${messageFrom(refreshCause)}`,
+        );
         setPhase('error');
       }
+    } finally {
+      closeProgress();
+      setIsProgressConnected(false);
     }
   };
 
-  const resetAnalysis = () => {
-    setQuery(null);
+  const reviseSql = async (sql: string) => {
+    if (query?.candidate == null) {
+      fail(new Error('No SQL Candidate is available to revise.'));
+      return;
+    }
+    const revisedSql = sql.trim();
+    if (revisedSql.length === 0) {
+      fail(new Error('SQL cannot be empty.'));
+      return;
+    }
     setError(null);
-    setPhase(source?.source.status === 'active' ? 'reviewing' : 'idle');
+    setResultError(null);
+    setResultPage(null);
+    setProgressEvents([]);
+    setPhase('submitting');
+    try {
+      const revised = await reviseSqlCandidate(
+        WORKSPACE_ID,
+        query.session.session_id,
+        revisedSql,
+        keyFor(
+          commandKeys.current,
+          `revise:${query.session.session_id}:${query.session.candidate_revision}:${revisedSql}`,
+        ),
+      );
+      setQuery(revised);
+      await refreshProgress(revised.session.session_id);
+      setFeedback(null);
+      setPhase(phaseFrom(revised));
+    } catch (cause) {
+      fail(cause);
+    }
+  };
+
+  const submitFeedback = async (
+    rating: FeedbackRating,
+    correction: {correctedMeaning?: string; correctedSql?: string} = {},
+  ) => {
+    if (query == null) {
+      fail(new Error('No completed Query Session is available for feedback.'));
+      return;
+    }
+    setError(null);
+    setIsSubmittingFeedback(true);
+    try {
+      const submitted = await submitQueryFeedback(
+        WORKSPACE_ID,
+        query.session.session_id,
+        rating,
+        keyFor(
+          commandKeys.current,
+          `feedback:${query.session.session_id}:${rating}:${correction.correctedMeaning ?? ''}:${correction.correctedSql ?? ''}`,
+        ),
+        correction,
+      );
+      setFeedback(submitted);
+    } catch (cause) {
+      setError(messageFrom(cause));
+    } finally {
+      setIsSubmittingFeedback(false);
+    }
+  };
+
+  const changeResultPage = async (page: number) => {
+    if (query == null || page < 1) return;
+    await loadResultPage(
+      query.session.session_id,
+      (page - 1) * RESULT_PAGE_SIZE,
+      RESULT_PAGE_SIZE,
+    );
+  };
+
+  const resetAnalysis = () => {
+    clearAnalysis();
+    commandKeys.current.clear();
+    setError(null);
+    setPhase(source?.source.status === 'active' ? 'ready' : 'idle');
   };
 
   const deleteSource = async () => {
@@ -161,27 +298,110 @@ export function useCsvJourney() {
     try {
       await deleteCsvSource(WORKSPACE_ID, source.source.source_id);
       setSource(null);
-      setQuery(null);
+      clearAnalysis();
+      commandKeys.current.clear();
       setPhase('idle');
     } catch (cause) {
-      setError(messageFrom(cause));
-      setPhase('error');
+      fail(cause);
       throw cause;
     }
   };
 
+  function clearAnalysis() {
+    setQuery(null);
+    setResultPage(null);
+    setResultError(null);
+    setProgressEvents([]);
+    setFeedback(null);
+  }
+
+  function fail(cause: unknown) {
+    setError(messageFrom(cause));
+    setPhase('error');
+  }
+
+  function appendProgress(event: ProgressEvent) {
+    setProgressEvents((current) =>
+      current.some((item) => item.eventId === event.eventId)
+        ? current
+        : [...current, event].sort((left, right) => left.eventId - right.eventId),
+    );
+  }
+
+  async function loadResultPage(sessionId: string, offset: number, limit: number) {
+    try {
+      const page = await getReviewedQueryResultPage(
+        WORKSPACE_ID,
+        sessionId,
+        offset,
+        limit,
+      );
+      setResultPage(page);
+      setResultError(null);
+    } catch (cause) {
+      setResultPage(null);
+      setResultError(messageFrom(cause));
+    }
+  }
+
+  async function refreshProgress(sessionId: string) {
+    try {
+      setProgressEvents(await getReviewedQueryProgress(WORKSPACE_ID, sessionId));
+    } catch {
+      // Progress is supplementary; authoritative Query Session state still renders.
+    }
+  }
+
   return {
-    activateAndPrepare,
+    activateCatalog,
     addFile,
     approveAndExecute,
+    askQuestion,
+    changeResultPage,
     deleteSource,
     error,
+    feedback,
+    isProgressConnected,
+    isSubmittingFeedback,
     phase,
+    progressEvents,
     query,
+    reviseSql,
     resetAnalysis,
+    resultError,
+    resultPage,
     source,
+    submitFeedback,
     upload,
   };
+}
+
+function phaseFrom(query: ReviewedQueryResponse): JourneyPhase {
+  switch (query.session.state) {
+    case 'awaiting_approval':
+      return 'awaiting_approval';
+    case 'succeeded':
+      return 'succeeded';
+    case 'failed':
+      return 'failed';
+    case 'blocked':
+    case 'needs_clarification':
+      return 'blocked';
+    case 'abstained':
+      return 'abstained';
+    case 'executing':
+      return 'executing';
+    default:
+      return 'submitting';
+  }
+}
+
+function keyFor(keys: Map<string, string>, command: string): string {
+  const existing = keys.get(command);
+  if (existing != null) return existing;
+  const created = crypto.randomUUID();
+  keys.set(command, created);
+  return created;
 }
 
 function messageFrom(cause: unknown): string {
