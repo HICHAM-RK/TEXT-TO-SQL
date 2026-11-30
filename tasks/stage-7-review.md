@@ -68,9 +68,10 @@ Result: pass; no unresolved required findings.
   390 KB gzip main bundle. Both are visible follow-up optimization work, not correctness or release
   blockers for this integration stage.
 
-Result: pass locally; remote CI is the remaining merge evidence.
+Result: pass locally and in remote CI run `46444550771`.
 
 ## Review conclusion
 
 Stage 7 satisfies the implemented production-web requirements and has no unresolved required review
-findings. Remote CI on the branch is required before merge.
+findings. GitHub Actions run `46444550771` passed backend quality, frontend quality, and repository
+hygiene for the reviewed implementation head.
