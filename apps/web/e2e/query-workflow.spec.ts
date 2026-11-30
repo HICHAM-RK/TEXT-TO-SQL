@@ -147,12 +147,7 @@ test('unsupported question abstains without exposing execution', async ({page}) 
 
 test('unapproved relationship forces the reviewed join to abstain', async ({page}) => {
   const runtimeErrors = captureRuntimeErrors(page);
-  await page.goto('/#ask');
-  await page.locator('input[type="file"]').setInputFiles(ORDERS_CSV);
-  await page.getByRole('button', {name: 'Inspect CSV'}).click();
-
-  await page.locator('input[type="file"]').setInputFiles(CUSTOMERS_CSV);
-  await page.getByRole('button', {name: 'Add and inspect file'}).click();
+  await inspectOrdersAndCustomers(page);
   await expect(page.getByText('No relationship selected')).toBeVisible();
   await page.getByRole('button', {name: 'Approve with no relationships'}).click();
   await expect(page.getByText('A relationship is required')).toBeVisible();
@@ -168,12 +163,7 @@ test('unapproved relationship forces the reviewed join to abstain', async ({page
 
 test('approved relationship executes a validated two-file join', async ({page}) => {
   const runtimeErrors = captureRuntimeErrors(page);
-  await page.goto('/#ask');
-  await page.locator('input[type="file"]').setInputFiles(ORDERS_CSV);
-  await page.getByRole('button', {name: 'Inspect CSV'}).click();
-
-  await page.locator('input[type="file"]').setInputFiles(CUSTOMERS_CSV);
-  await page.getByRole('button', {name: 'Add and inspect file'}).click();
+  await inspectOrdersAndCustomers(page);
   await page
     .getByRole('checkbox', {
       name: 'customers.customer_id ↔ uploaded_data.customer_id',
@@ -318,6 +308,15 @@ async function openCsvWorkspace(page: Page, csvPath: string) {
   await page.getByRole('button', {name: 'Inspect CSV'}).click();
   await page.getByRole('button', {name: 'Approve catalog'}).click();
   await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();
+}
+
+async function inspectOrdersAndCustomers(page: Page) {
+  await page.goto('/#ask');
+  await page.locator('input[type="file"]').setInputFiles(ORDERS_CSV);
+  await page.getByRole('button', {name: 'Inspect CSV'}).click();
+
+  await page.locator('input[type="file"]').setInputFiles(CUSTOMERS_CSV);
+  await page.getByRole('button', {name: 'Add and inspect file'}).click();
 }
 
 function captureRuntimeErrors(page: Page): string[] {
