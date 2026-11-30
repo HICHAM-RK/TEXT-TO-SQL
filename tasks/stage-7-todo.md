@@ -8,5 +8,5 @@
 - [x] Submit feedback and expose its pending-review outcome.
 - [x] Add golden and adversarial browser journey coverage.
 - [x] Complete responsive and accessibility verification with screenshots.
-- [ ] Complete five-axis review and update owning documentation.
+- [x] Complete five-axis review and update owning documentation.
 - [ ] Pass `make check`, audits, repository hygiene, and CI.

@@ -286,6 +286,7 @@ export function useCsvJourney() {
 
   const resetAnalysis = () => {
     clearAnalysis();
+    commandKeys.current.clear();
     setError(null);
     setPhase(source?.source.status === 'active' ? 'ready' : 'idle');
   };

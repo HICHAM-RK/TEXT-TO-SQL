@@ -12,6 +12,7 @@ import {
   SideNavSection,
 } from '@astryxdesign/core/SideNav';
 import {Step, Stepper} from '@astryxdesign/core/Stepper';
+import type {StepStatus} from '@astryxdesign/core/Stepper';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 
@@ -55,6 +56,7 @@ export function ProductNav({route}: {route: string}) {
 
 export function WorkflowSummary({
   activeStep,
+  activeStatus,
   isCompact,
   workspaceView,
   onWorkspaceViewChange,
@@ -62,6 +64,7 @@ export function WorkflowSummary({
   candidateRevision,
 }: {
   activeStep: number;
+  activeStatus: StepStatus | undefined;
   isCompact: boolean;
   workspaceView: WorkspaceView;
   onWorkspaceViewChange: (view: WorkspaceView) => void;
@@ -98,13 +101,13 @@ export function WorkflowSummary({
           indicatorPosition="on-track"
           label="Query workflow"
           horizontalOptions={{minimumStepWidth: 112, collapsedVariant: 'withLabel'}}>
-          <Step step={0} label="Understand" />
-          <Step step={1} label="Retrieve" />
-          <Step step={2} label="Plan" />
-          <Step step={3} label="Validate" />
-          <Step step={4} label="Explain" />
-          <Step step={5} label="Await approval" />
-          <Step step={6} label="Execute" status={activeStep === 6 ? 'success' : undefined} />
+          <Step step={0} label="Understand" status={activeStep === 0 ? activeStatus : undefined} />
+          <Step step={1} label="Retrieve" status={activeStep === 1 ? activeStatus : undefined} />
+          <Step step={2} label="Plan" status={activeStep === 2 ? activeStatus : undefined} />
+          <Step step={3} label="Validate" status={activeStep === 3 ? activeStatus : undefined} />
+          <Step step={4} label="Explain" status={activeStep === 4 ? activeStatus : undefined} />
+          <Step step={5} label="Await approval" status={activeStep === 5 ? activeStatus : undefined} />
+          <Step step={6} label="Execute" status={activeStep === 6 ? activeStatus : undefined} />
         </Stepper>
         {isCompact && hasQuery && (
           <SegmentedControl

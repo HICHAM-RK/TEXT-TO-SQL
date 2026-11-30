@@ -28,6 +28,8 @@ export function QuestionComposer({
 }) {
   const supportedQuestion =
     source.files.length > 1 ? REVIEWED_JOIN_QUESTION : REVIEWED_QUESTION;
+  const isJoinQuestionBlocked =
+    source.files.length > 1 && source.catalog.relationship_count === 0;
   const [question, setQuestion] = useState('');
   const isSubmitting = phase === 'submitting';
 
@@ -46,9 +48,9 @@ export function QuestionComposer({
             Ask a question about your data
           </Heading>
           <Text color="secondary">
-            The current reviewed workflow supports the revenue question below.
-            Other questions are accepted, but the agent will abstain instead of
-            guessing when it has no approved query.
+            {isJoinQuestionBlocked
+              ? 'This collection has no approved relationship, so the customer-segment question will abstain without producing SQL.'
+              : 'The current reviewed workflow supports the revenue question below. Other questions are accepted, but the agent will abstain instead of guessing when it has no approved query.'}
           </Text>
         </VStack>
 
@@ -63,6 +65,14 @@ export function QuestionComposer({
             status="error"
             title="The question could not be prepared"
             description={error}
+          />
+        )}
+
+        {isJoinQuestionBlocked && (
+          <Banner
+            status="warning"
+            title="A relationship is required"
+            description="Return to Data source and approve the verified customer relationship before expecting a join query. You may still submit the question to verify the safe abstention path."
           />
         )}
 
@@ -90,7 +100,11 @@ export function QuestionComposer({
         />
 
         <VStack gap={2}>
-          <Text type="label">Supported question for this source</Text>
+          <Text type="label">
+            {isJoinQuestionBlocked
+              ? 'Question blocked by the current catalog'
+              : 'Supported question for this source'}
+          </Text>
           <HStack gap={2} wrap="wrap">
             <Button
               label={supportedQuestion}
