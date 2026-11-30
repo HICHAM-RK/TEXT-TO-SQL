@@ -2,6 +2,21 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
 
 export type SourceStatus = 'reviewing' | 'active';
+export type QuerySessionState =
+  | 'received'
+  | 'understanding'
+  | 'needs_clarification'
+  | 'retrieving'
+  | 'planning'
+  | 'validating'
+  | 'blocked'
+  | 'awaiting_approval'
+  | 'executing'
+  | 'succeeded'
+  | 'failed'
+  | 'abstained';
+export type ScalarValue = string | number | boolean | null;
+export type FeedbackRating = 'correct' | 'incorrect' | 'needs_correction';
 
 export interface CsvSourceResponse {
   source: {
@@ -44,12 +59,35 @@ export interface CsvSourceResponse {
   }>;
 }
 
+export interface QueryResult {
+  columns: string[];
+  rows: ScalarValue[][];
+  is_truncated: boolean;
+}
+
+export interface QueryResultSummary {
+  columns: string[];
+  row_count: number;
+  is_truncated: boolean;
+  display_summary: string;
+  export_reference: string | null;
+}
+
+export interface QueryResultPage {
+  columns: string[];
+  rows: ScalarValue[][];
+  offset: number;
+  returned_count: number;
+  total_row_count: number;
+  has_more: boolean;
+}
+
 export interface ReviewedQueryResponse {
   question: string;
   session: {
     session_id: string;
     workspace_id: string;
-    state: 'awaiting_approval' | 'succeeded' | 'failed' | 'abstained';
+    state: QuerySessionState;
     candidate_revision: number;
   };
   evidence: null | {
@@ -93,10 +131,47 @@ export interface ReviewedQueryResponse {
     granted_at: string;
     consumed_at: string | null;
   };
-  result: null | {
-    columns: string[];
-    rows: Array<Array<string | number | boolean | null>>;
-    is_truncated: boolean;
+  result: QueryResult | null;
+  result_summary: QueryResultSummary | null;
+}
+
+export interface ProgressEvent {
+  eventId: number;
+  stage:
+    | 'understand'
+    | 'retrieve'
+    | 'plan'
+    | 'validate'
+    | 'explain'
+    | 'await_approval'
+    | 'execute';
+  status:
+    | 'started'
+    | 'completed'
+    | 'blocked'
+    | 'failed'
+    | 'unknown'
+    | 'awaiting_approval';
+  displayMessage: string;
+  artifactReference: string | null;
+  occurredAt: string;
+}
+
+export interface FeedbackSubmissionResponse {
+  feedback: {
+    feedback_id: string;
+    session_id: string;
+    rating: FeedbackRating;
+    corrected_meaning: string | null;
+    corrected_sql: string | null;
+  };
+  review_candidate: null | {
+    review_id: string;
+    feedback_id: string;
+    session_id: string;
+    corrected_meaning: string | null;
+    corrected_sql: string | null;
+    status: 'pending' | 'approved' | 'rejected';
   };
 }
 
@@ -168,24 +243,22 @@ export async function deleteCsvSource(
   workspaceId: string,
   sourceId: string,
 ): Promise<{source_id: string; status: 'deleted'; audit_event_id: string}> {
-  return request(
-    `/sources/${encodeURIComponent(sourceId)}/deletion`,
-    {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({workspace_id: workspaceId}),
-    },
-  );
+  return request(`/sources/${encodeURIComponent(sourceId)}/deletion`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({workspace_id: workspaceId}),
+  });
 }
 
 export async function startReviewedQuery(
   workspaceId: string,
   sourceId: string,
   question: string,
+  idempotencyKey: string,
 ): Promise<ReviewedQueryResponse> {
   return request<ReviewedQueryResponse>('/query-sessions', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
+    headers: commandHeaders(idempotencyKey),
     body: JSON.stringify({
       workspace_id: workspaceId,
       source_id: sourceId,
@@ -194,18 +267,36 @@ export async function startReviewedQuery(
   });
 }
 
+export async function reviseSqlCandidate(
+  workspaceId: string,
+  sessionId: string,
+  sql: string,
+  idempotencyKey: string,
+): Promise<ReviewedQueryResponse> {
+  return request<ReviewedQueryResponse>(
+    `/query-sessions/${encodeURIComponent(sessionId)}/sql-candidates`,
+    {
+      method: 'POST',
+      headers: commandHeaders(idempotencyKey),
+      body: JSON.stringify({workspace_id: workspaceId, sql}),
+    },
+  );
+}
+
 export async function approveReviewedQuery(
   workspaceId: string,
   sessionId: string,
+  idempotencyKey: string,
 ): Promise<ReviewedQueryResponse> {
-  return sessionCommand(workspaceId, sessionId, 'approvals');
+  return sessionCommand(workspaceId, sessionId, 'approvals', idempotencyKey);
 }
 
 export async function executeReviewedQuery(
   workspaceId: string,
   sessionId: string,
+  idempotencyKey: string,
 ): Promise<ReviewedQueryResponse> {
-  return sessionCommand(workspaceId, sessionId, 'executions');
+  return sessionCommand(workspaceId, sessionId, 'executions', idempotencyKey);
 }
 
 export async function getReviewedQuery(
@@ -214,9 +305,94 @@ export async function getReviewedQuery(
 ): Promise<ReviewedQueryResponse> {
   const params = new URLSearchParams({workspace_id: workspaceId});
   return request<ReviewedQueryResponse>(
-    `/query-sessions/${encodeURIComponent(sessionId)}?${params}`,
+    `/query-sessions/${encodeURIComponent(sessionId)}?${params.toString()}`,
     {method: 'GET'},
   );
+}
+
+export async function getReviewedQueryResultPage(
+  workspaceId: string,
+  sessionId: string,
+  offset: number,
+  limit: number,
+): Promise<QueryResultPage> {
+  const params = new URLSearchParams({
+    workspace_id: workspaceId,
+    offset: String(offset),
+    limit: String(limit),
+  });
+  return request<QueryResultPage>(
+    `/query-sessions/${encodeURIComponent(sessionId)}/results?${params.toString()}`,
+    {method: 'GET'},
+  );
+}
+
+export async function getReviewedQueryProgress(
+  workspaceId: string,
+  sessionId: string,
+): Promise<ProgressEvent[]> {
+  const params = new URLSearchParams({workspace_id: workspaceId, follow: 'false'});
+  const response = await fetch(
+    `${API_BASE_URL}/query-sessions/${encodeURIComponent(sessionId)}/events?${params.toString()}`,
+  );
+  if (!response.ok) {
+    throw await errorFromResponse(response);
+  }
+  return parseProgressStream(await response.text());
+}
+
+export async function submitQueryFeedback(
+  workspaceId: string,
+  sessionId: string,
+  rating: FeedbackRating,
+  idempotencyKey: string,
+  correction: {correctedMeaning?: string; correctedSql?: string} = {},
+): Promise<FeedbackSubmissionResponse> {
+  return request<FeedbackSubmissionResponse>(
+    `/query-sessions/${encodeURIComponent(sessionId)}/feedback`,
+    {
+      method: 'POST',
+      headers: commandHeaders(idempotencyKey),
+      body: JSON.stringify({
+        workspace_id: workspaceId,
+        rating,
+        corrected_meaning: correction.correctedMeaning ?? null,
+        corrected_sql: correction.correctedSql ?? null,
+      }),
+    },
+  );
+}
+
+export function openProgressStream(
+  workspaceId: string,
+  sessionId: string,
+  onProgress: (event: ProgressEvent) => void,
+  onConnectionError: () => void,
+): () => void {
+  const params = new URLSearchParams({workspace_id: workspaceId, follow: 'true'});
+  const source = new EventSource(
+    `${API_BASE_URL}/query-sessions/${encodeURIComponent(sessionId)}/events?${params.toString()}`,
+  );
+  source.addEventListener('progress', (message) => {
+    const event = message as MessageEvent<string>;
+    const parsed = JSON.parse(event.data) as {
+      stage: ProgressEvent['stage'];
+      status: ProgressEvent['status'];
+      display_message: string;
+      artifact_reference: string | null;
+      occurred_at: string;
+    };
+    onProgress({
+      eventId: Number(event.lastEventId),
+      stage: parsed.stage,
+      status: parsed.status,
+      displayMessage: parsed.display_message,
+      artifactReference: parsed.artifact_reference,
+      occurredAt: parsed.occurred_at,
+    });
+  });
+  source.onerror = onConnectionError;
+  return () => source.close();
 }
 
 export function reviewedQueryExportUrl(
@@ -224,22 +400,30 @@ export function reviewedQueryExportUrl(
   sessionId: string,
 ): string {
   const params = new URLSearchParams({workspace_id: workspaceId});
-  return `${API_BASE_URL}/query-sessions/${encodeURIComponent(sessionId)}/export.csv?${params}`;
+  return `${API_BASE_URL}/query-sessions/${encodeURIComponent(sessionId)}/export.csv?${params.toString()}`;
 }
 
 async function sessionCommand(
   workspaceId: string,
   sessionId: string,
   command: 'approvals' | 'executions',
+  idempotencyKey: string,
 ): Promise<ReviewedQueryResponse> {
   return request<ReviewedQueryResponse>(
     `/query-sessions/${encodeURIComponent(sessionId)}/${command}`,
     {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: commandHeaders(idempotencyKey),
       body: JSON.stringify({workspace_id: workspaceId}),
     },
   );
+}
+
+function commandHeaders(idempotencyKey: string): HeadersInit {
+  return {
+    'Content-Type': 'application/json',
+    'Idempotency-Key': idempotencyKey,
+  };
 }
 
 async function request<Response>(
@@ -248,14 +432,45 @@ async function request<Response>(
 ): Promise<Response> {
   const response = await fetch(`${API_BASE_URL}${path}`, init);
   if (!response.ok) {
-    let message = `Request failed with status ${response.status}`;
-    try {
-      const body = (await response.json()) as {detail?: unknown};
-      if (typeof body.detail === 'string') message = body.detail;
-    } catch {
-      // The status remains useful when the server has no JSON error body.
-    }
-    throw new ApiError(response.status, message);
+    throw await errorFromResponse(response);
   }
   return (await response.json()) as Response;
+}
+
+async function errorFromResponse(response: Response): Promise<ApiError> {
+  const body = (await response
+    .json()
+    .catch(() => null)) as {detail?: unknown} | null;
+  const message =
+    typeof body?.detail === 'string'
+      ? body.detail
+      : `Request failed with status ${response.status}`;
+  return new ApiError(response.status, message);
+}
+
+function parseProgressStream(stream: string): ProgressEvent[] {
+  return stream
+    .split('\n\n')
+    .map((block) => {
+      const lines = block.split('\n');
+      const id = lines.find((line) => line.startsWith('id: '))?.slice(4);
+      const data = lines.find((line) => line.startsWith('data: '))?.slice(6);
+      if (id == null || data == null) return null;
+      const parsed = JSON.parse(data) as {
+        stage: ProgressEvent['stage'];
+        status: ProgressEvent['status'];
+        display_message: string;
+        artifact_reference: string | null;
+        occurred_at: string;
+      };
+      return {
+        eventId: Number(id),
+        stage: parsed.stage,
+        status: parsed.status,
+        displayMessage: parsed.display_message,
+        artifactReference: parsed.artifact_reference,
+        occurredAt: parsed.occurred_at,
+      } satisfies ProgressEvent;
+    })
+    .filter((event): event is ProgressEvent => event != null);
 }
