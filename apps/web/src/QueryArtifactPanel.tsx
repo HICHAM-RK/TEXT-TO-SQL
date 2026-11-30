@@ -115,13 +115,14 @@ export function QueryArtifactPanel({
   );
 
   if (candidate == null || plan == null || validation == null) {
+    const emptyState = emptyCandidateMessage(query);
     return (
       <Section variant="transparent" padding={5}>
         <VStack gap={4}>
           <Banner
             status="warning"
-            title="The agent abstained"
-            description="This question is not covered by the reviewed workflow, so no SQL was produced or executed."
+            title={emptyState.title}
+            description={emptyState.description}
           />
           {isTerminal && (
             <FeedbackPanel
@@ -161,7 +162,7 @@ export function QueryArtifactPanel({
               {error != null && (
                 <Banner
                   status="error"
-                  title="The query could not be executed"
+                  title="The request could not be completed"
                   description={error}
                 />
               )}
@@ -289,4 +290,36 @@ function shortFingerprint(fingerprint: string): string {
   return fingerprint.length <= 12
     ? fingerprint
     : `${fingerprint.slice(0, 6)}…${fingerprint.slice(-6)}`;
+}
+
+function emptyCandidateMessage(query: ReviewedQueryResponse): {
+  title: string;
+  description: string;
+} {
+  switch (query.session.state) {
+    case 'needs_clarification':
+      return {
+        title: 'Clarification is required',
+        description:
+          'The question is ambiguous enough to change the result. No SQL was produced or executed.',
+      };
+    case 'blocked':
+      return {
+        title: 'The analysis was blocked',
+        description:
+          'The current catalog or policy cannot support a safe candidate. No SQL was executed.',
+      };
+    case 'abstained':
+      return {
+        title: 'The agent abstained',
+        description:
+          'This question is not covered by the reviewed workflow, so no SQL was produced or executed.',
+      };
+    default:
+      return {
+        title: 'No validated SQL is available',
+        description:
+          'The workflow did not produce a candidate that can be approved or executed.',
+      };
+  }
 }

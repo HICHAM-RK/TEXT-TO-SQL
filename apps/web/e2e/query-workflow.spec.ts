@@ -1,3 +1,4 @@
+import {mkdir, readdir, rm, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 import AxeBuilder from '@axe-core/playwright';
@@ -13,6 +14,22 @@ const ORDERS_CSV = fileURLToPath(
 const CUSTOMERS_CSV = fileURLToPath(
   new URL('../../../data/demo/customers.csv', import.meta.url),
 );
+const LARGE_SALES_CSV = '/tmp/queryproof-e2e-fixtures/large-sales.csv';
+const API_ORIGIN = 'http://127.0.0.1:8011/api/v1';
+
+test.beforeAll(async () => {
+  await mkdir('/tmp/queryproof-e2e-fixtures', {recursive: true});
+  const rows = Array.from(
+    {length: 125},
+    (_, index) =>
+      `2026-01-01,Region-${String(index).padStart(3, '0')},1.00`,
+  );
+  await writeFile(
+    LARGE_SALES_CSV,
+    ['order_date,region,net_revenue', ...rows, ''].join('\n'),
+    'utf8',
+  );
+});
 
 test.afterEach(async ({page}) => {
   const deleteSource = page.getByRole('button', {name: 'Delete source'});
@@ -25,12 +42,26 @@ test.afterEach(async ({page}) => {
 
 test('golden journey preserves validation, approval, execution, and feedback boundaries', async ({
   page,
+  request,
 }, testInfo) => {
   const runtimeErrors = captureRuntimeErrors(page);
   await openCsvWorkspace(page, SALES_CSV);
 
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  const firstStartResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith('/api/v1/query-sessions'),
+  );
   await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  const firstStartResponse = await firstStartResponsePromise;
+  const firstStartBody = (await firstStartResponse.json()) as {
+    session: {session_id: string};
+  };
+  const crossWorkspaceRead = await request.get(
+    `${API_ORIGIN}/query-sessions/${firstStartBody.session.session_id}?workspace_id=other-workspace`,
+  );
+  expect(crossWorkspaceRead.status()).toBe(404);
   await expect(page.getByText('Deterministic validation passed')).toBeVisible();
   await expect(page.getByText('Approval required for one bounded run')).toBeVisible();
 
@@ -71,6 +102,25 @@ test('golden journey preserves validation, approval, execution, and feedback bou
     if (width === 375) await assertNoAccessibilityViolations(page);
   }
   await assertNoAccessibilityViolations(page);
+
+  await page.getByRole('button', {name: 'Reset analysis'}).click();
+  await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  const secondStartResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith('/api/v1/query-sessions'),
+  );
+  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  const secondStartResponse = await secondStartResponsePromise;
+  const secondStartBody = (await secondStartResponse.json()) as {
+    session: {session_id: string};
+  };
+  expect(secondStartBody.session.session_id).not.toBe(
+    firstStartBody.session.session_id,
+  );
+  expect(secondStartResponse.request().headers()['idempotency-key']).not.toBe(
+    firstStartResponse.request().headers()['idempotency-key'],
+  );
   expect(runtimeErrors).toEqual([]);
 });
 
@@ -86,6 +136,11 @@ test('unsupported question abstains without exposing execution', async ({page}) 
   await expect(page.getByText('The agent abstained')).toBeVisible();
   await expect(page.getByText(/no SQL was produced or executed/)).toBeVisible();
   await expect(page.getByRole('button', {name: /run once/i})).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('list', {name: 'Query workflow'})
+      .locator('[aria-current="step"]'),
+  ).toContainText('Understand');
   await expect(page.getByText('Was this analysis correct?')).toBeVisible();
   expect(runtimeErrors).toEqual([]);
 });
@@ -100,6 +155,7 @@ test('unapproved relationship forces the reviewed join to abstain', async ({page
   await page.getByRole('button', {name: 'Add and inspect file'}).click();
   await expect(page.getByText('No relationship selected')).toBeVisible();
   await page.getByRole('button', {name: 'Approve with no relationships'}).click();
+  await expect(page.getByText('A relationship is required')).toBeVisible();
 
   await page
     .getByRole('button', {name: 'What is net revenue by customer segment?'})
@@ -108,6 +164,92 @@ test('unapproved relationship forces the reviewed join to abstain', async ({page
   await expect(page.getByText('The agent abstained')).toBeVisible();
   await expect(page.getByRole('button', {name: /run once/i})).toHaveCount(0);
   expect(runtimeErrors).toEqual([]);
+});
+
+test('ambiguous start response retries with the same idempotency key', async ({page}) => {
+  const runtimeErrors = captureRuntimeErrors(page);
+  let firstKey: string | undefined;
+  let secondKey: string | undefined;
+  let replayedSessionId: string | undefined;
+  let dropFirstResponse = true;
+  await page.route('**/api/v1/query-sessions', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    const key = route.request().headers()['idempotency-key'];
+    if (dropFirstResponse) {
+      dropFirstResponse = false;
+      firstKey = key;
+      const response = await route.fetch();
+      const body = (await response.json()) as {session: {session_id: string}};
+      replayedSessionId = body.session.session_id;
+      await route.abort('failed');
+      return;
+    }
+    secondKey = key;
+    await route.continue();
+  });
+
+  await openCsvWorkspace(page, SALES_CSV);
+  await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await expect(page.getByText('The question could not be prepared')).toBeVisible();
+
+  const replayResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith('/api/v1/query-sessions'),
+  );
+  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  const replayResponse = await replayResponsePromise;
+  const replayBody = (await replayResponse.json()) as {
+    session: {session_id: string};
+  };
+  expect(secondKey).toBe(firstKey);
+  expect(replayBody.session.session_id).toBe(replayedSessionId);
+  await expect(page.getByText('Deterministic validation passed')).toBeVisible();
+  expect(runtimeErrors).toEqual(['Failed to load resource: net::ERR_FAILED']);
+});
+
+test('paged results load only the requested bounded page', async ({page}) => {
+  const runtimeErrors = captureRuntimeErrors(page);
+  await openCsvWorkspace(page, LARGE_SALES_CSV);
+  await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Approve and run once'}).click();
+
+  await expect(page.getByText('1–100 of 125')).toBeVisible();
+  await expect(page.getByRole('row', {name: 'Region-000 1'})).toBeVisible();
+  await page.getByRole('button', {name: 'Go to next page'}).click();
+  await expect(page.getByText('101–125 of 125')).toBeVisible();
+  await expect(page.getByRole('row', {name: 'Region-124 1'})).toBeVisible();
+  expect(runtimeErrors).toEqual([]);
+});
+
+test('missing source file produces a terminal execution failure', async ({page}) => {
+  const runtimeErrors = captureRuntimeErrors(page);
+  await page.goto('/#ask');
+  await page.locator('input[type="file"]').setInputFiles(SALES_CSV);
+  await page.getByRole('button', {name: 'Inspect CSV'}).click();
+  await expect(page.getByRole('button', {name: 'Approve catalog'})).toBeVisible();
+  const uploadedFiles = await readdir(
+    '/tmp/queryproof-e2e-uploads/local-workspace',
+  );
+  expect(uploadedFiles).toHaveLength(1);
+  await page.getByRole('button', {name: 'Approve catalog'}).click();
+  await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+
+  await rm(
+    `/tmp/queryproof-e2e-uploads/local-workspace/${uploadedFiles[0]}`,
+  );
+  await page.getByRole('button', {name: 'Approve and run once'}).click();
+  await expect(page.getByText('Execution failed safely')).toBeVisible();
+  await expect(page.getByRole('button', {name: /run once/i})).toHaveCount(0);
+  expect(runtimeErrors).toEqual([
+    'Failed to load resource: the server responded with a status of 409 (Conflict)',
+  ]);
 });
 
 test('landing and onboarding avoid global overflow at required breakpoints', async ({

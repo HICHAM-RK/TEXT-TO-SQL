@@ -7,8 +7,6 @@ export function QueryConversation({
   query,
 }: {
   query: ReviewedQueryResponse;
-  isCompact: boolean;
-  isNarrow: boolean;
 }) {
   const joined = (query.plan?.relationship_ids.length ?? 0) > 0;
   const hasCandidate = query.candidate != null;
@@ -23,12 +21,20 @@ export function QueryConversation({
           <Heading level={3}>
             {hasCandidate
               ? "What this analysis means"
-              : "A relationship needs your review"}
+              : query.session.state === 'needs_clarification'
+                ? 'One detail needs clarification'
+                : query.session.state === 'blocked'
+                  ? 'The analysis was blocked'
+                  : 'No reviewed query is available'}
           </Heading>
           <Text color="secondary">
             {hasCandidate
               ? `Sum net revenue for each ${joined ? "customer segment" : "region"}, using the approved CSV catalog${joined ? " and the relationship you selected" : ""}.`
-              : "The files have no approved relationship for this question. No SQL was generated or executed. Return to Data source to review the collection."}
+              : query.session.state === 'needs_clarification'
+                ? 'The question can change meaning without one more detail. No SQL was generated or executed.'
+                : query.session.state === 'blocked'
+                  ? 'The current catalog or safety policy cannot support this request. No SQL was executed.'
+                  : 'The reviewed workflow could not support this question with the current catalog. No SQL was generated or executed.'}
           </Text>
         </VStack>
         {hasCandidate && (
