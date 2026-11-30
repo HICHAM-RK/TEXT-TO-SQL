@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -18,6 +19,8 @@ from text_to_sql_api.domain.evidence import EvidenceBundle, EvidenceKind
 
 type ScalarValue = str | int | float | bool | date | datetime | Decimal | None
 MAX_RETRIEVAL_RESULTS = 50
+MAX_PROGRESS_EVENTS = 100
+MAX_RESULT_PAGE_SIZE = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +66,134 @@ class QueryResult:
     columns: tuple[str, ...]
     rows: tuple[tuple[ScalarValue, ...], ...]
     is_truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class QueryResultPage:
+    """One bounded window over an ephemeral Query Execution result."""
+
+    columns: tuple[str, ...]
+    rows: tuple[tuple[ScalarValue, ...], ...]
+    offset: int
+    returned_count: int
+    total_row_count: int
+    has_more: bool
+
+
+class ExecutionClaimStatus(StrEnum):
+    """Durable outcome state for one idempotent execution command."""
+
+    IN_FLIGHT = "in_flight"
+    UNKNOWN = "unknown"
+    COMPLETED = "completed"
+    REJECTED = "rejected"
+
+
+class CommandClaimStatus(StrEnum):
+    """Durable state for one retry-safe non-execution command."""
+
+    IN_FLIGHT = "in_flight"
+    UNKNOWN = "unknown"
+    COMPLETED = "completed"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class CommandClaim:
+    """Privacy-safe binding between a hashed key and one state-changing command."""
+
+    workspace_id: str
+    key_hash: str
+    request_fingerprint: str
+    command_kind: str
+    session_id: str
+    status: CommandClaimStatus
+    created_at: datetime
+    updated_at: datetime
+    rejection_type: str | None = None
+    rejection_message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CommandClaimDecision:
+    """Atomic command-claim acquisition or replay decision."""
+
+    claim: CommandClaim
+    acquired: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionClaim:
+    """Privacy-safe binding between a hashed key and one execution command."""
+
+    workspace_id: str
+    key_hash: str
+    request_fingerprint: str
+    session_id: str
+    status: ExecutionClaimStatus
+    created_at: datetime
+    updated_at: datetime
+    execution_id: str | None = None
+    rejection_type: str | None = None
+    rejection_message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionClaimDecision:
+    """Atomic claim result distinguishing acquisition from an existing record."""
+
+    claim: ExecutionClaim
+    acquired: bool
+
+
+class ProgressStage(StrEnum):
+    """Safe workflow stage names exposed to clients."""
+
+    UNDERSTAND = "understand"
+    RETRIEVE = "retrieve"
+    PLAN = "plan"
+    VALIDATE = "validate"
+    EXPLAIN = "explain"
+    AWAIT_APPROVAL = "await_approval"
+    EXECUTE = "execute"
+
+
+class ProgressStatus(StrEnum):
+    """Allow-listed client-visible status for a progress event."""
+
+    STARTED = "started"
+    COMPLETED = "completed"
+    BLOCKED = "blocked"
+    FAILED = "failed"
+    UNKNOWN = "unknown"
+    AWAITING_APPROVAL = "awaiting_approval"
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressEventDraft:
+    """Privacy-shaped progress event awaiting an ordered store identifier."""
+
+    workspace_id: str
+    session_id: str
+    stage: ProgressStage
+    status: ProgressStatus
+    display_message: str
+    occurred_at: datetime
+    artifact_reference: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressEvent:
+    """Persisted ordered progress event safe for SSE replay."""
+
+    event_id: int
+    workspace_id: str
+    session_id: str
+    stage: ProgressStage
+    status: ProgressStatus
+    display_message: str
+    occurred_at: datetime
+    artifact_reference: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,19 +299,32 @@ class CredentialReference:
 
 
 __all__ = [
+    "CommandClaim",
+    "CommandClaimDecision",
+    "CommandClaimStatus",
     "CredentialMaterial",
     "CredentialReference",
     "Embedding",
+    "ExecutionClaim",
+    "ExecutionClaimDecision",
+    "ExecutionClaimStatus",
     "ExecutionAuthorization",
     "ExplainResult",
     "HealthStatus",
     "IndexRecord",
+    "MAX_PROGRESS_EVENTS",
+    "MAX_RESULT_PAGE_SIZE",
     "MAX_RETRIEVAL_RESULTS",
     "ModelResponse",
     "ModelTask",
     "ModelUsage",
+    "ProgressEvent",
+    "ProgressEventDraft",
+    "ProgressStage",
+    "ProgressStatus",
     "QueryLimits",
     "QueryResult",
+    "QueryResultPage",
     "RetrievalQuery",
     "SourceCapabilities",
     "ScalarValue",

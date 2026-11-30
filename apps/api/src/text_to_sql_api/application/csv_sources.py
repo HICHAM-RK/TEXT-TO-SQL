@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -15,6 +16,7 @@ from text_to_sql_api.application.contracts import StoredCsvFile
 from text_to_sql_api.application.ports import AuditStore, CsvFileStore
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
+    AuditActorType,
     AuditEvent,
     AuditEventKind,
     CatalogRelationship,
@@ -39,6 +41,37 @@ class CsvAdapterFactory(Protocol):
         tables: Mapping[str, Path],
         sensitive_fields: frozenset[str],
     ) -> DataSourcePort: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CsvSourceRecord:
+    """One durable CSV source snapshot with an optimistic version."""
+
+    snapshot: CsvSourceSnapshot
+    version: int
+
+
+class CsvSourceRepository(Protocol):
+    """Persist CSV source metadata without storing uploaded file contents."""
+
+    async def create(
+        self,
+        snapshot: CsvSourceSnapshot,
+        *,
+        created_at: datetime,
+    ) -> CsvSourceRecord: ...
+
+    async def save(
+        self,
+        snapshot: CsvSourceSnapshot,
+        *,
+        expected_version: int,
+        updated_at: datetime,
+    ) -> CsvSourceRecord: ...
+
+    async def list_all(self) -> tuple[CsvSourceRecord, ...]: ...
+
+    async def delete(self, *, workspace_id: str, source_id: str) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +131,7 @@ class _CsvSourceEntry:
     snapshot: CsvSourceSnapshot
     adapter: DataSourcePort
     mutation_lock: asyncio.Lock
+    version: int
     is_deleting: bool = False
 
 
@@ -111,6 +145,7 @@ class CsvSourceService:
         adapter_factory: CsvAdapterFactory,
         source_id_factory: Callable[[], str],
         catalog_version_factory: Callable[[], str],
+        repository: CsvSourceRepository | None = None,
         audit_store: AuditStore | None = None,
         audit_event_id_factory: Callable[[], str] | None = None,
         clock: Callable[[], datetime] | None = None,
@@ -119,10 +154,57 @@ class CsvSourceService:
         self._adapter_factory = adapter_factory
         self._source_id_factory = source_id_factory
         self._catalog_version_factory = catalog_version_factory
+        self._repository = repository
         self._audit_store = audit_store
         self._audit_event_id_factory = audit_event_id_factory
         self._clock = clock
         self._entries: dict[str, _CsvSourceEntry] = {}
+
+    async def restore(self) -> None:
+        """Rebuild managed adapters from durable metadata and owned CSV files."""
+
+        if self._repository is None:
+            return
+        if self._entries:
+            raise RuntimeError("CSV Data Sources can only be restored into an empty service")
+        restored: dict[str, _CsvSourceEntry] = {}
+        try:
+            for record in await self._repository.list_all():
+                snapshot = record.snapshot
+                source = snapshot.source
+                if source.kind is not DataSourceKind.CSV or source.status is SourceStatus.DELETED:
+                    raise RuntimeError("Stored CSV Data Source metadata is invalid")
+                for source_file in snapshot.files:
+                    await asyncio.to_thread(_verify_restored_upload, source_file.upload)
+                adapter = self._adapter_factory(
+                    source_id=source.source_id,
+                    catalog_version=snapshot.catalog.version,
+                    tables={
+                        source_file.relation_name: source_file.upload.path
+                        for source_file in snapshot.files
+                    },
+                    sensitive_fields=snapshot.catalog.sensitive_fields,
+                )
+                try:
+                    observed = await adapter.introspect()
+                    _verify_restored_catalog(stored=snapshot.catalog, observed=observed)
+                except Exception:
+                    await adapter.close()
+                    raise
+                if source.source_id in restored:
+                    await adapter.close()
+                    raise RuntimeError("Stored CSV Data Source identifier is duplicated")
+                restored[source.source_id] = _CsvSourceEntry(
+                    snapshot=snapshot,
+                    adapter=adapter,
+                    mutation_lock=asyncio.Lock(),
+                    version=record.version,
+                )
+        except Exception as error:
+            for entry in restored.values():
+                await entry.adapter.close()
+            raise RuntimeError("Durable CSV Data Sources could not be restored") from error
+        self._entries = restored
 
     async def close(self) -> None:
         """Release every managed source adapter owned by this service."""
@@ -187,10 +269,20 @@ class CsvSourceService:
             files=(CsvSourceFile(relation_name="uploaded_data", upload=upload),),
             relationship_proposals=(),
         )
+        try:
+            record = await self._create_record(snapshot)
+        except Exception:
+            await adapter.close()
+            await self._file_store.delete(
+                workspace_id=workspace_id,
+                upload_id=upload.upload_id,
+            )
+            raise
         self._entries[source_id] = _CsvSourceEntry(
             snapshot=snapshot,
             adapter=adapter,
             mutation_lock=asyncio.Lock(),
+            version=record.version,
         )
         return snapshot
 
@@ -276,14 +368,25 @@ class CsvSourceService:
             raise
 
         proposals = _propose_relationships(catalog)
-        await entry.adapter.close()
-        entry.adapter = adapter
-        entry.snapshot = CsvSourceSnapshot(
+        updated = CsvSourceSnapshot(
             source=entry.snapshot.source,
             catalog=catalog,
             files=files,
             relationship_proposals=proposals,
         )
+        try:
+            record = await self._save_record(entry=entry, snapshot=updated)
+        except Exception:
+            await adapter.close()
+            await self._file_store.delete(
+                workspace_id=workspace_id,
+                upload_id=upload.upload_id,
+            )
+            raise
+        await entry.adapter.close()
+        entry.adapter = adapter
+        entry.snapshot = updated
+        entry.version = record.version
         return entry.snapshot
 
     async def review_catalog(
@@ -338,7 +441,9 @@ class CsvSourceService:
                 files=entry.snapshot.files,
                 relationship_proposals=entry.snapshot.relationship_proposals,
             )
+            record = await self._save_record(entry=entry, snapshot=reviewed)
             entry.snapshot = reviewed
+            entry.version = record.version
             return reviewed
 
     def resolve_active(self, *, workspace_id: str, source_id: str) -> ActiveCsvSource:
@@ -379,22 +484,57 @@ class CsvSourceService:
             event = AuditEvent(
                 event_id=self._audit_event_id_factory(),
                 session_id=f"source:{source_id}",
+                workspace_id=workspace_id,
+                actor_type=AuditActorType.USER,
                 kind=AuditEventKind.SOURCE_DELETED,
                 occurred_at=self._clock(),
                 source_id=source_id,
                 candidate_fingerprint=None,
+                catalog_version=entry.snapshot.catalog.version,
+                semantic_version=None,
+                policy_version=None,
                 execution_id=None,
                 status="deleted",
             )
             await self._audit_store.append(event)
+            if self._repository is not None:
+                await self._repository.delete(
+                    workspace_id=workspace_id,
+                    source_id=source_id,
+                )
             del self._entries[source_id]
             return event
+
+    async def _create_record(self, snapshot: CsvSourceSnapshot) -> CsvSourceRecord:
+        if self._repository is None:
+            return CsvSourceRecord(snapshot=snapshot, version=1)
+        if self._clock is None:
+            raise RuntimeError("Durable CSV source persistence requires a clock")
+        return await self._repository.create(snapshot, created_at=self._clock())
+
+    async def _save_record(
+        self,
+        *,
+        entry: _CsvSourceEntry,
+        snapshot: CsvSourceSnapshot,
+    ) -> CsvSourceRecord:
+        if self._repository is None:
+            return CsvSourceRecord(snapshot=snapshot, version=entry.version + 1)
+        if self._clock is None:
+            raise RuntimeError("Durable CSV source persistence requires a clock")
+        return await self._repository.save(
+            snapshot,
+            expected_version=entry.version,
+            updated_at=self._clock(),
+        )
 
 
 __all__ = [
     "ActiveCsvSource",
     "CsvAdapterFactory",
     "CsvRelationshipProposal",
+    "CsvSourceRecord",
+    "CsvSourceRepository",
     "CsvSourceFile",
     "CsvSourceService",
     "CsvSourceSnapshot",
@@ -435,3 +575,28 @@ def _propose_relationships(
                     )
                 )
     return tuple(proposals)
+
+
+def _verify_restored_upload(upload: StoredCsvFile) -> None:
+    try:
+        stat = upload.path.stat()
+    except OSError as error:
+        raise RuntimeError("Stored CSV upload is unavailable") from error
+    if not upload.path.is_file() or upload.path.is_symlink() or stat.st_size != upload.size_bytes:
+        raise RuntimeError("Stored CSV upload metadata does not match its file")
+    digest = hashlib.sha256()
+    with upload.path.open("rb") as source:
+        while chunk := source.read(64 * 1024):
+            digest.update(chunk)
+    if digest.hexdigest() != upload.sha256_hex:
+        raise RuntimeError("Stored CSV upload failed its integrity check")
+
+
+def _verify_restored_catalog(*, stored: DataCatalog, observed: DataCatalog) -> None:
+    if (
+        stored.source_id != observed.source_id
+        or stored.version != observed.version
+        or stored.relations != observed.relations
+        or stored.sensitive_fields != observed.sensitive_fields
+    ):
+        raise RuntimeError("Stored CSV catalog no longer matches its owned files")

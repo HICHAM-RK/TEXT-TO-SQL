@@ -1,6 +1,6 @@
 """Framework-independent domain contracts and invariants."""
 
-from text_to_sql_api.domain.audit import AuditEvent, AuditEventKind, AuditTrail
+from text_to_sql_api.domain.audit import AuditActorType, AuditEvent, AuditEventKind, AuditTrail
 from text_to_sql_api.domain.authorization import (
     Approval,
     ApprovalStatus,
@@ -32,10 +32,12 @@ from text_to_sql_api.domain.entities import (
 from text_to_sql_api.domain.errors import (
     ApprovalError,
     AuditSessionMismatchError,
+    AuditWorkspaceMismatchError,
     BindingMismatchError,
     CatalogMismatchError,
     DomainError,
     DuplicateAuditEventError,
+    ExecutionAttemptFailedError,
     InactiveSourceError,
     InvalidTransitionError,
     OutOfOrderAuditEventError,
@@ -59,10 +61,12 @@ __all__ = [
     "Approval",
     "ApprovalError",
     "ApprovalStatus",
+    "AuditActorType",
     "AuditEvent",
     "AuditEventKind",
     "AuditSessionMismatchError",
     "AuditTrail",
+    "AuditWorkspaceMismatchError",
     "BindingMismatchError",
     "CandidateBinding",
     "CatalogField",
@@ -75,6 +79,7 @@ __all__ = [
     "DomainError",
     "DuplicateAuditEventError",
     "ExecutionAuthorization",
+    "ExecutionAttemptFailedError",
     "ExecutionContext",
     "ExecutionStatus",
     "EvidenceBundle",

@@ -9,16 +9,23 @@ class InMemoryAuditStore:
     """Retain typed audit streams without accepting arbitrary payloads."""
 
     def __init__(self) -> None:
-        self._trails: dict[str, AuditTrail] = {}
+        self._trails: dict[tuple[str, str], AuditTrail] = {}
 
     async def append(self, event: AuditEvent) -> None:
-        trail = self._trails.get(event.session_id)
+        key = (event.workspace_id, event.session_id)
+        trail = self._trails.get(key)
         if trail is None:
-            trail = AuditTrail.empty(session_id=event.session_id)
-        self._trails[event.session_id] = trail.append(event)
+            trail = AuditTrail.empty(
+                session_id=event.session_id,
+                workspace_id=event.workspace_id,
+            )
+        self._trails[key] = trail.append(event)
 
-    async def read(self, session_id: str) -> AuditTrail:
-        return self._trails.get(session_id, AuditTrail.empty(session_id=session_id))
+    async def read(self, *, workspace_id: str, session_id: str) -> AuditTrail:
+        return self._trails.get(
+            (workspace_id, session_id),
+            AuditTrail.empty(session_id=session_id, workspace_id=workspace_id),
+        )
 
 
 __all__ = ["InMemoryAuditStore"]
