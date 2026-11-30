@@ -3,6 +3,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Icon} from '@astryxdesign/core/Icon';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
+import {Pagination} from '@astryxdesign/core/Pagination';
 import {
   Table,
   TableBody,
@@ -17,21 +18,40 @@ import {Token} from '@astryxdesign/core/Token';
 import {ArrowDownTrayIcon} from '@heroicons/react/24/outline';
 
 import {reviewedQueryExportUrl} from './api';
-import type {ReviewedQueryResponse} from './api';
-import {WORKSPACE_ID} from './useCsvJourney';
+import type {QueryResultPage, ReviewedQueryResponse} from './api';
+import {RESULT_PAGE_SIZE, WORKSPACE_ID} from './useCsvJourney';
 
-export function ResultsView({query}: {query: ReviewedQueryResponse}) {
-  const result = query.result;
-  if (result == null) {
+export function ResultsView({
+  query,
+  page,
+  error,
+  onPageChange,
+}: {
+  query: ReviewedQueryResponse;
+  page: QueryResultPage | null;
+  error: string | null;
+  onPageChange: (page: number) => Promise<void>;
+}) {
+  const summary = query.result_summary;
+  if (page == null) {
     const hasFailed = query.session.state === 'failed';
+    const hasSucceeded = query.session.state === 'succeeded';
     return (
       <Banner
-        status={hasFailed ? 'error' : 'info'}
-        title={hasFailed ? 'Execution failed safely' : 'No execution result yet'}
+        status={hasFailed || error != null ? 'error' : 'info'}
+        title={
+          hasFailed
+            ? 'Execution failed safely'
+            : hasSucceeded
+              ? 'Result rows are unavailable'
+              : 'No execution result yet'
+        }
         description={
           hasFailed
             ? 'No result rows were retained. Prepare a new Query Session before another attempt.'
-            : 'Approve the exact validated candidate to run it once.'
+            : hasSucceeded
+              ? `${summary?.display_summary ?? 'The execution completed.'} ${error ?? 'Complete rows are no longer held by this process.'}`
+              : 'Approve the exact validated candidate to run it once.'
         }
       />
     );
@@ -41,7 +61,10 @@ export function ResultsView({query}: {query: ReviewedQueryResponse}) {
       <Banner
         status="success"
         title="Executed within the approved bounds"
-        description={`The exact approved SQL ran once and returned ${result.rows.length} rows${result.is_truncated ? ' (truncated)' : ''}.`}
+        description={
+          summary?.display_summary ??
+          `The exact approved SQL ran once and returned ${page.total_row_count} rows.`
+        }
         endContent={
           <Button
             label="Download safe CSV"
@@ -55,16 +78,16 @@ export function ResultsView({query}: {query: ReviewedQueryResponse}) {
       <Table density="compact" dividers="grid">
         <TableHeader>
           <TableRow>
-            {result.columns.map((column) => (
+            {page.columns.map((column) => (
               <TableHeaderCell key={column}>{columnLabel(column)}</TableHeaderCell>
             ))}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {result.rows.map((row, rowIndex) => (
-            <TableRow key={rowIndex}>
+          {page.rows.map((row, rowIndex) => (
+            <TableRow key={page.offset + rowIndex}>
               {row.map((value, columnIndex) => (
-                <TableCell key={`${rowIndex}-${result.columns[columnIndex]}`}>
+                <TableCell key={`${page.offset + rowIndex}-${page.columns[columnIndex]}`}>
                   {formatCell(value)}
                 </TableCell>
               ))}
@@ -72,6 +95,17 @@ export function ResultsView({query}: {query: ReviewedQueryResponse}) {
           ))}
         </TableBody>
       </Table>
+      {page.total_row_count > RESULT_PAGE_SIZE && (
+        <Pagination
+          page={Math.floor(page.offset / RESULT_PAGE_SIZE) + 1}
+          pageSize={RESULT_PAGE_SIZE}
+          totalItems={page.total_row_count}
+          variant="count"
+          size="sm"
+          label="Query result pages"
+          onChange={(nextPage) => void onPageChange(nextPage)}
+        />
+      )}
     </VStack>
   );
 }

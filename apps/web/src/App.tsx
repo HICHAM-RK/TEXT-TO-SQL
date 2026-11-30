@@ -9,6 +9,7 @@ import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Section} from '@astryxdesign/core/Section';
 import {TopNav, TopNavHeading} from '@astryxdesign/core/TopNav';
 import {useAnnounce, useMediaQuery} from '@astryxdesign/core/hooks';
+import type {StepStatus} from '@astryxdesign/core/Stepper';
 
 import {
   ArrowPathIcon,
@@ -17,9 +18,11 @@ import {
 } from '@heroicons/react/24/outline';
 
 import {QueryArtifactPanel} from './QueryArtifactPanel';
+import type {ProgressEvent, ReviewedQueryResponse} from './api';
 import {LandingPage} from './LandingPage';
 import type {ArtifactView} from './QueryArtifactPanel';
 import {QueryConversation} from './QueryConversation';
+import {QuestionComposer} from './QuestionComposer';
 import {SourceOnboarding} from './SourceOnboarding';
 import {useCsvJourney} from './useCsvJourney';
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
@@ -42,24 +45,26 @@ export default function App() {
   const isCompact = useMediaQuery('(max-width: 1199px)');
   const isNarrow = useMediaQuery('(max-width: 479px)');
   const announce = useAnnounce({hasReplace: true});
-  const activeStep =
-    journey.phase === 'executing' ||
-    journey.phase === 'succeeded' ||
-    journey.phase === 'failed'
-      ? 6
-      : journey.query == null
-        ? 0
-        : 5;
+  const activeStep = workflowStep(journey.query, journey.progressEvents);
+  const activeStatus = workflowStatus(journey.query);
+  const isWorkspaceBusy = [
+    'uploading',
+    'adding_file',
+    'activating',
+    'submitting',
+    'executing',
+    'deleting',
+  ].includes(journey.phase);
 
   useEffect(() => {
     if (journey.phase === 'awaiting_approval') {
       announce('Reviewed SQL is ready and awaits your approval.');
     } else if (journey.phase === 'succeeded') {
       announce(
-        `Query succeeded with ${journey.query?.result?.rows.length ?? 0} result rows.`,
+        `Query succeeded with ${journey.query?.result_summary?.row_count ?? 0} result rows.`,
       );
     }
-  }, [announce, journey.phase, journey.query?.result?.rows.length]);
+  }, [announce, journey.phase, journey.query?.result_summary?.row_count]);
 
   const runQuery = async () => {
     await journey.approveAndExecute();
@@ -110,7 +115,7 @@ export default function App() {
                 icon={<Icon icon={TrashIcon} size="sm" />}
                 isIconOnly={isNarrow}
                 tooltip={isNarrow ? 'Delete source' : undefined}
-                isDisabled={journey.source == null}
+                isDisabled={journey.source == null || isWorkspaceBusy}
                 onClick={() => setIsDeleteOpen(true)}
               />
               <Button
@@ -120,10 +125,10 @@ export default function App() {
                 icon={<Icon icon={ArrowPathIcon} size="sm" />}
                 isIconOnly={isNarrow}
                 tooltip={isNarrow ? 'Reset analysis' : undefined}
-                isDisabled={journey.source == null}
+                isDisabled={journey.source == null || isWorkspaceBusy}
                 onClick={resetQuery}
               />
-              <Avatar name="Hicham Rkiba" size="sm" />
+              <Avatar name="Local workspace" size="sm" />
             </HStack>
           }
         />
@@ -141,25 +146,37 @@ export default function App() {
       <VStack height="100%">
         <WorkflowSummary
           activeStep={activeStep}
+          activeStatus={activeStatus}
           isCompact={isCompact}
           workspaceView={workspaceView}
           onWorkspaceViewChange={setWorkspaceView}
           hasQuery={journey.query != null}
+          candidateRevision={journey.query?.session.candidate_revision ?? null}
         />
         <StackItem size="fill" isScrollable={journey.query == null}>
-          {journey.query == null || route === '#sources' ? (
+          {route === '#sources' || journey.source?.source.status !== 'active' ? (
             <SourceOnboarding
               source={journey.source}
               phase={journey.phase}
               error={journey.error}
               onUpload={journey.upload}
               onAddFile={journey.addFile}
-              onActivateAndPrepare={async (ids) => { await journey.activateAndPrepare(ids); window.location.hash = 'ask'; }}
+              onActivate={async (ids) => {
+                await journey.activateCatalog(ids);
+                window.location.hash = 'ask';
+              }}
+            />
+          ) : journey.query == null ? (
+            <QuestionComposer
+              source={journey.source}
+              phase={journey.phase}
+              error={journey.error}
+              onSubmit={journey.askQuestion}
             />
           ) : isCompact ? (
             <Section variant="transparent" height="100%" padding={0}>
               {workspaceView === 'conversation' ? (
-                <QueryConversation query={journey.query} isCompact isNarrow={isNarrow} />
+                <QueryConversation query={journey.query} />
               ) : (
                 <QueryArtifactPanel
                   query={journey.query}
@@ -169,6 +186,16 @@ export default function App() {
                   isCompact
                   isExecuting={journey.phase === 'executing'}
                   error={journey.error}
+                  resultPage={journey.resultPage}
+                  resultError={journey.resultError}
+                  onResultPageChange={journey.changeResultPage}
+                  progressEvents={journey.progressEvents}
+                  isProgressConnected={journey.isProgressConnected}
+                  feedback={journey.feedback}
+                  isSubmittingFeedback={journey.isSubmittingFeedback}
+                  onReviseSql={journey.reviseSql}
+                  onSubmitFeedback={journey.submitFeedback}
+                  isSubmittingRevision={journey.phase === 'submitting'}
                 />
               )}
             </Section>
@@ -183,8 +210,6 @@ export default function App() {
                   dividers={['end']}>
                   <QueryConversation
                     query={journey.query}
-                    isCompact={false}
-                    isNarrow={false}
                   />
                 </Section>
               </StackItem>
@@ -197,6 +222,16 @@ export default function App() {
                   isCompact={false}
                   isExecuting={journey.phase === 'executing'}
                   error={journey.error}
+                  resultPage={journey.resultPage}
+                  resultError={journey.resultError}
+                  onResultPageChange={journey.changeResultPage}
+                  progressEvents={journey.progressEvents}
+                  isProgressConnected={journey.isProgressConnected}
+                  feedback={journey.feedback}
+                  isSubmittingFeedback={journey.isSubmittingFeedback}
+                  onReviseSql={journey.reviseSql}
+                  onSubmitFeedback={journey.submitFeedback}
+                  isSubmittingRevision={journey.phase === 'submitting'}
                 />
               </StackItem>
             </HStack>
@@ -205,4 +240,55 @@ export default function App() {
       </VStack>
     </AppShell>
   );
+}
+
+function workflowStep(
+  query: ReviewedQueryResponse | null,
+  progressEvents: ProgressEvent[],
+): number {
+  const latestStage = progressEvents.at(-1)?.stage;
+  if (latestStage != null) {
+    return {
+      understand: 0,
+      retrieve: 1,
+      plan: 2,
+      validate: 3,
+      explain: 4,
+      await_approval: 5,
+      execute: 6,
+    }[latestStage];
+  }
+  switch (query?.session.state) {
+    case 'retrieving':
+      return 1;
+    case 'planning':
+      return 2;
+    case 'validating':
+    case 'blocked':
+    case 'needs_clarification':
+      return 3;
+    case 'awaiting_approval':
+      return 5;
+    case 'executing':
+    case 'succeeded':
+    case 'failed':
+      return 6;
+    default:
+      return 0;
+  }
+}
+
+function workflowStatus(query: ReviewedQueryResponse | null): StepStatus | undefined {
+  switch (query?.session.state) {
+    case 'succeeded':
+      return 'success';
+    case 'failed':
+      return 'error';
+    case 'blocked':
+    case 'needs_clarification':
+    case 'abstained':
+      return 'warning';
+    default:
+      return undefined;
+  }
 }
