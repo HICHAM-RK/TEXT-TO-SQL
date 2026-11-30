@@ -23,8 +23,19 @@ import {
   PlayIcon,
 } from '@heroicons/react/24/outline';
 
-import type {ReviewedQueryResponse} from './api';
+import type {
+  FeedbackRating,
+  FeedbackSubmissionResponse,
+  ProgressEvent,
+  QueryResultPage,
+  ReviewedQueryResponse,
+} from './api';
 import {EvidenceView, ResultsView} from './QueryResultViews';
+import {
+  FeedbackPanel,
+  ProgressSummary,
+  SqlRevisionControl,
+} from './QueryTrustControls';
 
 export type ArtifactView = 'sql' | 'results' | 'evidence';
 
@@ -36,6 +47,16 @@ export function QueryArtifactPanel({
   isCompact,
   isExecuting,
   error,
+  resultPage,
+  resultError,
+  onResultPageChange,
+  progressEvents,
+  isProgressConnected,
+  feedback,
+  isSubmittingFeedback,
+  onReviseSql,
+  onSubmitFeedback,
+  isSubmittingRevision,
 }: {
   query: ReviewedQueryResponse;
   view: ArtifactView;
@@ -44,6 +65,19 @@ export function QueryArtifactPanel({
   isCompact: boolean;
   isExecuting: boolean;
   error: string | null;
+  resultPage: QueryResultPage | null;
+  resultError: string | null;
+  onResultPageChange: (page: number) => Promise<void>;
+  progressEvents: ProgressEvent[];
+  isProgressConnected: boolean;
+  feedback: FeedbackSubmissionResponse | null;
+  isSubmittingFeedback: boolean;
+  onReviseSql: (sql: string) => Promise<void>;
+  onSubmitFeedback: (
+    rating: FeedbackRating,
+    correction?: {correctedMeaning?: string; correctedSql?: string},
+  ) => Promise<void>;
+  isSubmittingRevision: boolean;
 }) {
   const candidate = query.candidate;
   const plan = query.plan;
@@ -51,6 +85,9 @@ export function QueryArtifactPanel({
   const hasExecuted = query.session.state === 'succeeded';
   const hasFailed = query.session.state === 'failed';
   const hasApproval = query.approval?.status === 'granted';
+  const isTerminal = ['succeeded', 'failed', 'blocked', 'abstained'].includes(
+    query.session.state,
+  );
   const isJoinedQuery = (plan?.relationship_ids.length ?? 0) > 0;
   const isNarrow = useMediaQuery('(max-width: 479px)');
   const metadataColumns = isNarrow ? 1 : isCompact ? 2 : 4;
@@ -80,11 +117,20 @@ export function QueryArtifactPanel({
   if (candidate == null || plan == null || validation == null) {
     return (
       <Section variant="transparent" padding={5}>
-        <Banner
-          status="warning"
-          title="The agent abstained"
-          description="This question is not covered by the reviewed Stage 2 query, so no SQL was produced."
-        />
+        <VStack gap={4}>
+          <Banner
+            status="warning"
+            title="The agent abstained"
+            description="This question is not covered by the reviewed workflow, so no SQL was produced or executed."
+          />
+          {isTerminal && (
+            <FeedbackPanel
+              feedback={feedback}
+              isSubmitting={isSubmittingFeedback}
+              onSubmit={onSubmitFeedback}
+            />
+          )}
+        </VStack>
       </Section>
     );
   }
@@ -107,6 +153,11 @@ export function QueryArtifactPanel({
         <StackItem size="fill" isScrollable>
           <Section variant="transparent" padding={isCompact ? 3 : 5}>
             <VStack gap={4}>
+              <ProgressSummary
+                events={progressEvents}
+                isConnected={isProgressConnected}
+                isExecuting={isExecuting}
+              />
               {error != null && (
                 <Banner
                   status="error"
@@ -154,6 +205,12 @@ export function QueryArtifactPanel({
                     code={candidate.sql}
                     hasCopyButton
                     hasLineNumbers
+                  />
+                  <SqlRevisionControl
+                    key={candidate.candidate_id}
+                    query={query}
+                    isSubmitting={isSubmittingRevision}
+                    onRevise={onReviseSql}
                   />
                   <Banner
                     status={hasFailed ? 'error' : hasExecuted ? 'success' : 'info'}
@@ -204,8 +261,22 @@ export function QueryArtifactPanel({
                   </Banner>
                 </VStack>
               )}
-              {view === 'results' && <ResultsView query={query} />}
+              {view === 'results' && (
+                <ResultsView
+                  query={query}
+                  page={resultPage}
+                  error={resultError}
+                  onPageChange={onResultPageChange}
+                />
+              )}
               {view === 'evidence' && <EvidenceView query={query} />}
+              {isTerminal && (
+                <FeedbackPanel
+                  feedback={feedback}
+                  isSubmitting={isSubmittingFeedback}
+                  onSubmit={onSubmitFeedback}
+                />
+              )}
             </VStack>
           </Section>
         </StackItem>

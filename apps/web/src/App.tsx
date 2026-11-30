@@ -20,6 +20,7 @@ import {QueryArtifactPanel} from './QueryArtifactPanel';
 import {LandingPage} from './LandingPage';
 import type {ArtifactView} from './QueryArtifactPanel';
 import {QueryConversation} from './QueryConversation';
+import {QuestionComposer} from './QuestionComposer';
 import {SourceOnboarding} from './SourceOnboarding';
 import {useCsvJourney} from './useCsvJourney';
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
@@ -56,10 +57,10 @@ export default function App() {
       announce('Reviewed SQL is ready and awaits your approval.');
     } else if (journey.phase === 'succeeded') {
       announce(
-        `Query succeeded with ${journey.query?.result?.rows.length ?? 0} result rows.`,
+        `Query succeeded with ${journey.query?.result_summary?.row_count ?? 0} result rows.`,
       );
     }
-  }, [announce, journey.phase, journey.query?.result?.rows.length]);
+  }, [announce, journey.phase, journey.query?.result_summary?.row_count]);
 
   const runQuery = async () => {
     await journey.approveAndExecute();
@@ -145,16 +146,27 @@ export default function App() {
           workspaceView={workspaceView}
           onWorkspaceViewChange={setWorkspaceView}
           hasQuery={journey.query != null}
+          candidateRevision={journey.query?.session.candidate_revision ?? null}
         />
         <StackItem size="fill" isScrollable={journey.query == null}>
-          {journey.query == null || route === '#sources' ? (
+          {route === '#sources' || journey.source?.source.status !== 'active' ? (
             <SourceOnboarding
               source={journey.source}
               phase={journey.phase}
               error={journey.error}
               onUpload={journey.upload}
               onAddFile={journey.addFile}
-              onActivateAndPrepare={async (ids) => { await journey.activateAndPrepare(ids); window.location.hash = 'ask'; }}
+              onActivate={async (ids) => {
+                await journey.activateCatalog(ids);
+                window.location.hash = 'ask';
+              }}
+            />
+          ) : journey.query == null ? (
+            <QuestionComposer
+              source={journey.source}
+              phase={journey.phase}
+              error={journey.error}
+              onSubmit={journey.askQuestion}
             />
           ) : isCompact ? (
             <Section variant="transparent" height="100%" padding={0}>
@@ -169,6 +181,16 @@ export default function App() {
                   isCompact
                   isExecuting={journey.phase === 'executing'}
                   error={journey.error}
+                  resultPage={journey.resultPage}
+                  resultError={journey.resultError}
+                  onResultPageChange={journey.changeResultPage}
+                  progressEvents={journey.progressEvents}
+                  isProgressConnected={journey.isProgressConnected}
+                  feedback={journey.feedback}
+                  isSubmittingFeedback={journey.isSubmittingFeedback}
+                  onReviseSql={journey.reviseSql}
+                  onSubmitFeedback={journey.submitFeedback}
+                  isSubmittingRevision={journey.phase === 'submitting'}
                 />
               )}
             </Section>
@@ -197,6 +219,16 @@ export default function App() {
                   isCompact={false}
                   isExecuting={journey.phase === 'executing'}
                   error={journey.error}
+                  resultPage={journey.resultPage}
+                  resultError={journey.resultError}
+                  onResultPageChange={journey.changeResultPage}
+                  progressEvents={journey.progressEvents}
+                  isProgressConnected={journey.isProgressConnected}
+                  feedback={journey.feedback}
+                  isSubmittingFeedback={journey.isSubmittingFeedback}
+                  onReviseSql={journey.reviseSql}
+                  onSubmitFeedback={journey.submitFeedback}
+                  isSubmittingRevision={journey.phase === 'submitting'}
                 />
               </StackItem>
             </HStack>

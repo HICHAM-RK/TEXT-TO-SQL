@@ -59,12 +59,14 @@ export function WorkflowSummary({
   workspaceView,
   onWorkspaceViewChange,
   hasQuery,
+  candidateRevision,
 }: {
   activeStep: number;
   isCompact: boolean;
   workspaceView: WorkspaceView;
   onWorkspaceViewChange: (view: WorkspaceView) => void;
   hasQuery: boolean;
+  candidateRevision: number | null;
 }) {
   return (
     <Section variant="transparent" padding={isCompact ? 3 : 4} dividers={['bottom']}>
@@ -81,7 +83,13 @@ export function WorkflowSummary({
           <HStack gap={2} wrap="wrap">
             <Token label="CSV" />
             <Token label="DuckDB" />
-            <Token label="Reviewed query v1" />
+            <Token
+              label={
+                candidateRevision == null
+                  ? 'Reviewed workflow'
+                  : `Candidate v${candidateRevision}`
+              }
+            />
           </HStack>
         </HStack>
         <Stepper

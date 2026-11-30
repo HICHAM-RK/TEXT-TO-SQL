@@ -37,7 +37,7 @@ interface SourceOnboardingProps {
   error: string | null;
   onUpload: (file: File) => Promise<void>;
   onAddFile: (file: File) => Promise<void>;
-  onActivateAndPrepare: (approvedRelationshipIds: string[]) => Promise<void>;
+  onActivate: (approvedRelationshipIds: string[]) => Promise<void>;
 }
 
 export function SourceOnboarding({
@@ -46,7 +46,7 @@ export function SourceOnboarding({
   error,
   onUpload,
   onAddFile,
-  onActivateAndPrepare,
+  onActivate,
 }: SourceOnboardingProps) {
   const [file, setFile] = useState<File | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
@@ -70,9 +70,9 @@ export function SourceOnboarding({
     await onUpload(file);
   };
 
-  const prepareQuery = async (approvedRelationshipIds: string[]) => {
-    announce('Approving the catalog and preparing the reviewed query.');
-    await onActivateAndPrepare(approvedRelationshipIds);
+  const activateCatalog = async (approvedRelationshipIds: string[]) => {
+    announce('Approving the catalog for analysis.');
+    await onActivate(approvedRelationshipIds);
   };
 
   return (
@@ -82,7 +82,7 @@ export function SourceOnboarding({
           <Heading level={2}>{source == null ? 'Start with your data' : 'Review your data source'}</Heading>
           <Text color="secondary">
             Upload a CSV, verify its inferred structure, then approve that exact
-            catalog before a query can be prepared.
+            catalog before asking a question.
           </Text>
         </VStack>
 
@@ -134,7 +134,7 @@ export function SourceOnboarding({
             isAddingFile={phase === 'adding_file'}
             isPreparing={isPreparing}
             onAddFile={onAddFile}
-            onPrepare={prepareQuery}
+            onPrepare={activateCatalog}
           />
         )}
       </VStack>
@@ -178,7 +178,7 @@ function CatalogReview({
     await onAddFile(relatedFile);
   };
 
-  const prepareQuery = async () => {
+  const activateCatalog = async () => {
     await onPrepare(selectedRelationships);
   };
 
@@ -328,16 +328,16 @@ function CatalogReview({
               <Button
                 label={
                   isActive
-                    ? 'Prepare reviewed query'
+                    ? 'Use approved catalog'
                     : hasUnapprovedProposals
                       ? 'Approve with no relationships'
                     : selectedRelationships.length > 0
-                      ? 'Approve catalog and prepare joined query'
-                      : 'Approve catalog and prepare query'
+                      ? 'Approve catalog and relationships'
+                      : 'Approve catalog'
                 }
                 variant="primary"
                 isLoading={isPreparing}
-                onClick={prepareQuery}
+                onClick={activateCatalog}
               />
             </HStack>
           </VStack>
