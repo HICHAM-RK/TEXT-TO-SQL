@@ -73,7 +73,8 @@ String matching alone is never the safety boundary. Database permissions remain 
 - Approval is explicit and bound to exact SQL/source/catalog/semantic/policy versions.
 - Any edit or version drift invalidates approval and repeats the entire safety pipeline.
 - The execution gateway rechecks the binding immediately before running.
-- One approval permits one bounded attempt; retries require another approval.
+- One approval permits one bounded attempt. A transport retry with the same idempotency key only
+  replays the known outcome; a new execution command requires another approval.
 - The source session is read-only and applies statement timeout and result limits independently of SQL text.
 - Cancellation is attempted when the client disconnects or the timeout expires.
 
@@ -83,13 +84,69 @@ String matching alone is never the safety boundary. Database permissions remain 
 - Protect command endpoints against cross-site request forgery according to deployment mode.
 - Set restrictive content-security, framing, and MIME-sniffing headers.
 - CSV downloads must mitigate spreadsheet-formula injection for cells beginning with formula markers.
+- Result pages are workspace-scoped and capped at 200 rows per response. Complete rows remain only in
+  process memory and are removed when a new SQL Candidate revision invalidates the prior result.
 - Error messages shown to users are useful but exclude credentials, internal paths, and provider payloads.
 
 ## Audit and observability
 
 Audit every candidate, validation, approval, blocked execution, attempted execution, and deletion. Audit records are append-only at the application boundary and carry actor, timestamp, workspace, source, artifact versions, and sanitized outcome.
 
+Idempotency keys are hashed before entering persistence. PostgreSQL claim acquisition uses a
+transaction-scoped lock over the workspace and key digest, so concurrent processes cannot consume the
+same approval twice. An explicit unknown/in-flight outcome remains non-retryable until reconciled.
+Session creation, SQL revision, and approval also claim a workspace-scoped key before mutation. The
+claim binds the command kind, safe request fingerprint, and resulting Query Session identifier;
+completed retries read server-authoritative state, while payload reuse or an unfinished prior
+outcome conflicts instead of duplicating state.
+The execution identifier is bound to the claim before attempt-side effects. Startup reconciliation
+uses the authoritative Query Session and audit stream to finish known outcomes; an interrupted or
+contradictory attempt receives a deterministic privacy-shaped unknown-outcome audit event and a
+durable `unknown` claim. Reconciliation never reruns business SQL.
+
+Progress events are an allow-listed projection rather than workflow traces. They contain a stage,
+status, safe display message, optional artifact identifier, and timestamp. SSE replay always applies
+both workspace and Query Session filters, and `Last-Event-ID` is parsed as a non-negative integer.
+
+Durable Query Session snapshots use an explicit allow-listed schema and optimistic version checks.
+The serializer has no result-row field, validates candidate fingerprints and artifact bindings while
+loading, and always reconstructs `result=None`. Reads and writes include the workspace identifier;
+stale writers receive a conflict instead of overwriting a newer approval or execution transition.
+The durable result summary contains schema and counts but no cell values; pagination and CSV export
+are unavailable after the process holding the ephemeral result terminates.
+
+Durable CSV source metadata stores upload identifiers, original names, sizes, SHA-256 digests, and
+the reviewed structural catalog, but not uploaded rows or absolute file paths. On restart, paths are
+reconstructed through the workspace-scoped file store, each owned file is checked for symlink,
+size, and digest drift, and the adapter re-introspects its schema before the source becomes
+available. Missing or changed files fail startup rather than invalidating an approved binding
+silently.
+
+Feedback idempotency keys are SHA-256 hashed before persistence. Proposed meaning and SQL corrections
+are untrusted review data: they are stored in the protected application schema, excluded from audit
+payloads and general telemetry, and always enter with `pending` status. Submission never validates,
+executes, indexes, embeds, or retrieves corrected SQL. Only a separate future human-review command may
+promote an approved correction to a Verified Query or evaluation case.
+
+Feedback persistence and its audit stream are restart-repairable. The protected feedback record
+retains the candidate binding plus an audit-completion marker, while deterministic event identifiers
+make repeated repair idempotent. Startup scans every unaudited record and appends only missing events;
+a client retry provides the same repair path. Repair never revalidates, executes, indexes, or exposes
+the proposed correction.
+
 General logs and traces use allow-listed structured fields. They exclude raw rows, uploaded file contents, full prompts/responses, credentials, and hidden reasoning. SQL belongs in the protected product audit record—not generic logs—and may be hashed/redacted further by policy.
+
+HTTP telemetry cannot accept arbitrary fields. It records only a validated/generated request ID,
+method, route template, status code, outcome category, and duration. It never records the raw URL,
+query string, headers, request/response body, exception text, SQL, feedback correction, prompt, or row
+value. Server failures return a generic response while retaining the correlation ID. RED metric labels
+exclude request IDs and path values to avoid high-cardinality or private dimensions. Request duration
+and span completion occur after the final streamed response body or disconnect, not merely after SSE
+headers are sent.
+
+Production requires durable application metadata. The service refuses to start in production when
+the restricted PostgreSQL DSN is absent. `make compose-up` waits for PostgreSQL and reapplies the
+idempotent application migration, covering existing volumes as well as fresh bootstrap volumes.
 
 ## Threat-to-control map
 

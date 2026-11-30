@@ -2,12 +2,19 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
+from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
+from text_to_sql_api.adapters.in_memory_progress import InMemoryProgressEventStore
+from text_to_sql_api.adapters.in_memory_results import InMemoryResultStore
+from text_to_sql_api.adapters.in_memory_reviewed_queries import (
+    InMemoryReviewedQueryRepository,
+)
 from text_to_sql_api.adapters.local_csv_files import LocalCsvFileStore
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.main import create_app
@@ -185,7 +192,10 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
     }
     assert repeated_deletion.status_code == 404
     assert list((tmp_path / "uploads").rglob("*.csv")) == []
-    audit = await audit_store.read("source:source-1")
+    audit = await audit_store.read(
+        workspace_id="workspace-1",
+        session_id="source:source-1",
+    )
     assert len(audit.events) == 1
     assert audit.events[0].status == "deleted"
 
@@ -263,6 +273,13 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
+        audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-join",
         clock=lambda: datetime(2026, 11, 24, 14, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -312,22 +329,32 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
                     "source_id": "source-1",
                     "question": "What is net revenue by customer segment?",
                 },
+                headers={"Idempotency-Key": "start-join-session"},
             )
             before_approval = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-before-approval"},
             )
             approval = await client.post(
                 "/api/v1/query-sessions/session-join/approvals",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "approve-join-session"},
             )
             execution = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-execution"},
+            )
+            idempotent_replay = await client.post(
+                "/api/v1/query-sessions/session-join/executions",
+                json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-execution"},
             )
             replay = await client.post(
                 "/api/v1/query-sessions/session-join/executions",
                 json={"workspace_id": "workspace-1"},
+                headers={"Idempotency-Key": "join-execution-again"},
             )
             deletion = await client.post(
                 "/api/v1/sources/source-1/deletion",
@@ -375,10 +402,15 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
         "is_truncated": False,
     }
     assert execution.json()["approval"]["status"] == "consumed"
+    assert idempotent_replay.status_code == 200
+    assert idempotent_replay.json() == execution.json()
     assert replay.status_code == 409
     assert deletion.status_code == 200
     assert list((tmp_path / "uploads").rglob("*.csv")) == []
-    audit = await audit_store.read("source:source-1")
+    audit = await audit_store.read(
+        workspace_id="workspace-1",
+        session_id="source:source-1",
+    )
     assert len(audit.events) == 1
 
 
@@ -401,6 +433,13 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
+        audit_store=InMemoryAuditStore(),
+        execution_claim_store=InMemoryExecutionClaimStore(),
+        progress_event_store=InMemoryProgressEventStore(),
+        result_store=InMemoryResultStore(),
+        query_repository=InMemoryReviewedQueryRepository(),
+        audit_event_id_factory=lambda: uuid4().hex,
+        execution_id_factory=lambda: uuid4().hex,
         session_id_factory=lambda: "session-abstained",
         clock=lambda: datetime(2026, 11, 24, 14, tzinfo=UTC),
         limits=QueryLimits(timeout_seconds=2, max_rows=100),
@@ -439,6 +478,7 @@ async def test_unapproved_join_abstains_over_http(tmp_path: Path) -> None:
                     "source_id": "source-1",
                     "question": "What is net revenue by customer segment?",
                 },
+                headers={"Idempotency-Key": "start-abstained-session"},
             )
     finally:
         await service.close()

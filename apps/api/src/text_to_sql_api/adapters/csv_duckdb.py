@@ -112,6 +112,13 @@ class CsvDuckDBAdapter:
                 asyncio.shield(operation),
                 timeout=limits.timeout_seconds,
             )
+        except asyncio.CancelledError:
+            connection = self._connection
+            if connection is not None:
+                connection.interrupt()
+            with suppress(duckdb.Error):
+                await operation
+            raise
         except TimeoutError:
             connection = self._connection
             if connection is not None:

@@ -1,19 +1,27 @@
 """Small provider-neutral interfaces at application seams."""
 
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Protocol, runtime_checkable
 
 from text_to_sql_api.application.contracts import (
+    CommandClaim,
+    CommandClaimDecision,
     CredentialMaterial,
     CredentialReference,
     Embedding,
+    ExecutionClaim,
+    ExecutionClaimDecision,
     ExplainResult,
     HealthStatus,
     IndexRecord,
     ModelResponse,
     ModelTask,
+    ProgressEvent,
+    ProgressEventDraft,
     QueryLimits,
     QueryResult,
+    QueryResultPage,
     RetrievalQuery,
     SourceCapabilities,
     StoredCsvFile,
@@ -134,16 +142,156 @@ class AuditStore(Protocol):
 
     async def append(self, event: AuditEvent) -> None: ...
 
-    async def read(self, session_id: str) -> AuditTrail: ...
+    async def read(self, *, workspace_id: str, session_id: str) -> AuditTrail: ...
+
+
+@runtime_checkable
+class CommandClaimStore(Protocol):
+    """Atomically retain hashed idempotency claims for state-changing commands."""
+
+    async def claim(self, proposed: CommandClaim) -> CommandClaimDecision: ...
+
+    async def list_unresolved(self) -> tuple[CommandClaim, ...]: ...
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        reconciled_at: datetime,
+    ) -> CommandClaim: ...
+
+    async def complete(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        completed_at: datetime,
+    ) -> CommandClaim: ...
+
+    async def reject(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        rejection_type: str,
+        rejection_message: str,
+        rejected_at: datetime,
+    ) -> CommandClaim: ...
+
+
+@runtime_checkable
+class ExecutionClaimStore(Protocol):
+    """Atomically retain hashed idempotency claims and sanitized outcomes."""
+
+    async def claim(self, proposed: ExecutionClaim) -> ExecutionClaimDecision: ...
+
+    async def mark_attempted(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        attempted_at: datetime,
+    ) -> ExecutionClaim: ...
+
+    async def list_unresolved(self) -> tuple[ExecutionClaim, ...]: ...
+
+    async def mark_unknown(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        reconciled_at: datetime,
+    ) -> ExecutionClaim: ...
+
+    async def complete(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        execution_id: str,
+        completed_at: datetime,
+    ) -> ExecutionClaim: ...
+
+    async def reject(
+        self,
+        *,
+        workspace_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+        rejection_type: str,
+        rejection_message: str,
+        rejected_at: datetime,
+        execution_id: str | None = None,
+    ) -> ExecutionClaim: ...
+
+
+@runtime_checkable
+class ProgressEventStore(Protocol):
+    """Append and replay ordered, workspace-scoped progress events."""
+
+    async def append(self, draft: ProgressEventDraft) -> ProgressEvent: ...
+
+    async def read_after(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        after_event_id: int | None,
+        limit: int,
+    ) -> tuple[ProgressEvent, ...]: ...
+
+
+@runtime_checkable
+class ResultStore(Protocol):
+    """Retain complete bounded results only in ephemeral application memory."""
+
+    async def put(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        result: QueryResult,
+    ) -> None: ...
+
+    async def get(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+    ) -> QueryResult | None: ...
+
+    async def page(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        offset: int,
+        limit: int,
+    ) -> QueryResultPage | None: ...
+
+    async def delete(self, *, workspace_id: str, session_id: str) -> None: ...
 
 
 __all__ = [
     "AuditStore",
     "CandidateValidator",
+    "CommandClaimStore",
     "CredentialStore",
     "CsvFileStore",
     "DataSource",
     "EmbeddingProvider",
+    "ExecutionClaimStore",
     "ModelProvider",
+    "ProgressEventStore",
+    "ResultStore",
     "RetrievalStore",
 ]

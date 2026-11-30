@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,3 +21,4 @@ class Settings(BaseSettings):
     csv_max_file_bytes: int = 100 * 1024 * 1024
     query_timeout_seconds: float = 10.0
     query_max_rows: int = 1_000
+    app_database_dsn: SecretStr | None = None

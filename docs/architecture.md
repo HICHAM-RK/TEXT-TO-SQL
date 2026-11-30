@@ -139,7 +139,27 @@ Stores encrypted source credentials by opaque reference, retrieves them only for
 
 Appends domain audit events and reads reconstructed query-session history. It receives redacted typed events, not arbitrary log payloads.
 
-The Stage 2 local slice uses a process-local implementation for typed source-deletion events. Durable query-session and execution audit persistence remains Stage 6 work; the process-local store must not be presented as durable history.
+Development and tests may use process-local stores when no application database DSN is configured.
+Production fails at startup without `TEXT_TO_SQL_APP_DATABASE_DSN`; it never silently accepts
+volatile storage. With that DSN, the API composes the restricted PostgreSQL application-metadata
+stores and manages their shared connection pool for the process lifespan.
+
+Stage 6 stores application metadata under the restricted `app_metadata` schema. Execution claims
+retain only a SHA-256 digest of the client idempotency key, the request fingerprint, sanitized state,
+and timestamps. Audit events are append-only and workspace-scoped; each event records an allow-listed
+actor category plus the source and catalog/semantic/policy versions relevant to the candidate. Raw
+rows, credentials, and arbitrary payloads are absent from these schemas. Query Session snapshots use
+an explicit versioned JSON codec, optimistic version checks, and workspace-scoped reads. They retain
+the question, evidence references, plan, SQL candidate, validation, approval, and workflow state, but
+never complete result rows. A second API process can reconstruct this authoritative state after a
+restart; ephemeral rows remain available only in the process that executed the query.
+
+CSV source snapshots are also versioned in PostgreSQL. Their allow-listed JSON contains source,
+catalog, relationship, upload identifier, size, and digest metadata, but never uploaded rows or an
+absolute file path. At process startup the API reconstructs every path through the workspace-scoped
+file store, verifies the stored size and SHA-256 digest, re-introspects the structural catalog, and
+only then rebuilds the DuckDB adapter. Startup fails closed when an owned file or catalog no longer
+matches, so an awaiting-approval session cannot execute against silently changed CSV content.
 
 ## API shape
 
@@ -157,17 +177,55 @@ Representative commands:
 - `POST /query-sessions/{id}/approvals`
 - `POST /query-sessions/{id}/executions`
 - `GET /query-sessions/{id}`
+- `GET /query-sessions/{id}/results`
 - `GET /query-sessions/{id}/export.csv`
 - `POST /query-sessions/{id}/feedback`
+- `GET /workspaces/{id}/review-candidates`
 - `GET /query-sessions/{id}/events` (SSE)
 
-Commands use idempotency keys where retries could duplicate state. SSE events contain stage, status, display message, artifact references, and timestamp—never hidden reasoning or private rows.
+Session creation, SQL revision, approval, execution, and feedback require an `Idempotency-Key`
+header. Start, revision, and approval use a shared workspace-scoped command-claim store bound to the
+command kind and request fingerprint; identical completed retries read the authoritative session,
+different payload reuse conflicts, and an in-flight outcome is not applied again. Execution uses its
+stricter claim bound to the session, candidate revision, and candidate fingerprint before approval
+consumption or source access. The PostgreSQL claim adapters acquire keys atomically across API
+processes; process-local implementations remain development fallbacks.
+Startup reconciliation compares unfinished start, revision, and approval claims with the
+authoritative Query Session. It completes a claim only when the exact request fingerprint is proven
+applied; otherwise it finalizes the claim as non-retryable `unknown` rather than applying it again.
+Before source access, the claim receives a durable execution identifier. On startup, reconciliation
+repairs a known succeeded or failed claim from its authoritative session and audit state; otherwise
+it appends an idempotent `execution_outcome_unknown` audit event, emits a safe progress state, and
+finalizes the claim as permanently non-retryable `unknown`.
+
+SSE events use monotonic numeric IDs and contain only stage, status, display message, artifact
+references, and timestamp—never hidden reasoning or private rows. `Last-Event-ID` resumes strictly
+after the acknowledged event within the same workspace and Query Session. The endpoint emits comment
+heartbeats while following live progress; a finite replay mode is available for deterministic clients
+and tests. Disconnect checks occur before each pending event, so a client can resume after the last
+event it actually received. Disconnecting an execution request cancels the source operation; the CSV
+adapter interrupts DuckDB and waits for its worker to stop.
 
 During Stage 2, a CSV source remains in `reviewing` while files are added. Each
 addition creates a new immutable catalog version and may return structural
 relationship proposals. The catalog-review command activates only the exact
 proposal identifiers the user selected; field-name similarity never activates
 a relationship by itself.
+
+Complete bounded result rows live only in the process-scoped `ResultStore`. The results endpoint
+returns workspace-scoped windows capped at 200 rows, and CSV export reads the same ephemeral result.
+The authoritative Query Session persists only a result schema/summary: columns, returned row count,
+truncation status, and a display-safe sentence. After a process restart, session history still shows
+that summary while page and export requests explicitly report that complete rows are unavailable.
+
+Feedback submission requires a workspace-scoped idempotency key whose raw value is never stored.
+Ratings are accepted only for completed, blocked, failed, or abstained Query Sessions. A proposed
+meaning or SQL correction creates a durable `pending` Review Candidate; the queue has no path into
+retrieval, prompt assembly, execution, or evaluation until a later explicit human-review promotion
+use case is implemented. The repository also retains the candidate binding and an `audit_recorded`
+marker. Feedback audit event IDs are deterministic, so a same-key retry repairs an interruption
+between feedback persistence and audit completion without duplicating events or changing the bound
+artifact versions.
 
 ## Persistence roles
 
@@ -181,7 +239,14 @@ CSV files and DuckDB working state live under the workspace data directory. Uplo
 
 ## Observability
 
-OpenTelemetry traces and structured logs correlate request, workspace, session, stage, adapter, model, latency, token usage, and sanitized outcome. Instrumentation accepts allow-listed fields only. SQL text may appear in the product audit record under its retention policy, but not in general application logs.
+The HTTP boundary emits one allow-listed structured event and OpenTelemetry span per request. Its
+complete field set is request ID, HTTP method, route template, status code, sanitized outcome, and
+duration. Those same fields drive request count, server-error count, and duration histogram RED
+instruments. Route templates avoid path-value cardinality, and request IDs are accepted only through
+a restricted 64-character format or generated by the server. The runtime may install its standard
+OpenTelemetry provider/exporter; instrumentation never accepts arbitrary attributes. SQL text may
+appear in the protected product audit record under its retention policy, but not in general logs,
+metrics, or spans.
 
 ## Dependency rules
 
