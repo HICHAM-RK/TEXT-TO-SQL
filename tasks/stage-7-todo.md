@@ -9,4 +9,4 @@
 - [x] Add golden and adversarial browser journey coverage.
 - [x] Complete responsive and accessibility verification with screenshots.
 - [x] Complete five-axis review and update owning documentation.
-- [ ] Pass `make check`, audits, repository hygiene, and CI.
+- [x] Pass `make check`, audits, repository hygiene, and CI.
