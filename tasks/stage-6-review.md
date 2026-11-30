@@ -60,5 +60,6 @@ Result: pass; no unresolved required findings.
 
 ## Review conclusion
 
-Stage 6 satisfies its local implementation and review criteria. The pull request and remote CI are
-the remaining completion evidence before the stage is merged.
+Stage 6 satisfies its implementation and review criteria. Pull request CI run `46304485172` passed
+backend quality, frontend quality, and repository hygiene after the PostgreSQL readiness regression
+was fixed.

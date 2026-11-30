@@ -9,4 +9,4 @@
 - [x] Add request correlation, allow-listed logs/spans, RED metrics, and redaction tests.
 - [x] Pass restart, disconnect, retry, concurrency, audit-completeness, and workspace-isolation tests.
 - [x] Complete five-axis review and update owning documentation.
-- [ ] Pass `make check`, audits, repository hygiene, and CI.
+- [x] Pass `make check`, audits, repository hygiene, and CI.
