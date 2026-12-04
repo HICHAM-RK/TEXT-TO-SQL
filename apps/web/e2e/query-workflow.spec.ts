@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 
 import AxeBuilder from '@axe-core/playwright';
 import {expect, test} from '@playwright/test';
-import type {Page} from '@playwright/test';
+import type {Page, TestInfo} from '@playwright/test';
 
 const SALES_CSV = fileURLToPath(
   new URL('../../../data/demo/sales.csv', import.meta.url),
@@ -45,7 +45,8 @@ test('golden journey preserves validation, approval, execution, and feedback bou
   request,
 }, testInfo) => {
   const runtimeErrors = captureRuntimeErrors(page);
-  await openCsvWorkspace(page, SALES_CSV);
+  await page.setViewportSize({width: 1440, height: 900});
+  await openCsvWorkspace(page, SALES_CSV, testInfo);
 
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
   const firstStartResponsePromise = page.waitForResponse(
@@ -77,6 +78,8 @@ test('golden journey preserves validation, approval, execution, and feedback bou
 
   await page.getByRole('button', {name: 'Approve and run once'}).click();
   await expect(page.getByText('Executed within the approved bounds')).toBeVisible();
+  await expect(page.getByText('Complete bounded result')).toBeVisible();
+  await expect(page.getByText('Rows available in this process')).toBeVisible();
   await expect(page.getByRole('row', {name: 'West 760'})).toBeVisible();
   await expect(page.getByText('15 recorded events')).toBeVisible();
 
@@ -89,7 +92,7 @@ test('golden journey preserves validation, approval, execution, and feedback bou
   await expect(page.getByText(/pending human review/)).toBeVisible();
 
   for (const width of [320, 375, 768, 1024, 1440]) {
-    await page.setViewportSize({width, height: width < 640 ? 812 : 900});
+    await page.setViewportSize({width, height: width === 1440 ? 3629 : width < 640 ? 812 : 900});
     if (width < 1200) {
       await page.getByRole('radio', {name: 'Query review'}).click();
     }
@@ -281,16 +284,43 @@ test('landing and onboarding avoid global overflow at required breakpoints', asy
   page,
 }, testInfo) => {
   const runtimeErrors = captureRuntimeErrors(page);
-  for (const width of [320, 375, 768, 1024, 1440]) {
+  for (const width of [320, 375, 768, 1024, 1133, 1440]) {
     await page.setViewportSize({width, height: width < 640 ? 812 : 900});
     await page.goto('/#home');
     await expect(page.getByRole('heading', {name: 'Your data. In your own words.'})).toBeVisible();
+    // Stitch's sidebar is an explicitly illustrative preview, never a live route.
+    await expect(page.getByRole('link', {name: 'Schema explorer', exact: true})).toHaveCount(0);
+    await expect(page.getByLabel('Illustrative product preview with sample data')
+      .getByText('Schema explorer', {exact: true})).toHaveCount(width < 768 ? 0 : 1);
+    if (width === 1440) {
+      const demo = page.locator('#demo');
+      await demo.getByRole('radio', {name: 'SQL'}).click();
+      await expect(demo.getByText(/LIMIT 5/)).toBeVisible();
+      await demo.getByRole('radio', {name: 'Results'}).click();
+      await expect(demo.getByRole('row', {name: /Pro Plan €124,600 40\.4%/})).toBeVisible();
+      await demo.getByRole('radio', {name: 'Answer'}).click();
+    }
     expect(await globalOverflow(page)).toBeLessThanOrEqual(1);
+    for (const section of ['#how-it-works', '#trust']) {
+      await expect(page.locator(section).getByRole('heading', {level: 3})).toHaveCount(3);
+      const overflowingContent = await page.locator(section).evaluate(element =>
+        [...element.querySelectorAll('*')].filter(child => child.clientWidth > 0 && child.scrollWidth > child.clientWidth + 1).length,
+      );
+      expect(overflowingContent, `${section} must not clip its content at ${width}px`).toBe(0);
+    }
     await page.screenshot({
       path: testInfo.outputPath(`landing-${width}.png`),
       fullPage: true,
     });
-    await page.goto('/#ask');
+    if (width === 1440) {
+      await assertNoAccessibilityViolations(page);
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.getByRole('button', {name: 'Copy SQL query', exact: true}).click();
+      await expect(page.getByRole('button', {name: 'SQL copied', exact: true})).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('SELECT region, SUM(revenue) AS revenue');
+    }
+    await page.getByRole('link', {name: 'Get started', exact: true}).click();
+    await expect(page).toHaveURL(/#ask$/);
     await expect(page.getByRole('heading', {name: 'Start with your data'})).toBeVisible();
     expect(await globalOverflow(page)).toBeLessThanOrEqual(1);
     await page.screenshot({
@@ -302,18 +332,41 @@ test('landing and onboarding avoid global overflow at required breakpoints', asy
   expect(runtimeErrors).toEqual([]);
 });
 
-async function openCsvWorkspace(page: Page, csvPath: string) {
+async function openCsvWorkspace(
+  page: Page,
+  csvPath: string,
+  testInfo?: TestInfo,
+) {
   await page.goto('/#ask');
   await page.locator('input[type="file"]').setInputFiles(csvPath);
   await page.getByRole('button', {name: 'Inspect CSV'}).click();
+  await expect(page.getByRole('button', {name: 'Approve catalog'})).toBeVisible();
+  if (testInfo != null) {
+    await page.screenshot({
+      path: testInfo.outputPath('catalog-review-1440.png'),
+      fullPage: true,
+    });
+  }
   await page.getByRole('button', {name: 'Approve catalog'}).click();
   await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'What would you like to understand?'})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'New analysis'})).toBeVisible();
+  if (testInfo != null) {
+    await page.waitForTimeout(1000);
+    await page.screenshot({
+      path: testInfo.outputPath('workspace-home-1440.png'),
+      fullPage: true,
+    });
+  }
 }
 
 async function inspectOrdersAndCustomers(page: Page) {
   await page.goto('/#ask');
   await page.locator('input[type="file"]').setInputFiles(ORDERS_CSV);
   await page.getByRole('button', {name: 'Inspect CSV'}).click();
+  // Wait for the upload form to become the catalog's add-file form. Otherwise
+  // the second selection can land in the first form while its request settles.
+  await expect(page.getByRole('button', {name: 'Add and inspect file'})).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles(CUSTOMERS_CSV);
   await page.getByRole('button', {name: 'Add and inspect file'}).click();
@@ -331,7 +384,11 @@ function captureRuntimeErrors(page: Page): string[] {
 async function assertNoAccessibilityViolations(page: Page) {
   const result = await new AxeBuilder({page}).analyze();
   expect(
-    result.violations.map(({id, impact, nodes}) => ({id, impact, nodes: nodes.length})),
+    result.violations.map(({id, impact, nodes}) => ({
+      id,
+      impact,
+      nodes: nodes.map(({target, failureSummary}) => ({target, failureSummary})),
+    })),
   ).toEqual([]);
 }
 

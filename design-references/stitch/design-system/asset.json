@@ -1,0 +1,13 @@
+{
+  "assetId": "assets/canvas_node_node_5647735895752620786",
+  "displayName": "Text-to-SQL — Design System",
+  "retrievedAt": "2026-12-03T09:32:23.256Z",
+  "componentReferences": [
+    "@components/button.html",
+    "@components/card.html",
+    "@components/input-field.html",
+    "@components/tabs.html",
+    "@components/typography.html"
+  ],
+  "componentAssetAvailability": "Referenced by the Stitch design system markdown, but not exposed as independent downloadable files by the current project API."
+}

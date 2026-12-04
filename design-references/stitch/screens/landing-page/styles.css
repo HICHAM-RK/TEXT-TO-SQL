@@ -1,0 +1,17 @@
+.hero-atmosphere {
+      background:
+        radial-gradient(ellipse 60% 55% at 15% 18%, #D3E3FC 0%, transparent 62%),
+        radial-gradient(ellipse 55% 50% at 88% 22%, #FBE1D1 0%, transparent 60%),
+        radial-gradient(ellipse 45% 40% at 52% 48%, #E9E2F4 0%, transparent 65%),
+        #FAFAF8;
+    }
+    .cta-atmosphere {
+      background:
+        radial-gradient(ellipse 55% 85% at 18% 50%, #E9E2F4 0%, transparent 70%),
+        radial-gradient(ellipse 50% 80% at 50% 35%, #D3E3FC 0%, transparent 70%),
+        radial-gradient(ellipse 55% 85% at 85% 55%, #FBE1D1 0%, transparent 70%),
+        #FAFAF8;
+    }
+    .grain-overlay {
+      background-image: repeating-radial-gradient(circle at 0 0, rgb(23 25 28 / 2.2%) 0, rgb(23 25 28 / 2.2%) 1px, transparent 1px, transparent 4px);
+    }

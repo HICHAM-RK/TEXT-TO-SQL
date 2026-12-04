@@ -1,0 +1,348 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workspace — Text-to-SQL</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31642d4d2afea23a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink': '#17191C',
+        'paper': '#FAFAF8',
+        'stone': '#F2F2EF',
+        'muted-foreground': '#62656B',
+        'border': '#E5E5E2',
+        'border-control': '#898B90',
+        'peach': '#FBE1D1',
+        'powder-blue': '#D3E3FC',
+        'sage': '#DCEBDD',
+        'butter': '#F6EDCF',
+        'lilac': '#E9E2F4',
+        'rose': '#F4DDE0',
+        'success': '#28784F',
+        'success-surface': '#EAF5EE',
+        'warning': '#956017',
+        'warning-surface': '#FBF2DB',
+        'error': '#B64242',
+        'error-surface': '#FBECEC',
+        'info': '#245ABD',
+        'info-surface': '#EDF3FD',
+        'focus': '#2F6FE5',
+        'chart-1': '#5177AF',
+        'chart-2': '#C88C68',
+        'chart-3': '#71977D',
+        'chart-4': '#9685B2',
+        'chart-5': '#C1A35D',
+        'chart-6': '#C17D89',
+        'light-primary': '#17191C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#34363A',
+        'light-primary-active': '#08090A',
+        'light-secondary': '#F2F2EF',
+        'light-on-secondary': '#17191C',
+        'light-surface': '#FAFAF8',
+        'light-on-surface': '#17191C',
+        'light-surface-container': '#FFFFFF',
+        'light-on-surface-container': '#17191C',
+        'light-surface-container-low': '#F2F2EF',
+        'light-on-surface-variant': '#62656B',
+        'light-outline': '#898B90',
+        'light-outline-variant': '#E5E5E2',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '96px',
+        'page-margin': '64px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'code': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['80px', { lineHeight: '84px', letterSpacing: '-2.4px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.4px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '35px', letterSpacing: '-0.6px', fontWeight: '400' }],
+        'headline-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '400' }],
+        'headline-md-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'headline-sm': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'code-md': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-hover': '180ms',
+        'surface-enter': '250ms',
+        'scroll-reveal': '500ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-hover': '0ms',
+        'surface-enter': '0ms',
+        'scroll-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'card-hover': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'scroll-reveal': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Geist:wght@400..600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-powder-blue selection:text-light-on-surface">
+  <div class="min-h-screen flex bg-light-surface">
+
+    <!-- PERSISTENT LEFT SIDEBAR (240px) -->
+    <aside aria-label="Application navigation" class="w-60 shrink-0 min-h-screen bg-light-surface-container-low/60 border-r border-light-outline-variant flex flex-col justify-between p-gutter-md">
+      <div class="flex flex-col gap-gutter-lg">
+
+        <!-- Brand Logo -->
+        <a href="../landing/LandingPage.html" class="inline-flex items-center gap-gutter-sm px-2 py-1 text-light-on-surface w-fit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+          <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+        </a>
+
+        <!-- New Analysis Button -->
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" id="new-analysis-btn" class="w-full inline-flex items-center justify-center gap-gutter-sm h-10 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">New analysis</span>
+        </button>
+
+        <!-- Primary Navigation -->
+        <nav class="flex flex-col gap-1">
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-sm px-3 py-2 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant/70 shadow-[0_1px_3px_rgb(23_25_28_/_5%)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="home" class="w-4 h-4 text-light-on-surface" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Data sources</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="git-branch" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Schema explorer</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="code-2" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">SQL Studio</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="history" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Query history</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="bookmark" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Saved insights</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Settings -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Minimalist Top Navigation Bar -->
+      <header class="h-14 border-b border-light-outline-variant bg-light-surface px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <!-- Breadcrumb Navigation -->
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Workspace</span>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">New analysis</span>
+        </nav>
+
+        <!-- Active Database, Connection Status & Avatar -->
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" class="inline-flex items-center gap-gutter-sm h-8 px-3 rounded-full bg-light-surface-container border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Sales database</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          </button>
+
+          <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-success-surface border border-success/25">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+          </div>
+
+          <button type="button" aria-label="Account menu" class="w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant inline-flex items-center justify-center hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">A</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Spacious Centered Question-Entry Workspace -->
+      <main class="flex-1 flex flex-col items-center justify-center px-gutter-xl py-16">
+        <div class="w-full max-w-3xl mx-auto flex flex-col items-center gap-gutter-xl">
+
+          <!-- Editorial Welcome Header -->
+          <div class="text-center flex flex-col items-center gap-gutter-sm">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface text-balance">
+              What would you like to understand?
+            </h1>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant text-pretty">
+              Explore your data, one question at a time.
+            </p>
+          </div>
+
+          <!-- Large Natural-Language Question Composer -->
+          <form id="question-composer" class="w-full bg-light-surface-container border border-light-outline-variant rounded-lg p-gutter-md shadow-[0_4px_16px_rgb(23_25_28_/_7%)] flex flex-col gap-gutter-md focus-within:border-focus focus-within:ring-1 focus-within:ring-focus">
+            <label for="analysis-prompt" class="sr-only">Ask a question about your data</label>
+            <textarea id="analysis-prompt" rows="3" placeholder="Ask anything about your data…" class="w-full resize-none border-0 bg-transparent p-gutter-xs text-body-lg font-body text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:ring-0"></textarea>
+
+            <div class="flex items-center justify-between gap-gutter-md pt-gutter-xs border-t border-light-outline-variant/60">
+              <!-- Database Selector Inside Composer -->
+              <div class="flex items-center gap-gutter-sm">
+                <label for="composer-db-select" class="sr-only">Active database</label>
+                <div class="relative inline-flex items-center">
+                  <span class="w-2 h-2 rounded-full bg-success mr-2" aria-hidden="true"></span>
+                  <select id="composer-db-select" class="h-9 pl-1 pr-8 rounded bg-transparent border-0 font-label text-label-md text-light-on-surface focus:ring-0 cursor-pointer">
+                    <option value="sales">Sales database (PostgreSQL)</option>
+                    <option value="analytics">Product analytics (Snowflake)</option>
+                    <option value="billing">Billing warehouse (BigQuery)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Black Pill Submit Button -->
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover active:bg-light-primary-active transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Ask</span>
+                <i data-lucide="arrow-up" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+          </form>
+
+          <!-- Three Suggested Analysis Cards (Soft Blue, Sage, Peach) -->
+          <section aria-label="Suggested analyses" class="w-full">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
+
+              <!-- Card 1: Revenue by region (Powder Blue) -->
+              <!-- COMPONENT: card-interactive-blue -->
+              <button type="button" data-component-id="card-interactive-blue" data-component-type="card" data-component-variant="interactive" data-suggestion="How does revenue compare across regions this quarter?" class="suggestion-card h-full text-left bg-powder-blue/55 hover:bg-powder-blue/80 border border-light-outline-variant/60 rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md transition-colors duration-card-hover ease-card-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <div class="flex items-center justify-between w-full">
+                  <span class="w-8 h-8 rounded bg-light-surface-container/80 inline-flex items-center justify-center text-info" aria-hidden="true">
+                    <i data-lucide="globe" class="w-4 h-4"></i>
+                  </span>
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-light-on-surface-variant" aria-hidden="true"></i>
+                </div>
+                <div>
+                  <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-1">Revenue by region</h2>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">How does revenue compare across regions this quarter?</p>
+                </div>
+              </button>
+
+              <!-- Card 2: Top customers (Sage) -->
+              <!-- COMPONENT: card-interactive-sage -->
+              <button type="button" data-component-id="card-interactive-sage" data-component-type="card" data-component-variant="interactive" data-suggestion="Which customers generated the highest lifetime value?" class="suggestion-card h-full text-left bg-sage/60 hover:bg-sage/85 border border-light-outline-variant/60 rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md transition-colors duration-card-hover ease-card-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <div class="flex items-center justify-between w-full">
+                  <span class="w-8 h-8 rounded bg-light-surface-container/80 inline-flex items-center justify-center text-success" aria-hidden="true">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                  </span>
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-light-on-surface-variant" aria-hidden="true"></i>
+                </div>
+                <div>
+                  <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-1">Top customers</h2>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Which customers generated the highest lifetime value?</p>
+                </div>
+              </button>
+
+              <!-- Card 3: Product performance (Peach) -->
+              <!-- COMPONENT: card-interactive-peach -->
+              <button type="button" data-component-id="card-interactive-peach" data-component-type="card" data-component-variant="interactive" data-suggestion="Which products grew fastest over the last six months?" class="suggestion-card h-full text-left bg-peach/55 hover:bg-peach/80 border border-light-outline-variant/60 rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md transition-colors duration-card-hover ease-card-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <div class="flex items-center justify-between w-full">
+                  <span class="w-8 h-8 rounded bg-light-surface-container/80 inline-flex items-center justify-center text-chart-2" aria-hidden="true">
+                    <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
+                  </span>
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-light-on-surface-variant" aria-hidden="true"></i>
+                </div>
+                <div>
+                  <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-1">Product performance</h2>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Which products grew fastest over the last six months?</p>
+                </div>
+              </button>
+
+            </div>
+          </section>
+
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var promptInput = document.getElementById('analysis-prompt');
+      var newBtn = document.getElementById('new-analysis-btn');
+      var cards = document.querySelectorAll('.suggestion-card');
+
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          var text = card.getAttribute('data-suggestion') || '';
+          if (promptInput) {
+            promptInput.value = text;
+            promptInput.focus();
+          }
+        });
+      });
+
+      if (newBtn && promptInput) {
+        newBtn.addEventListener('click', function () {
+          promptInput.value = '';
+          promptInput.focus();
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,914 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saved Insights — Text-to-SQL</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31642d4d2afea23a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink': '#17191C',
+        'paper': '#FAFAF8',
+        'stone': '#F2F2EF',
+        'muted-foreground': '#62656B',
+        'border': '#E5E5E2',
+        'border-control': '#898B90',
+        'peach': '#FBE1D1',
+        'powder-blue': '#D3E3FC',
+        'sage': '#DCEBDD',
+        'butter': '#F6EDCF',
+        'lilac': '#E9E2F4',
+        'rose': '#F4DDE0',
+        'success': '#28784F',
+        'success-surface': '#EAF5EE',
+        'warning': '#956017',
+        'warning-surface': '#FBF2DB',
+        'error': '#B64242',
+        'error-surface': '#FBECEC',
+        'info': '#245ABD',
+        'info-surface': '#EDF3FD',
+        'focus': '#2F6FE5',
+        'chart-1': '#5177AF',
+        'chart-2': '#C88C68',
+        'chart-3': '#71977D',
+        'chart-4': '#9685B2',
+        'chart-5': '#C1A35D',
+        'chart-6': '#C17D89',
+        'light-primary': '#17191C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#34363A',
+        'light-primary-active': '#08090A',
+        'light-secondary': '#F2F2EF',
+        'light-on-secondary': '#17191C',
+        'light-surface': '#FAFAF8',
+        'light-on-surface': '#17191C',
+        'light-surface-container': '#FFFFFF',
+        'light-on-surface-container': '#17191C',
+        'light-surface-container-low': '#F2F2EF',
+        'light-on-surface-variant': '#62656B',
+        'light-outline': '#898B90',
+        'light-outline-variant': '#E5E5E2',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '96px',
+        'page-margin': '64px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'code': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['80px', { lineHeight: '84px', letterSpacing: '-2.4px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.4px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '35px', letterSpacing: '-0.6px', fontWeight: '400' }],
+        'headline-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '400' }],
+        'headline-md-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'headline-sm': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'code-md': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-hover': '180ms',
+        'surface-enter': '250ms',
+        'scroll-reveal': '500ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-hover': '0ms',
+        'surface-enter': '0ms',
+        'scroll-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'card-hover': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'scroll-reveal': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Geist:wght@400..600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-powder-blue selection:text-light-on-surface">
+  <div class="min-h-screen flex bg-light-surface">
+
+    <!-- PERSISTENT LEFT SIDEBAR (240px — identical shell) -->
+    <aside aria-label="Application navigation" class="w-60 shrink-0 min-h-screen bg-light-surface-container-low/60 border-r border-light-outline-variant flex flex-col justify-between p-gutter-md">
+      <div class="flex flex-col gap-gutter-lg">
+
+        <!-- Brand Logo -->
+        <a href="../landing/LandingPage.html" class="inline-flex items-center gap-gutter-sm px-2 py-1 text-light-on-surface w-fit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+          <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+        </a>
+
+        <!-- New Analysis Button -->
+        <!-- COMPONENT: button-with-icon -->
+        <a href="WorkspaceHome.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-center gap-gutter-sm h-10 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">New analysis</span>
+        </a>
+
+        <!-- Primary Navigation (Saved insights active) -->
+        <nav class="flex flex-col gap-1">
+          <a href="WorkspaceHome.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="home" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+          </a>
+
+          <a href="DataSources.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Data sources</span>
+          </a>
+
+          <a href="SchemaExplorer.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="git-branch" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Schema explorer</span>
+          </a>
+
+          <a href="SqlStudio.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="code-2" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">SQL Studio</span>
+          </a>
+
+          <a href="QueryHistory.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="history" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Query history</span>
+          </a>
+
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-sm px-3 py-2 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant/70 shadow-[0_1px_3px_rgb(23_25_28_/_5%)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="bookmark" class="w-4 h-4 text-light-on-surface" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Saved insights</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Settings -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Minimalist Top Navigation Bar -->
+      <header class="h-14 border-b border-light-outline-variant bg-light-surface px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+          <a href="WorkspaceHome.html" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Workspace</a>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Saved insights</span>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" class="inline-flex items-center gap-gutter-sm h-8 px-3 rounded-full bg-light-surface-container border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Sales database</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          </button>
+
+          <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-success-surface border border-success/25">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+          </div>
+
+          <button type="button" aria-label="Account menu" class="w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant inline-flex items-center justify-center hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">A</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- PAGE HEADER -->
+      <section class="border-b border-light-outline-variant bg-light-surface px-gutter-xl py-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-end justify-between gap-gutter-md">
+          <div>
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile md:text-headline-md text-light-on-surface">
+              Saved insights
+            </h1>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+              Your most valuable findings, ready to revisit and explore.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <!-- State Switcher for Library / Detail / Empty -->
+            <div role="group" aria-label="Preview view state" class="inline-flex items-center p-0.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <button type="button" data-page-mode="library" class="px-2.5 py-1 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm transition-colors">Library</button>
+              <button type="button" data-page-mode="detail" class="px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors">Detail view</button>
+              <button type="button" data-page-mode="empty" class="px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors">Empty state</button>
+            </div>
+
+            <a href="WorkspaceHome.html" class="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity">
+              <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+              <span>New analysis</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Dismissible Introductory Banner -->
+        <div id="intro-banner" class="rounded-md bg-powder-blue/40 border border-light-outline-variant/70 px-gutter-md py-3 flex items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded bg-light-surface-container border border-light-outline-variant/70 flex items-center justify-center shrink-0">
+              <i data-lucide="bookmark-check" class="w-4 h-4 text-info" aria-hidden="true"></i>
+            </div>
+            <p data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">
+              Save key answers, SQL queries, and charts from any AI analysis to build your personal analytics library.
+            </p>
+          </div>
+          <button type="button" id="dismiss-intro-btn" aria-label="Dismiss introduction" class="w-7 h-7 rounded hover:bg-light-surface-container/80 inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface shrink-0 transition-colors">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- MAIN WORKSPACE -->
+      <main class="flex-1 p-gutter-xl flex flex-col gap-gutter-lg">
+
+        <!-- VIEW 1: LIBRARY (SEARCH, FILTERS, GRID & LIST) -->
+        <section id="view-library" class="flex flex-col gap-gutter-lg">
+          <!-- Search & Organization Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex flex-wrap items-center gap-gutter-sm flex-1 min-w-[280px]">
+              <div class="relative flex-1 min-w-[240px] max-w-md">
+                <i data-lucide="search" class="w-4 h-4 text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true"></i>
+                <input id="insight-search" type="search" placeholder="Search saved insights..." aria-label="Search saved insights" class="w-full h-9 pl-9 pr-3 rounded bg-light-surface-container border border-light-outline-variant text-label-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0 focus:outline-none">
+              </div>
+
+              <select id="insight-source-filter" aria-label="Database source filter" class="h-9 px-3 pr-8 rounded bg-light-surface-container border border-light-outline-variant text-label-md font-label text-light-on-surface focus:border-light-primary focus:ring-0">
+                <option value="all">All sources</option>
+                <option value="Sales database">Sales database</option>
+                <option value="Marketing Warehouse">Marketing Warehouse</option>
+              </select>
+
+              <select id="insight-sort" aria-label="Sort saved insights" class="h-9 px-3 pr-8 rounded bg-light-surface-container border border-light-outline-variant text-label-md font-label text-light-on-surface focus:border-light-primary focus:ring-0">
+                <option value="saved">Recently saved</option>
+                <option value="updated">Recently updated</option>
+                <option value="title">Title (A–Z)</option>
+              </select>
+            </div>
+
+            <!-- Grid / List Switcher -->
+            <div role="group" aria-label="Layout switcher" class="inline-flex items-center p-0.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <button type="button" id="layout-grid-btn" aria-label="Grid view" class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>Grid</span>
+              </button>
+              <button type="button" id="layout-list-btn" aria-label="List view" class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm">
+                <i data-lucide="list" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>List</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Cards Container (3-column grid by default) -->
+          <div id="insights-container" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg">
+            <!-- Populated by script -->
+          </div>
+        </section>
+
+        <!-- VIEW 2: INSIGHT DETAIL VIEW -->
+        <section id="view-detail" class="hidden flex-col gap-gutter-lg">
+          <!-- Detail Top Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <button type="button" id="back-to-library-btn" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span>Back to saved insights</span>
+            </button>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="detail-snapshot-pill" class="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-light-surface-container border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">
+                <i data-lucide="archive" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span id="detail-snapshot-label">Saved snapshot · Nov 28, 2026</span>
+              </span>
+              <span id="detail-source-badge" class="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-powder-blue/60 font-label text-label-sm text-light-on-surface">
+                <i data-lucide="database" class="w-3.5 h-3.5 text-info" aria-hidden="true"></i>
+                <span id="detail-source-name">Sales database</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Title, Description & Actions -->
+          <div class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex flex-wrap items-start justify-between gap-gutter-md">
+              <div class="flex flex-col gap-1.5 max-w-2xl">
+                <div class="flex items-center gap-2">
+                  <h2 id="detail-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Revenue overview</h2>
+                  <input id="detail-rename-input" type="text" aria-label="Rename insight" class="hidden h-8 px-2.5 rounded border border-light-primary bg-light-surface text-title-md font-title text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                </div>
+                <p id="detail-description" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Six-month recurring revenue trajectory across completed enterprise and self-serve orders.
+                </p>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface">
+                    <i data-lucide="message-square" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                    <span id="detail-question">&#34;How has our revenue evolved over the last six months?&#34;</span>
+                  </span>
+                  <span id="detail-dates" class="font-label text-label-sm text-light-on-surface-variant">Saved Nov 28 · Last refreshed Today, 10:14 AM</span>
+                </div>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="flex flex-wrap items-center gap-2">
+                <a href="AnalysisWorkspace.html" class="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity">
+                  <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Continue analysis</span>
+                </a>
+                <a href="SqlStudio.html" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="code-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Open in SQL Studio</span>
+                </a>
+                <button type="button" id="detail-refresh-btn" class="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Refresh data</span>
+                </button>
+                <button type="button" id="detail-copy-sql-btn" class="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Copy SQL</span>
+                </button>
+                <button type="button" id="detail-rename-btn" class="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Rename insight</span>
+                </button>
+                <button type="button" id="detail-export-btn" class="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="download" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Export results</span>
+                </button>
+                <button type="button" id="detail-delete-btn" class="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-light-surface-container border border-light-outline-variant text-error font-label text-label-sm hover:bg-error-surface/50 transition-colors">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Inline Delete Confirmation -->
+            <div id="detail-delete-confirm" class="hidden rounded bg-error-surface border border-error/25 px-gutter-md py-2.5 items-center justify-between gap-gutter-md">
+              <span class="font-label text-label-md text-light-on-surface">Remove this insight from your Saved Insights library?</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="detail-delete-cancel" class="h-8 px-3 rounded bg-light-surface-container border border-light-outline-variant font-label text-label-sm text-light-on-surface">Cancel</button>
+                <button type="button" id="detail-delete-confirm-btn" class="h-8 px-3 rounded bg-error text-light-on-primary font-label text-label-sm">Confirm delete</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Two-Column Detail Content -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
+            <!-- Left 7 cols: Visualization, Key Metrics, AI Interpretation -->
+            <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+              <!-- Key Metrics -->
+              <div id="detail-metrics" class="grid grid-cols-3 gap-gutter-md"></div>
+
+              <!-- Visualization Card -->
+              <div class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] p-gutter-lg flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Visualization</span>
+                  <span id="detail-chart-subtitle" class="font-label text-label-sm text-light-on-surface-variant"></span>
+                </div>
+                <div id="detail-chart-canvas" class="w-full h-56 flex items-center justify-center"></div>
+              </div>
+
+              <!-- AI-Generated Business Interpretation -->
+              <div class="rounded-md bg-sage/45 border border-success/20 p-gutter-md flex flex-col gap-1.5">
+                <div class="flex items-center gap-1.5">
+                  <i data-lucide="sparkles" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">AI business interpretation</span>
+                </div>
+                <p id="detail-interpretation" class="font-body text-body-md text-light-on-surface text-balance"></p>
+              </div>
+            </div>
+
+            <!-- Right 5 cols: SQL, Results Table, Metadata -->
+            <div class="lg:col-span-5 flex flex-col gap-gutter-md">
+              <!-- Generated SQL -->
+              <div class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] overflow-hidden">
+                <div class="px-gutter-md py-2.5 border-b border-light-outline-variant bg-light-surface-container-low/50 flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Generated SQL</span>
+                  <span id="detail-exec-meta" class="font-label text-label-sm text-light-on-surface-variant">0.42s · 6 rows</span>
+                </div>
+                <pre id="detail-sql" class="p-gutter-md font-code text-code-md leading-relaxed overflow-x-auto text-light-on-surface"></pre>
+              </div>
+
+              <!-- Results Table -->
+              <div class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] overflow-hidden">
+                <div class="px-gutter-md py-2.5 border-b border-light-outline-variant bg-light-surface-container-low/50 flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Results table</span>
+                  <span class="font-label text-label-sm text-light-on-surface-variant">Top rows</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                    <thead id="detail-table-head" class="border-b border-light-outline-variant bg-light-surface-container-low/30"></thead>
+                    <tbody id="detail-table-body" class="divide-y divide-light-outline-variant"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Data Sources & Execution Metadata -->
+              <div class="rounded-md bg-light-surface-container border border-light-outline-variant p-gutter-md flex items-center justify-between gap-gutter-sm">
+                <div>
+                  <span class="font-label text-label-sm text-light-on-surface-variant block">Tables referenced</span>
+                  <span id="detail-tables-used" class="font-code text-code-md text-light-on-surface">orders, customers</span>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-surface border border-success/25 font-label text-label-sm text-light-on-surface shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                  Validated SQL
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: EMPTY STATE -->
+        <section id="view-empty" class="hidden rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] py-16 px-gutter-xl flex-col items-center text-center gap-3">
+          <div class="w-12 h-12 rounded-full bg-powder-blue/60 border border-light-outline-variant/70 flex items-center justify-center">
+            <i data-lucide="bookmark" class="w-5 h-5 text-light-on-surface" aria-hidden="true"></i>
+          </div>
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+            Keep the insights that matter.
+          </h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant max-w-md">
+            Save useful findings from your analyses and revisit them whenever you need.
+          </p>
+          <a href="WorkspaceHome.html" class="mt-2 inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity">
+            <i data-lucide="sparkles" class="w-4 h-4" aria-hidden="true"></i>
+            <span>Start exploring</span>
+          </a>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const insights = [
+        {
+          id: 'rev',
+          title: 'Revenue overview',
+          description: 'Six-month recurring revenue trajectory across completed enterprise and self-serve orders.',
+          kpi: '$428,900 · +18.4% MoM',
+          source: 'Sales database',
+          savedDate: 'Saved Nov 28',
+          refreshedDate: 'Refreshed Today, 10:14 AM',
+          question: 'How has our revenue evolved over the last six months?',
+          chartSubtitle: 'Monthly revenue (USD)',
+          tables: 'orders',
+          execMeta: '0.42s · 6 rows',
+          interpretation: 'Enterprise renewals in October and November drove 64% of the six-month revenue acceleration, outpacing self-serve growth by 2.1x.',
+          metrics: [
+            { label: 'Total 6M revenue', value: '$428,900' },
+            { label: 'Monthly growth', value: '+18.4%' },
+            { label: 'Completed orders', value: '1,420' }
+          ],
+          sql: [
+            '<span class="text-info">SELECT</span> DATE_TRUNC(<span class="text-success">\'month\'</span>, order_date) <span class="text-info">AS</span> month,',
+            '       SUM(total_amount) <span class="text-info">AS</span> revenue',
+            '<span class="text-info">FROM</span>   orders',
+            '<span class="text-info">WHERE</span>  status = <span class="text-success">\'completed\'</span>',
+            '<span class="text-info">GROUP BY</span> 1 <span class="text-info">ORDER BY</span> 1 <span class="text-info">ASC</span>;'
+          ].join('\n'),
+          plainSql: "SELECT DATE_TRUNC('month', order_date) AS month,\n       SUM(total_amount) AS revenue\nFROM   orders\nWHERE  status = 'completed'\nGROUP BY 1 ORDER BY 1 ASC;",
+          columns: ['Month', 'Orders', 'Revenue'],
+          rows: [
+            ['Nov 2026', '284', '$86,200'],
+            ['Oct 2026', '261', '$79,400'],
+            ['Sep 2026', '238', '$71,800'],
+            ['Aug 2026', '219', '$67,100']
+          ],
+          previewSvg: `
+            <svg viewBox="0 0 280 120" class="w-full h-32" aria-label="Blue bar chart showing six-month revenue growth">
+              <line x1="16" y1="102" x2="264" y2="102" stroke="#E5E5E2" stroke-width="1"/>
+              <rect x="26" y="64" width="26" height="38" rx="4" fill="#D3E3FC"/>
+              <rect x="66" y="56" width="26" height="46" rx="4" fill="#D3E3FC"/>
+              <rect x="106" y="48" width="26" height="54" rx="4" fill="#A9C5F5"/>
+              <rect x="146" y="38" width="26" height="64" rx="4" fill="#82AAE9"/>
+              <rect x="186" y="28" width="26" height="74" rx="4" fill="#5177AF"/>
+              <rect x="226" y="18" width="26" height="84" rx="4" fill="#5177AF"/>
+            </svg>`,
+          detailSvg: `
+            <svg viewBox="0 0 460 180" class="w-full h-48" aria-label="Revenue overview bar chart">
+              <line x1="32" y1="150" x2="436" y2="150" stroke="#E5E5E2" stroke-width="1"/>
+              <rect x="48" y="92" width="44" height="58" rx="6" fill="#D3E3FC"/>
+              <rect x="112" y="80" width="44" height="70" rx="6" fill="#D3E3FC"/>
+              <rect x="176" y="68" width="44" height="82" rx="6" fill="#A9C5F5"/>
+              <rect x="240" y="54" width="44" height="96" rx="6" fill="#82AAE9"/>
+              <rect x="304" y="38" width="44" height="112" rx="6" fill="#5177AF"/>
+              <rect x="368" y="22" width="44" height="128" rx="6" fill="#5177AF"/>
+              <text x="70" y="168" text-anchor="middle" fill="#62656B" font-size="11">Jun</text>
+              <text x="134" y="168" text-anchor="middle" fill="#62656B" font-size="11">Jul</text>
+              <text x="198" y="168" text-anchor="middle" fill="#62656B" font-size="11">Aug</text>
+              <text x="262" y="168" text-anchor="middle" fill="#62656B" font-size="11">Sep</text>
+              <text x="326" y="168" text-anchor="middle" fill="#62656B" font-size="11">Oct</text>
+              <text x="390" y="168" text-anchor="middle" fill="#62656B" font-size="11">Nov</text>
+            </svg>`
+        },
+        {
+          id: 'cust',
+          title: 'Top customers',
+          description: 'Highest lifetime value enterprise accounts ranked by cumulative order spend.',
+          kpi: '$184,500 · Top 10 LTV',
+          source: 'Sales database',
+          savedDate: 'Saved Nov 26',
+          refreshedDate: 'Refreshed Yesterday, 4:28 PM',
+          question: 'Which customers generated the highest lifetime value?',
+          chartSubtitle: 'Cumulative LTV by account',
+          tables: 'customers, orders',
+          execMeta: '0.61s · 10 rows',
+          interpretation: 'Top 10 accounts average 4.3 expansion orders per year with a 98% retention rate over the past 18 months.',
+          metrics: [
+            { label: 'Top 10 LTV', value: '$184,500' },
+            { label: 'Lead account', value: '$31,400' },
+            { label: 'Avg retention', value: '98.0%' }
+          ],
+          sql: [
+            '<span class="text-info">SELECT</span> c.company_name,',
+            '       SUM(o.total_amount) <span class="text-info">AS</span> lifetime_value',
+            '<span class="text-info">FROM</span>   customers c',
+            '<span class="text-info">JOIN</span>   orders o <span class="text-info">ON</span> o.customer_id = c.customer_id',
+            '<span class="text-info">GROUP BY</span> c.company_name',
+            '<span class="text-info">ORDER BY</span> lifetime_value <span class="text-info">DESC LIMIT</span> 10;'
+          ].join('\n'),
+          plainSql: "SELECT c.company_name,\n       SUM(o.total_amount) AS lifetime_value\nFROM   customers c\nJOIN   orders o ON o.customer_id = c.customer_id\nGROUP BY c.company_name\nORDER BY lifetime_value DESC LIMIT 10;",
+          columns: ['Account', 'Orders', 'LTV'],
+          rows: [
+            ['Northstar Logistics', '14', '$31,400'],
+            ['Meridian Health', '11', '$26,800'],
+            ['Vanguard Retail', '10', '$22,150'],
+            ['Cobalt Systems', '9', '$19,900']
+          ],
+          previewSvg: `
+            <svg viewBox="0 0 280 120" class="w-full h-32" aria-label="Lavender horizontal bar chart of top customers">
+              <rect x="20" y="14" width="224" height="16" rx="4" fill="#9685B2"/>
+              <rect x="20" y="38" width="188" height="16" rx="4" fill="#B5A6CE"/>
+              <rect x="20" y="62" width="152" height="16" rx="4" fill="#D2C7E5"/>
+              <rect x="20" y="86" width="118" height="16" rx="4" fill="#E9E2F4"/>
+            </svg>`,
+          detailSvg: `
+            <svg viewBox="0 0 460 180" class="w-full h-48" aria-label="Top customers horizontal bar chart">
+              <text x="16" y="34" fill="#17191C" font-size="12">Northstar Logistics</text>
+              <rect x="148" y="20" width="276" height="20" rx="5" fill="#9685B2"/>
+              <text x="16" y="72" fill="#17191C" font-size="12">Meridian Health</text>
+              <rect x="148" y="58" width="232" height="20" rx="5" fill="#B5A6CE"/>
+              <text x="16" y="110" fill="#17191C" font-size="12">Vanguard Retail</text>
+              <rect x="148" y="96" width="190" height="20" rx="5" fill="#D2C7E5"/>
+              <text x="16" y="148" fill="#17191C" font-size="12">Cobalt Systems</text>
+              <rect x="148" y="134" width="154" height="20" rx="5" fill="#E9E2F4"/>
+            </svg>`
+        },
+        {
+          id: 'prod',
+          title: 'Product performance',
+          description: 'Gross margin and revenue share across active analytics and connector product lines.',
+          kpi: '72.4% avg margin',
+          source: 'Sales database',
+          savedDate: 'Saved Nov 22',
+          refreshedDate: 'Refreshed 3 days ago',
+          question: 'Which product lines deliver the strongest gross margins?',
+          chartSubtitle: 'Margin share by product family',
+          tables: 'products, order_items',
+          execMeta: '0.29s · 8 rows',
+          interpretation: 'Analytics Pro Seat (81.2% margin) and Enterprise Connector Pack (76.8% margin) contribute 71% of total gross profit.',
+          metrics: [
+            { label: 'Avg gross margin', value: '72.4%' },
+            { label: 'Top SKU margin', value: '81.2%' },
+            { label: 'Active SKUs', value: '8' }
+          ],
+          sql: [
+            '<span class="text-info">SELECT</span> p.product_name,',
+            '       ROUND((p.price - p.cost) / p.price * 100, 1) <span class="text-info">AS</span> margin_pct',
+            '<span class="text-info">FROM</span>   products p',
+            '<span class="text-info">ORDER BY</span> margin_pct <span class="text-info">DESC LIMIT</span> 8;'
+          ].join('\n'),
+          plainSql: "SELECT p.product_name,\n       ROUND((p.price - p.cost) / p.price * 100, 1) AS margin_pct\nFROM   products p\nORDER BY margin_pct DESC LIMIT 8;",
+          columns: ['Product', 'Share', 'Margin'],
+          rows: [
+            ['Analytics Pro Seat', '42%', '81.2%'],
+            ['Connector Pack', '29%', '76.8%'],
+            ['Team Workspace', '18%', '68.5%'],
+            ['Starter Add-on', '11%', '63.1%']
+          ],
+          previewSvg: `
+            <svg viewBox="0 0 280 120" class="w-full h-32" aria-label="Peach and pastel donut chart of product performance">
+              <circle cx="96" cy="60" r="38" fill="none" stroke="#FBE1D1" stroke-width="18"/>
+              <circle cx="96" cy="60" r="38" fill="none" stroke="#C88C68" stroke-width="18" stroke-dasharray="102 138" stroke-dashoffset="0"/>
+              <circle cx="96" cy="60" r="38" fill="none" stroke="#D3E3FC" stroke-width="18" stroke-dasharray="68 172" stroke-dashoffset="-102"/>
+              <circle cx="96" cy="60" r="38" fill="none" stroke="#DCEBDD" stroke-width="18" stroke-dasharray="44 196" stroke-dashoffset="-170"/>
+              <rect x="164" y="34" width="10" height="10" rx="2" fill="#C88C68"/><text x="180" y="43" fill="#62656B" font-size="11">Analytics Pro</text>
+              <rect x="164" y="54" width="10" height="10" rx="2" fill="#D3E3FC"/><text x="180" y="63" fill="#62656B" font-size="11">Connectors</text>
+              <rect x="164" y="74" width="10" height="10" rx="2" fill="#DCEBDD"/><text x="180" y="83" fill="#62656B" font-size="11">Team Plan</text>
+            </svg>`,
+          detailSvg: `
+            <svg viewBox="0 0 460 180" class="w-full h-48" aria-label="Product performance donut chart">
+              <circle cx="150" cy="90" r="56" fill="none" stroke="#FBE1D1" stroke-width="24"/>
+              <circle cx="150" cy="90" r="56" fill="none" stroke="#C88C68" stroke-width="24" stroke-dasharray="148 204" stroke-dashoffset="0"/>
+              <circle cx="150" cy="90" r="56" fill="none" stroke="#D3E3FC" stroke-width="24" stroke-dasharray="102 250" stroke-dashoffset="-148"/>
+              <circle cx="150" cy="90" r="56" fill="none" stroke="#DCEBDD" stroke-width="24" stroke-dasharray="64 288" stroke-dashoffset="-250"/>
+              <text x="150" y="95" text-anchor="middle" fill="#17191C" font-size="14" font-weight="500">72.4%</text>
+              <rect x="260" y="48" width="12" height="12" rx="3" fill="#C88C68"/><text x="280" y="58" fill="#17191C" font-size="12">Analytics Pro Seat (42%)</text>
+              <rect x="260" y="76" width="12" height="12" rx="3" fill="#D3E3FC"/><text x="280" y="86" fill="#17191C" font-size="12">Connector Pack (29%)</text>
+              <rect x="260" y="104" width="12" height="12" rx="3" fill="#DCEBDD"/><text x="280" y="114" fill="#17191C" font-size="12">Team Workspace (18%)</text>
+              <rect x="260" y="132" width="12" height="12" rx="3" fill="#FBE1D1"/><text x="280" y="142" fill="#17191C" font-size="12">Starter Add-on (11%)</text>
+            </svg>`
+        }
+      ];
+
+      let activeId = 'rev';
+      let layoutMode = 'grid';
+      let isRefreshed = false;
+
+      const container = document.getElementById('insights-container');
+      const searchInput = document.getElementById('insight-search');
+      const sourceFilter = document.getElementById('insight-source-filter');
+      const sortSelect = document.getElementById('insight-sort');
+
+      function setPageMode(mode) {
+        const views = {
+          library: document.getElementById('view-library'),
+          detail: document.getElementById('view-detail'),
+          empty: document.getElementById('view-empty')
+        };
+        Object.entries(views).forEach(([k, el]) => {
+          if (k === mode) {
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+          } else {
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+          }
+        });
+        document.querySelectorAll('[data-page-mode]').forEach((btn) => {
+          const active = btn.getAttribute('data-page-mode') === mode;
+          btn.className = active
+            ? 'px-2.5 py-1 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm transition-colors'
+            : 'px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors';
+        });
+      }
+
+      function renderLibrary() {
+        const term = searchInput.value.trim().toLowerCase();
+        const src = sourceFilter.value;
+        const sort = sortSelect.value;
+
+        let list = insights.filter((item) => {
+          const matchesTerm = !term || item.title.toLowerCase().includes(term) || item.description.toLowerCase().includes(term);
+          const matchesSrc = src === 'all' || item.source === src;
+          return matchesTerm && matchesSrc;
+        });
+
+        if (sort === 'title') {
+          list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+        }
+
+        if (list.length === 0) {
+          setPageMode('empty');
+          return;
+        }
+
+        if (layoutMode === 'grid') {
+          container.className = 'grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg';
+          container.innerHTML = list.map((item) => `
+            <article class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] p-gutter-lg flex flex-col justify-between gap-gutter-md hover:border-light-outline transition-colors">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="rounded bg-light-surface-container-low/55 border border-light-outline-variant/60 p-3 flex items-center justify-center">
+                  ${item.previewSvg}
+                </div>
+                <div class="flex items-start justify-between gap-2 pt-1">
+                  <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">${item.title}</h2>
+                  <button type="button" aria-label="More actions for ${item.title}" class="w-7 h-7 rounded hover:bg-light-surface-container-low inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface shrink-0">
+                    <i data-lucide="more-horizontal" class="w-4 h-4" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-balance">${item.description}</p>
+              </div>
+
+              <div class="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/70">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface">${item.kpi}</span>
+                  <span class="font-label text-label-sm text-light-on-surface-variant">${item.savedDate}</span>
+                </div>
+                <button type="button" data-open-id="${item.id}" class="w-full h-9 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-1.5">
+                  <span>Open insight</span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                </button>
+              </div>
+            </article>
+          `).join('');
+        } else {
+          container.className = 'flex flex-col gap-gutter-sm';
+          container.innerHTML = list.map((item) => `
+            <article class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0 flex-1">
+                <div class="w-28 h-16 rounded bg-light-surface-container-low/55 border border-light-outline-variant/60 p-1.5 shrink-0 flex items-center justify-center">
+                  ${item.previewSvg}
+                </div>
+                <div class="min-w-0">
+                  <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">${item.title}</h2>
+                  <p class="font-body text-label-md text-light-on-surface-variant truncate">${item.description}</p>
+                  <div class="flex items-center gap-3 mt-1">
+                    <span class="font-label text-label-sm text-light-on-surface">${item.kpi}</span>
+                    <span class="font-label text-label-sm text-light-on-surface-variant">${item.savedDate} · ${item.refreshedDate}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" data-open-id="${item.id}" class="h-8 px-4 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-90 transition-opacity">Open insight</button>
+              </div>
+            </article>
+          `).join('');
+        }
+
+        container.querySelectorAll('[data-open-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeId = btn.getAttribute('data-open-id');
+            isRefreshed = false;
+            renderDetail(insights.find((x) => x.id === activeId));
+            setPageMode('detail');
+          });
+        });
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderDetail(item) {
+        if (!item) return;
+        document.getElementById('detail-title').textContent = item.title;
+        document.getElementById('detail-description').textContent = item.description;
+        document.getElementById('detail-question').textContent = '"' + item.question + '"';
+        document.getElementById('detail-source-name').textContent = item.source;
+        document.getElementById('detail-dates').textContent = isRefreshed
+          ? item.savedDate + ' · Refreshed live just now'
+          : item.savedDate + ' · ' + item.refreshedDate;
+        document.getElementById('detail-snapshot-label').textContent = isRefreshed
+          ? 'Refreshed live · Just now'
+          : 'Saved snapshot · ' + item.savedDate.replace('Saved ', '');
+
+        document.getElementById('detail-chart-subtitle').textContent = item.chartSubtitle;
+        document.getElementById('detail-chart-canvas').innerHTML = item.detailSvg;
+        document.getElementById('detail-interpretation').textContent = item.interpretation;
+        document.getElementById('detail-sql').innerHTML = item.sql;
+        document.getElementById('detail-exec-meta').textContent = item.execMeta;
+        document.getElementById('detail-tables-used').textContent = item.tables;
+
+        document.getElementById('detail-metrics').innerHTML = item.metrics.map((m) => `
+          <div class="rounded-md bg-light-surface-container border border-light-outline-variant p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant block">${m.label}</span>
+            <span class="font-title text-title-lg text-light-on-surface tabular-nums">${m.value}</span>
+          </div>
+        `).join('');
+
+        document.getElementById('detail-table-head').innerHTML = `
+          <tr>${item.columns.map((c) => `<th scope="col" class="py-2 px-3 font-label text-label-sm text-light-on-surface-variant">${c}</th>`).join('')}</tr>
+        `;
+        document.getElementById('detail-table-body').innerHTML = item.rows.map((r) => `
+          <tr>${r.map((cell, idx) => `<td class="py-2 px-3 font-body text-label-md ${idx === 0 ? 'text-light-on-surface font-medium' : 'text-light-on-surface-variant tabular-nums'}">${cell}</td>`).join('')}</tr>
+        `).join('');
+
+        document.getElementById('detail-delete-confirm').classList.add('hidden');
+        document.getElementById('detail-delete-confirm').classList.remove('flex');
+      }
+
+      document.getElementById('dismiss-intro-btn').addEventListener('click', () => {
+        document.getElementById('intro-banner').classList.add('hidden');
+      });
+
+      document.querySelectorAll('[data-page-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.getAttribute('data-page-mode');
+          if (mode === 'detail') renderDetail(insights.find((x) => x.id === activeId) || insights[0]);
+          setPageMode(mode);
+        });
+      });
+
+      document.getElementById('layout-grid-btn').addEventListener('click', () => {
+        layoutMode = 'grid';
+        document.getElementById('layout-grid-btn').className = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm';
+        document.getElementById('layout-list-btn').className = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm';
+        renderLibrary();
+      });
+
+      document.getElementById('layout-list-btn').addEventListener('click', () => {
+        layoutMode = 'list';
+        document.getElementById('layout-list-btn').className = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm';
+        document.getElementById('layout-grid-btn').className = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm';
+        renderLibrary();
+      });
+
+      [searchInput, sourceFilter, sortSelect].forEach((el) => {
+        el.addEventListener('input', renderLibrary);
+        el.addEventListener('change', renderLibrary);
+      });
+
+      document.getElementById('back-to-library-btn').addEventListener('click', () => {
+        setPageMode('library');
+        renderLibrary();
+      });
+
+      document.getElementById('detail-refresh-btn').addEventListener('click', () => {
+        isRefreshed = true;
+        renderDetail(insights.find((x) => x.id === activeId));
+      });
+
+      document.getElementById('detail-copy-sql-btn').addEventListener('click', (e) => {
+        const item = insights.find((x) => x.id === activeId);
+        if (item && navigator.clipboard) navigator.clipboard.writeText(item.plainSql).catch(() => {});
+        const label = e.currentTarget.querySelector('span');
+        label.textContent = 'Copied';
+        setTimeout(() => { label.textContent = 'Copy SQL'; }, 1400);
+      });
+
+      document.getElementById('detail-export-btn').addEventListener('click', (e) => {
+        const label = e.currentTarget.querySelector('span');
+        label.textContent = 'Exported CSV';
+        setTimeout(() => { label.textContent = 'Export results'; }, 1400);
+      });
+
+      const titleEl = document.getElementById('detail-title');
+      const renameInput = document.getElementById('detail-rename-input');
+      document.getElementById('detail-rename-btn').addEventListener('click', () => {
+        const item = insights.find((x) => x.id === activeId);
+        if (!item) return;
+        renameInput.value = item.title;
+        titleEl.classList.add('hidden');
+        renameInput.classList.remove('hidden');
+        renameInput.focus();
+      });
+      renameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') renameInput.blur();
+      });
+      renameInput.addEventListener('blur', () => {
+        const item = insights.find((x) => x.id === activeId);
+        if (item && renameInput.value.trim()) {
+          item.title = renameInput.value.trim();
+          titleEl.textContent = item.title;
+        }
+        renameInput.classList.add('hidden');
+        titleEl.classList.remove('hidden');
+      });
+
+      document.getElementById('detail-delete-btn').addEventListener('click', () => {
+        const bar = document.getElementById('detail-delete-confirm');
+        bar.classList.remove('hidden');
+        bar.classList.add('flex');
+      });
+
+      document.getElementById('detail-delete-cancel').addEventListener('click', () => {
+        const bar = document.getElementById('detail-delete-confirm');
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+      });
+
+      document.getElementById('detail-delete-confirm-btn').addEventListener('click', () => {
+        const idx = insights.findIndex((x) => x.id === activeId);
+        if (idx !== -1) insights.splice(idx, 1);
+        if (insights.length === 0) {
+          setPageMode('empty');
+        } else {
+          activeId = insights[0].id;
+          setPageMode('library');
+          renderLibrary();
+        }
+      });
+
+      renderLibrary();
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "projectId": "9538267694280435357",
+  "screenId": "node_13874227780729681672",
+  "title": "Text-to-SQL — Query History",
+  "deviceType": "DESKTOP",
+  "width": 1440,
+  "height": 1164,
+  "stitchScreen": "projects/9538267694280435357/screens/node_13874227780729681672",
+  "stitchHtmlFile": "projects/9538267694280435357/files/node_13874227780729681672",
+  "stitchScreenshotFile": null,
+  "intendedRoute": "proposed /history",
+  "retrievedAt": "2026-12-03T09:32:08.980Z",
+  "notes": [
+    "Stitch did not expose a source screenshot file for this screen.",
+    "reference.png is a local browser rendering of the preserved Stitch HTML, not an original Stitch screenshot."
+  ]
+}

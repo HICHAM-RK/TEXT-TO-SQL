@@ -1,0 +1,13 @@
+{
+  "externalUrls": [
+    "https://cdn.tailwindcss.com?plugins=forms,container-queries",
+    "https://fonts.googleapis.com",
+    "https://fonts.gstatic.com",
+    "https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Geist:wght@400..600&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&display=swap",
+    "https://unpkg.com/lucide@latest"
+  ],
+  "inlineSvgCount": 2,
+  "dataImageCount": 0,
+  "sourceScreenshotAvailable": false,
+  "htmlAvailable": true
+}

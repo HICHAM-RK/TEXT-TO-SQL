@@ -19,7 +19,7 @@ import {
 
 import {QueryArtifactPanel} from './QueryArtifactPanel';
 import type {ProgressEvent, ReviewedQueryResponse} from './api';
-import {LandingPage} from './LandingPage';
+import {StitchLandingPage as LandingPage} from './stitch/StitchLandingPage';
 import type {ArtifactView} from './QueryArtifactPanel';
 import {QueryConversation} from './QueryConversation';
 import {QuestionComposer} from './QuestionComposer';
@@ -102,7 +102,13 @@ export default function App() {
           label="Product navigation"
           heading={
             <TopNavHeading
-              heading="Your workspace"
+              heading={
+                route === '#sources'
+                  ? 'Data source'
+                  : journey.query == null
+                    ? 'New analysis'
+                    : 'Analysis review'
+              }
               logo={<Icon icon={ShieldCheckIcon} size="md" />}
             />
           }

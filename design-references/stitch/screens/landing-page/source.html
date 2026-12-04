@@ -1,0 +1,954 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Text-to-SQL — Your data. In your own words.</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31642d4d2afea23a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink': '#17191C',
+        'paper': '#FAFAF8',
+        'stone': '#F2F2EF',
+        'muted-foreground': '#62656B',
+        'border': '#E5E5E2',
+        'border-control': '#898B90',
+        'peach': '#FBE1D1',
+        'powder-blue': '#D3E3FC',
+        'sage': '#DCEBDD',
+        'butter': '#F6EDCF',
+        'lilac': '#E9E2F4',
+        'rose': '#F4DDE0',
+        'success': '#28784F',
+        'success-surface': '#EAF5EE',
+        'warning': '#956017',
+        'warning-surface': '#FBF2DB',
+        'error': '#B64242',
+        'error-surface': '#FBECEC',
+        'info': '#245ABD',
+        'info-surface': '#EDF3FD',
+        'focus': '#2F6FE5',
+        'chart-1': '#5177AF',
+        'chart-2': '#C88C68',
+        'chart-3': '#71977D',
+        'chart-4': '#9685B2',
+        'chart-5': '#C1A35D',
+        'chart-6': '#C17D89',
+        'light-primary': '#17191C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#34363A',
+        'light-primary-active': '#08090A',
+        'light-secondary': '#F2F2EF',
+        'light-on-secondary': '#17191C',
+        'light-surface': '#FAFAF8',
+        'light-on-surface': '#17191C',
+        'light-surface-container': '#FFFFFF',
+        'light-on-surface-container': '#17191C',
+        'light-surface-container-low': '#F2F2EF',
+        'light-on-surface-variant': '#62656B',
+        'light-outline': '#898B90',
+        'light-outline-variant': '#E5E5E2',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '96px',
+        'page-margin': '64px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'code': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['80px', { lineHeight: '84px', letterSpacing: '-2.4px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.4px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '35px', letterSpacing: '-0.6px', fontWeight: '400' }],
+        'headline-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '400' }],
+        'headline-md-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'headline-sm': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'code-md': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-hover': '180ms',
+        'surface-enter': '250ms',
+        'scroll-reveal': '500ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-hover': '0ms',
+        'surface-enter': '0ms',
+        'scroll-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'card-hover': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'scroll-reveal': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Geist:wght@400..600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>
+    .hero-atmosphere {
+      background:
+        radial-gradient(ellipse 60% 55% at 15% 18%, #D3E3FC 0%, transparent 62%),
+        radial-gradient(ellipse 55% 50% at 88% 22%, #FBE1D1 0%, transparent 60%),
+        radial-gradient(ellipse 45% 40% at 52% 48%, #E9E2F4 0%, transparent 65%),
+        #FAFAF8;
+    }
+    .cta-atmosphere {
+      background:
+        radial-gradient(ellipse 55% 85% at 18% 50%, #E9E2F4 0%, transparent 70%),
+        radial-gradient(ellipse 50% 80% at 50% 35%, #D3E3FC 0%, transparent 70%),
+        radial-gradient(ellipse 55% 85% at 85% 55%, #FBE1D1 0%, transparent 70%),
+        #FAFAF8;
+    }
+    .grain-overlay {
+      background-image: repeating-radial-gradient(circle at 0 0, rgb(23 25 28 / 2.2%) 0, rgb(23 25 28 / 2.2%) 1px, transparent 1px, transparent 4px);
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-powder-blue selection:text-light-on-surface">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- SECTION 1: HERO + TOP NAVIGATION -->
+    <section class="relative overflow-hidden hero-atmosphere pt-gutter-lg pb-section">
+      <div class="pointer-events-none absolute inset-0 grain-overlay opacity-60" aria-hidden="true"></div>
+
+      <!-- Top Navigation -->
+      <header class="relative z-10 max-w-7xl mx-auto px-page-margin flex items-center justify-between h-14">
+        <a href="#" class="inline-flex items-center gap-gutter-sm text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+          <svg class="w-6 h-6 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-xl">
+          <a href="#product" data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface hover:text-light-on-surface-variant transition-colors duration-state-change">Product</a>
+          <a href="#how-it-works" data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface hover:text-light-on-surface-variant transition-colors duration-state-change">How it works</a>
+          <a href="#trust" data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface hover:text-light-on-surface-variant transition-colors duration-state-change">Resources</a>
+        </nav>
+
+        <!-- COMPONENT: button-primary -->
+        <a href="#demo" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover active:bg-light-primary-active transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Get started</span>
+          <i data-lucide="arrow-up-right" class="w-4 h-4" aria-hidden="true"></i>
+        </a>
+      </header>
+
+      <!-- Hero Copy & Floating Composition -->
+      <div class="relative z-10 max-w-7xl mx-auto px-page-margin pt-16">
+        <div class="relative max-w-3xl mx-auto text-center flex flex-col items-center gap-gutter-lg">
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+            Your data.<br>
+            <em class="italic">In your own words.</em>
+          </h1>
+
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant max-w-xl text-pretty">
+            Ask questions, explore your database and turn raw data into meaningful insights. No SQL required.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center gap-gutter-md pt-gutter-xs">
+            <!-- COMPONENT: button-primary -->
+            <a href="#demo" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover active:bg-light-primary-active transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Start exploring</span>
+              <i data-lucide="arrow-up-right" class="w-4 h-4" aria-hidden="true"></i>
+            </a>
+
+            <!-- COMPONENT: button-tertiary -->
+            <a href="#demo" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-transparent text-light-on-surface hover:bg-light-surface-container/60 transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">View live demo</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Floating Metric Cards & Central Product Preview -->
+        <div class="relative mt-14 max-w-5xl mx-auto">
+
+          <!-- Floating Card Left: Revenue growth -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hidden lg:block absolute -left-8 -top-36 w-52 bg-light-surface-container/95 border border-light-outline-variant rounded-md p-gutter-md shadow-[0_12px_40px_rgb(23_25_28_/_10%)] -rotate-3 z-20">
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant mb-1">Revenue growth</p>
+            <p data-design-text-token="headline-sm" class="font-title text-headline-sm text-light-on-surface tabular-nums mb-gutter-sm">+24.8%</p>
+            <svg viewBox="0 0 160 44" class="w-full h-10 text-info" fill="none" aria-hidden="true">
+              <path d="M4 38 L34 26 L56 30 L88 18 L114 21 L156 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <path d="M4 38 L34 26 L56 30 L88 18 L114 21 L156 6 L156 44 L4 44 Z" fill="currentColor" fill-opacity="0.08"></path>
+            </svg>
+          </article>
+
+          <!-- Floating Card Top-Right: Data source -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hidden lg:block absolute -right-4 -top-32 w-52 bg-light-surface-container/95 border border-light-outline-variant rounded-md p-gutter-md shadow-[0_12px_40px_rgb(23_25_28_/_10%)] rotate-3 z-20">
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant mb-1.5">Data source</p>
+            <div class="flex items-center gap-gutter-sm mb-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">PostgreSQL</span>
+            </div>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Connected</p>
+          </article>
+
+          <!-- Floating Card Mid-Right: Active customers -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hidden lg:block absolute -right-16 top-20 w-52 bg-light-surface-container/95 border border-light-outline-variant rounded-md p-gutter-md shadow-[0_12px_40px_rgb(23_25_28_/_10%)] -rotate-2 z-20">
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant mb-1">Active customers</p>
+            <div class="flex items-end justify-between gap-gutter-sm">
+              <div>
+                <p data-design-text-token="headline-sm" class="font-title text-headline-sm text-light-on-surface tabular-nums">12,482</p>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-success mt-1 tabular-nums">↑ +8.2%</p>
+              </div>
+              <div class="flex items-end gap-1.5 h-10" aria-hidden="true">
+                <span class="w-2.5 h-4 rounded-t-sm bg-chart-2/35"></span>
+                <span class="w-2.5 h-5 rounded-t-sm bg-chart-2/50"></span>
+                <span class="w-2.5 h-7 rounded-t-sm bg-chart-2/75"></span>
+                <span class="w-2.5 h-10 rounded-t-sm bg-chart-2"></span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Central Analytics Workspace Preview -->
+          <div class="relative z-10 max-w-4xl mx-auto bg-light-surface-container border border-light-outline-variant rounded-lg shadow-[0_12px_40px_rgb(23_25_28_/_10%)] overflow-hidden">
+            <div class="grid grid-cols-1 md:grid-cols-12">
+
+              <!-- Mockup Sidebar -->
+              <aside class="md:col-span-3 bg-light-surface border-b md:border-b-0 md:border-r border-light-outline-variant p-gutter-md flex flex-col justify-between gap-gutter-lg">
+                <div class="flex flex-col gap-gutter-md">
+                  <div class="flex items-center gap-1.5" aria-hidden="true">
+                    <span class="w-2.5 h-2.5 rounded-full bg-error/80"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-warning/70"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-success/80"></span>
+                  </div>
+
+                  <div class="flex items-center gap-gutter-sm pt-1">
+                    <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9.5"></circle>
+                      <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Text-to-SQL</span>
+                  </div>
+
+                  <div class="inline-flex items-center gap-gutter-sm px-3 py-2 rounded bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)]">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 text-light-on-surface" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">New analysis</span>
+                  </div>
+
+                  <ul class="flex flex-col gap-1 pt-1">
+                    <li class="flex items-center gap-gutter-sm px-2.5 py-1.5 rounded bg-light-surface-container-low text-light-on-surface">
+                      <i data-lucide="home" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+                    </li>
+                    <li class="flex items-center gap-gutter-sm px-2.5 py-1.5 rounded text-light-on-surface-variant">
+                      <i data-lucide="database" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Data sources</span>
+                    </li>
+                    <li class="flex items-center gap-gutter-sm px-2.5 py-1.5 rounded text-light-on-surface-variant">
+                      <i data-lucide="git-branch" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Schema explorer</span>
+                    </li>
+                    <li class="flex items-center gap-gutter-sm px-2.5 py-1.5 rounded text-light-on-surface-variant">
+                      <i data-lucide="history" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Query history</span>
+                    </li>
+                    <li class="flex items-center gap-gutter-sm px-2.5 py-1.5 rounded text-light-on-surface-variant">
+                      <i data-lucide="bookmark" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Saved insights</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm px-2.5 py-1.5 text-light-on-surface-variant border-t border-light-outline-variant pt-gutter-sm">
+                  <i data-lucide="settings" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+                </div>
+              </aside>
+
+              <!-- Mockup Main Analysis Workspace -->
+              <div class="md:col-span-9 p-gutter-lg flex flex-col gap-gutter-md bg-light-surface-container">
+                <div class="flex items-center justify-end gap-gutter-md">
+                  <div class="inline-flex items-center gap-gutter-sm px-3 py-1.5 rounded-full bg-light-surface border border-light-outline-variant">
+                    <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Sales database</span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  </div>
+                  <span data-design-text-token="label-sm" class="w-7 h-7 rounded-full bg-light-surface-container-low border border-light-outline-variant inline-flex items-center justify-center font-label text-label-sm text-light-on-surface">A</span>
+                </div>
+
+                <!-- User Prompt Bubble -->
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-7 h-7 rounded-full bg-light-surface-container-low inline-flex items-center justify-center text-light-on-surface-variant" aria-hidden="true">
+                    <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <div class="px-4 py-2 rounded-full bg-light-surface-container-low">
+                    <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">How has our revenue evolved over the last six months?</p>
+                  </div>
+                </div>
+
+                <!-- AI Answer Summary -->
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-7 h-7 rounded-full bg-info-surface inline-flex items-center justify-center text-info" aria-hidden="true">
+                    <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Revenue increased by 24.8% over the last six months.</p>
+                </div>
+
+                <!-- Monthly Revenue Chart Card -->
+                <div class="bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-md">
+                  <div class="flex items-center justify-between mb-gutter-md">
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Monthly revenue</span>
+                    <div class="flex items-center gap-gutter-sm">
+                      <span data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface tabular-nums">€284.6k</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm px-2 py-0.5 rounded-full bg-success-surface text-light-on-surface border border-success/25 tabular-nums">+24.8%</span>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-12 gap-gutter-sm items-end h-32 pt-2">
+                    <div class="col-span-2 flex flex-col justify-between h-full text-right pr-2 text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">300k</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">200k</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">100k</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">0</span>
+                    </div>
+                    <div class="col-span-10 grid grid-cols-6 gap-gutter-md items-end h-full border-b border-light-outline-variant pb-1">
+                      <div class="h-12 bg-powder-blue rounded-t-sm"></div>
+                      <div class="h-14 bg-powder-blue rounded-t-sm"></div>
+                      <div class="h-16 bg-powder-blue rounded-t-sm"></div>
+                      <div class="h-20 bg-powder-blue rounded-t-sm"></div>
+                      <div class="h-24 bg-powder-blue rounded-t-sm"></div>
+                      <div class="h-28 bg-chart-1 rounded-t-sm"></div>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-12 gap-gutter-sm pt-2">
+                    <div class="col-span-2"></div>
+                    <div class="col-span-10 grid grid-cols-6 gap-gutter-md text-center text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Jan</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Feb</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Mar</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Apr</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">May</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Jun</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Follow-up Composer -->
+                <div class="flex items-center justify-between h-11 px-4 rounded-full bg-light-surface border border-light-outline-variant">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Ask a follow-up question...</span>
+                  <span class="w-7 h-7 rounded-full bg-light-primary text-light-on-primary inline-flex items-center justify-center" aria-hidden="true">
+                    <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                  </span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: PRODUCT INTRODUCTION -->
+    <section id="product" class="py-20 px-page-margin max-w-6xl mx-auto text-center">
+      <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface mb-gutter-md text-balance">
+        An AI data analyst for your database.
+      </h2>
+      <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant max-w-2xl mx-auto mb-gutter-xl text-pretty">
+        Turn natural language questions into accurate SQL, visual insights and business answers across your existing data.
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-x-gutter-xl gap-y-gutter-md pt-gutter-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Works with your data</span>
+        <span class="h-4 w-px bg-light-outline-variant hidden sm:inline-block" aria-hidden="true"></span>
+
+        <div class="inline-flex items-center gap-2 text-light-on-surface">
+          <svg class="w-5 h-5 text-chart-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <ellipse cx="12" cy="6" rx="7" ry="3"></ellipse>
+            <path d="M5 6v12c0 1.66 3.13 3 7 3s7-1.34 7-3V6"></path>
+            <path d="M5 12c0 1.66 3.13 3 7 3s7-1.34 7-3"></path>
+          </svg>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">PostgreSQL</span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 text-light-on-surface">
+          <svg class="w-5 h-5 text-chart-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path d="M4 16c3-7 8-10 14-8-2 3-1 6 2 8-4 1-7-1-9-3-2 2-4 3-7 3z" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">MySQL</span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 text-light-on-surface">
+          <i data-lucide="snowflake" class="w-5 h-5 text-info" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Snowflake</span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 text-light-on-surface">
+          <svg class="w-5 h-5 text-chart-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="11" cy="11" r="6"></circle>
+            <path d="M16 16l4 4" stroke-linecap="round"></path>
+            <path d="M9 12V9m2 3V8m2 4v-2" stroke-linecap="round"></path>
+          </svg>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">BigQuery</span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 text-light-on-surface">
+          <i data-lucide="layers" class="w-5 h-5 text-chart-2" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Databricks</span>
+        </div>
+
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">and more</span>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CORE CAPABILITIES -->
+    <section class="py-10 px-page-margin max-w-7xl mx-auto w-full">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+
+        <!-- Card 1: Ask naturally (Powder Blue) -->
+        <!-- COMPONENT: card-filled-blue -->
+        <article data-component-id="card-filled-blue" data-component-type="card" data-component-variant="filled" class="h-full bg-powder-blue/60 rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+          <div>
+            <i data-lucide="message-square" class="w-6 h-6 text-info mb-gutter-md" aria-hidden="true"></i>
+            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile text-light-on-surface mb-gutter-sm">Ask naturally.</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              Get answers to data questions in plain English, no SQL needed.
+            </p>
+          </div>
+
+          <div class="bg-light-surface-container rounded-full px-4 py-2.5 flex items-center justify-between gap-gutter-sm shadow-[0_4px_16px_rgb(23_25_28_/_7%)]">
+            <div class="flex items-center gap-gutter-sm">
+              <i data-lucide="search" class="w-4 h-4 text-light-on-surface-variant" aria-hidden="true"></i>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Top products by revenue?</span>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-light-primary text-light-on-primary inline-flex items-center justify-center shrink-0" aria-hidden="true">
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </span>
+          </div>
+        </article>
+
+        <!-- Card 2: Explore visually (Peach) -->
+        <!-- COMPONENT: card-filled-peach -->
+        <article data-component-id="card-filled-peach" data-component-type="card" data-component-variant="filled" class="h-full bg-peach/65 rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+          <div>
+            <i data-lucide="bar-chart-2" class="w-6 h-6 text-chart-2 mb-gutter-md" aria-hidden="true"></i>
+            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile text-light-on-surface mb-gutter-sm">Explore visually.</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              Turn results into clear, interactive charts and tables in seconds.
+            </p>
+          </div>
+
+          <div class="flex items-end gap-2 h-20 pt-2" aria-hidden="true">
+            <div class="flex-1 h-7 bg-chart-2/30 rounded-t-sm"></div>
+            <div class="flex-1 h-9 bg-chart-2/40 rounded-t-sm"></div>
+            <div class="flex-1 h-8 bg-chart-2/45 rounded-t-sm"></div>
+            <div class="flex-1 h-12 bg-chart-2/60 rounded-t-sm"></div>
+            <div class="flex-1 h-14 bg-chart-2/75 rounded-t-sm"></div>
+            <div class="flex-1 h-12 bg-chart-2/80 rounded-t-sm"></div>
+            <div class="flex-1 h-16 bg-chart-2 rounded-t-sm"></div>
+          </div>
+        </article>
+
+        <!-- Card 3: Understand confidently (Lilac) -->
+        <!-- COMPONENT: card-filled-lilac -->
+        <article data-component-id="card-filled-lilac" data-component-type="card" data-component-variant="filled" class="h-full bg-lilac/75 rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+          <div>
+            <i data-lucide="sparkles" class="w-6 h-6 text-chart-4 mb-gutter-md" aria-hidden="true"></i>
+            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile text-light-on-surface mb-gutter-sm">Understand confidently.</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              See the SQL, data sources and reasoning behind every answer.
+            </p>
+          </div>
+
+          <pre class="bg-light-surface-container rounded-md p-gutter-md font-code text-code-md text-light-on-surface shadow-[0_4px_16px_rgb(23_25_28_/_7%)] overflow-x-auto"><code><span class="text-light-on-surface-variant select-none mr-3">1</span><span class="text-info">SELECT</span> product, revenue
+<span class="text-light-on-surface-variant select-none mr-3">2</span><span class="text-info">FROM</span> sales
+<span class="text-light-on-surface-variant select-none mr-3">3</span><span class="text-info">ORDER BY</span> revenue <span class="text-info">DESC</span>;</code></pre>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- SECTION 4: INTERACTIVE DEMONSTRATION -->
+    <section id="demo" class="py-20 px-page-margin max-w-7xl mx-auto w-full">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+        <!-- Left Stepper -->
+        <div class="lg:col-span-4 flex flex-col gap-gutter-md">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Interactive demo</span>
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface text-balance">
+            From a question to a business insight.
+          </h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+            See how a simple question becomes SQL, a visualization and a clear takeaway.
+          </p>
+
+          <ol class="flex flex-col gap-gutter-md pt-gutter-sm" id="demo-stepper">
+            <li>
+              <button type="button" data-step="answer" class="demo-step-btn flex items-center gap-gutter-md w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+                <span data-design-text-token="label-md" class="step-badge w-8 h-8 rounded-full bg-lilac text-light-on-surface border border-chart-4/40 inline-flex items-center justify-center font-label text-label-md shrink-0">1</span>
+                <span data-design-text-token="label-lg" class="step-label font-label text-label-lg text-light-on-surface">Ask a question</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-step="sql" class="demo-step-btn flex items-center gap-gutter-md w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+                <span data-design-text-token="label-md" class="step-badge w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface-variant inline-flex items-center justify-center font-label text-label-md shrink-0">2</span>
+                <span data-design-text-token="label-lg" class="step-label font-label text-label-lg text-light-on-surface-variant">See the SQL</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-step="results" class="demo-step-btn flex items-center gap-gutter-md w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+                <span data-design-text-token="label-md" class="step-badge w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface-variant inline-flex items-center justify-center font-label text-label-md shrink-0">3</span>
+                <span data-design-text-token="label-lg" class="step-label font-label text-label-lg text-light-on-surface-variant">Get the insight</span>
+              </button>
+            </li>
+          </ol>
+        </div>
+
+        <!-- Right Interactive Card -->
+        <div class="lg:col-span-8">
+          <div class="bg-light-surface-container border border-light-outline-variant rounded-lg p-gutter-lg shadow-[0_12px_40px_rgb(23_25_28_/_10%)] flex flex-col gap-gutter-md">
+
+            <!-- Sample Data & Question Header -->
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lilac text-light-on-surface">
+                <i data-lucide="database" class="w-3.5 h-3.5 text-chart-4" aria-hidden="true"></i>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Sample data</span>
+              </span>
+              <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-light-surface border border-light-outline-variant">
+                <i data-lucide="user" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Which products generated the most revenue last quarter?</span>
+              </span>
+            </div>
+
+            <!-- Tabs Component -->
+            <!-- COMPONENT: tabs-horizontal -->
+            <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+              <div role="tablist" aria-label="Interactive demonstration views" class="flex items-center gap-gutter-lg border-b border-light-outline-variant">
+                <button role="tab" id="demo-tab-answer" aria-selected="true" aria-controls="demo-panel-answer" tabindex="0" data-demo-tab="answer" class="pb-2.5 border-b-2 border-light-primary text-light-on-surface transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Answer</span>
+                </button>
+                <button role="tab" id="demo-tab-sql" aria-selected="false" aria-controls="demo-panel-sql" tabindex="-1" data-demo-tab="sql" class="pb-2.5 border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">SQL</span>
+                </button>
+                <button role="tab" id="demo-tab-results" aria-selected="false" aria-controls="demo-panel-results" tabindex="-1" data-demo-tab="results" class="pb-2.5 border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Results</span>
+                </button>
+              </div>
+
+              <!-- Panel 1: Answer (Side-by-side SQL + Horizontal Bar Chart) -->
+              <div role="tabpanel" id="demo-panel-answer" aria-labelledby="demo-tab-answer" tabindex="0" class="pt-gutter-md">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-stretch">
+                  <pre class="md:col-span-6 bg-light-surface border border-light-outline-variant rounded-md p-gutter-md font-code text-code-md text-light-on-surface overflow-x-auto leading-relaxed"><code><span class="text-light-on-surface-variant select-none mr-3">1</span><span class="text-info">SELECT</span> product_name,
+<span class="text-light-on-surface-variant select-none mr-3">2</span>  <span class="text-info">SUM</span>(revenue) <span class="text-info">AS</span> revenue
+<span class="text-light-on-surface-variant select-none mr-3">3</span><span class="text-info">FROM</span> orders
+<span class="text-light-on-surface-variant select-none mr-3">4</span><span class="text-info">WHERE</span> quarter = <span class="text-error">&#39;Q2&#39;</span>
+<span class="text-light-on-surface-variant select-none mr-3">5</span><span class="text-info">GROUP BY</span> product_name
+<span class="text-light-on-surface-variant select-none mr-3">6</span><span class="text-info">ORDER BY</span> revenue <span class="text-info">DESC</span>
+<span class="text-light-on-surface-variant select-none mr-3">7</span><span class="text-info">LIMIT</span> 5;</code></pre>
+
+                  <div class="md:col-span-6 bg-light-surface border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between">
+                    <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface mb-gutter-sm">Revenue by product (Q2)</h3>
+                    <div class="flex flex-col gap-2.5">
+                      <div class="grid grid-cols-12 items-center gap-2">
+                        <span data-design-text-token="label-sm" class="col-span-4 font-label text-label-sm text-light-on-surface-variant">Pro Plan</span>
+                        <div class="col-span-6 h-3 rounded-sm bg-light-surface-container-low overflow-hidden">
+                          <div class="h-full w-full bg-chart-1 rounded-sm"></div>
+                        </div>
+                        <span data-design-text-token="label-sm" class="col-span-2 font-label text-label-sm text-light-on-surface text-right tabular-nums">€124.6k</span>
+                      </div>
+                      <div class="grid grid-cols-12 items-center gap-2">
+                        <span data-design-text-token="label-sm" class="col-span-4 font-label text-label-sm text-light-on-surface-variant">Team Plan</span>
+                        <div class="col-span-6 h-3 rounded-sm bg-light-surface-container-low overflow-hidden">
+                          <div class="h-full w-3/4 bg-powder-blue rounded-sm"></div>
+                        </div>
+                        <span data-design-text-token="label-sm" class="col-span-2 font-label text-label-sm text-light-on-surface text-right tabular-nums">€92.3k</span>
+                      </div>
+                      <div class="grid grid-cols-12 items-center gap-2">
+                        <span data-design-text-token="label-sm" class="col-span-4 font-label text-label-sm text-light-on-surface-variant">Business Plan</span>
+                        <div class="col-span-6 h-3 rounded-sm bg-light-surface-container-low overflow-hidden">
+                          <div class="h-full w-2/5 bg-powder-blue rounded-sm"></div>
+                        </div>
+                        <span data-design-text-token="label-sm" class="col-span-2 font-label text-label-sm text-light-on-surface text-right tabular-nums">€48.9k</span>
+                      </div>
+                      <div class="grid grid-cols-12 items-center gap-2">
+                        <span data-design-text-token="label-sm" class="col-span-4 font-label text-label-sm text-light-on-surface-variant">Starter Plan</span>
+                        <div class="col-span-6 h-3 rounded-sm bg-light-surface-container-low overflow-hidden">
+                          <div class="h-full w-1/5 bg-powder-blue rounded-sm"></div>
+                        </div>
+                        <span data-design-text-token="label-sm" class="col-span-2 font-label text-label-sm text-light-on-surface text-right tabular-nums">€24.1k</span>
+                      </div>
+                      <div class="grid grid-cols-12 items-center gap-2">
+                        <span data-design-text-token="label-sm" class="col-span-4 font-label text-label-sm text-light-on-surface-variant">Enterprise</span>
+                        <div class="col-span-6 h-3 rounded-sm bg-light-surface-container-low overflow-hidden">
+                          <div class="h-full w-1/6 bg-powder-blue rounded-sm"></div>
+                        </div>
+                        <span data-design-text-token="label-sm" class="col-span-2 font-label text-label-sm text-light-on-surface text-right tabular-nums">€18.7k</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel 2: SQL -->
+              <div role="tabpanel" id="demo-panel-sql" aria-labelledby="demo-tab-sql" tabindex="0" class="pt-gutter-md hidden">
+                <pre class="bg-light-surface border border-light-outline-variant rounded-md p-gutter-md font-code text-code-md text-light-on-surface overflow-x-auto leading-relaxed"><code><span class="text-light-on-surface-variant select-none mr-3">1</span><span class="text-info">SELECT</span> product_name, <span class="text-info">SUM</span>(revenue) <span class="text-info">AS</span> revenue
+<span class="text-light-on-surface-variant select-none mr-3">2</span><span class="text-info">FROM</span> orders
+<span class="text-light-on-surface-variant select-none mr-3">3</span><span class="text-info">WHERE</span> quarter = <span class="text-error">&#39;Q2&#39;</span>
+<span class="text-light-on-surface-variant select-none mr-3">4</span><span class="text-info">GROUP BY</span> product_name
+<span class="text-light-on-surface-variant select-none mr-3">5</span><span class="text-info">ORDER BY</span> revenue <span class="text-info">DESC</span>
+<span class="text-light-on-surface-variant select-none mr-3">6</span><span class="text-info">LIMIT</span> 5;</code></pre>
+              </div>
+
+              <!-- Panel 3: Results Table -->
+              <div role="tabpanel" id="demo-panel-results" aria-labelledby="demo-tab-results" tabindex="0" class="pt-gutter-md hidden">
+                <div class="overflow-x-auto border border-light-outline-variant rounded-md">
+                  <table class="w-full text-left border-collapse">
+                    <thead class="bg-light-surface border-b border-light-outline-variant">
+                      <tr>
+                        <th data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant">Product</th>
+                        <th data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant text-right">Revenue (Q2)</th>
+                        <th data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant text-right">Share</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-light-outline-variant">
+                      <tr>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface">Pro Plan</td>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface text-right tabular-nums">€124,600</td>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant text-right tabular-nums">40.4%</td>
+                      </tr>
+                      <tr>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface">Team Plan</td>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface text-right tabular-nums">€92,300</td>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant text-right tabular-nums">29.9%</td>
+                      </tr>
+                      <tr>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface">Business Plan</td>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface text-right tabular-nums">€48,900</td>
+                        <td data-design-text-token="label-md" class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant text-right tabular-nums">15.8%</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Takeaway Bar -->
+            <div class="flex items-center gap-gutter-sm px-4 py-3 rounded-md bg-light-surface border border-light-outline-variant">
+              <span class="w-7 h-7 rounded bg-lilac inline-flex items-center justify-center text-chart-4 shrink-0" aria-hidden="true">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+              </span>
+              <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">
+                <strong>Pro Plan</strong> generated the most revenue in Q2, with <strong class="tabular-nums">€124.6k</strong> (43% of total revenue).
+              </p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: HOW IT WORKS -->
+    <section id="how-it-works" class="py-16 px-page-margin max-w-6xl mx-auto w-full text-center">
+      <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface mb-gutter-sm">
+        How it works.
+      </h2>
+      <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant max-w-xl mx-auto mb-gutter-xl">
+        Go from a database connection to a business insight in three simple steps.
+      </p>
+
+      <div class="grid grid-cols-1 md:grid-cols-11 gap-gutter-md items-center text-left">
+        <div class="md:col-span-3 flex items-start gap-gutter-md">
+          <span class="w-12 h-12 rounded-md bg-powder-blue/70 inline-flex items-center justify-center text-info shrink-0" aria-hidden="true">
+            <i data-lucide="database" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-1">Connect a database</h3>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Link your data in a few clicks.</p>
+          </div>
+        </div>
+
+        <div class="hidden md:flex md:col-span-1 justify-center text-light-on-surface-variant" aria-hidden="true">
+          <i data-lucide="arrow-right" class="w-5 h-5"></i>
+        </div>
+
+        <div class="md:col-span-3 flex items-start gap-gutter-md">
+          <span class="w-12 h-12 rounded-md bg-peach/70 inline-flex items-center justify-center text-chart-2 shrink-0" aria-hidden="true">
+            <i data-lucide="message-square" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-1">Ask a question</h3>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Use natural language to explore your data.</p>
+          </div>
+        </div>
+
+        <div class="hidden md:flex md:col-span-1 justify-center text-light-on-surface-variant" aria-hidden="true">
+          <i data-lucide="arrow-right" class="w-5 h-5"></i>
+        </div>
+
+        <div class="md:col-span-3 flex items-start gap-gutter-md">
+          <span class="w-12 h-12 rounded-md bg-lilac/80 inline-flex items-center justify-center text-chart-4 shrink-0" aria-hidden="true">
+            <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-1">Explore the answer</h3>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Get a clear answer, visualizations and the SQL behind it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: INTELLIGENCE YOU CAN TRUST -->
+    <section id="trust" class="py-20 px-page-margin max-w-7xl mx-auto w-full">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+        <!-- Left Title -->
+        <div class="lg:col-span-4 flex flex-col gap-gutter-sm">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile text-light-on-surface text-balance">
+            Intelligence you can trust.
+          </h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+            Stay in control with transparent SQL, query validation and clear data sources.
+          </p>
+        </div>
+
+        <!-- Middle Trust Pillars -->
+        <div class="lg:col-span-4 flex flex-col gap-gutter-lg">
+          <div class="flex items-start gap-gutter-md">
+            <span class="w-10 h-10 rounded-md bg-powder-blue/70 inline-flex items-center justify-center text-info shrink-0" aria-hidden="true">
+              <i data-lucide="code-2" class="w-5 h-5"></i>
+            </span>
+            <div>
+              <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface mb-0.5">Transparent SQL</h3>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">See, edit and reuse the generated SQL.</p>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-gutter-md">
+            <span class="w-10 h-10 rounded-md bg-sage/80 inline-flex items-center justify-center text-success shrink-0" aria-hidden="true">
+              <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </span>
+            <div>
+              <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface mb-0.5">Query validation</h3>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">We verify your query against your schema before execution.</p>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-gutter-md">
+            <span class="w-10 h-10 rounded-md bg-peach/70 inline-flex items-center justify-center text-chart-2 shrink-0" aria-hidden="true">
+              <i data-lucide="layers" class="w-5 h-5"></i>
+            </span>
+            <div>
+              <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface mb-0.5">Source attribution</h3>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Know which tables and data sources were used.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right SQL Preview Window -->
+        <div class="lg:col-span-4">
+          <div class="bg-light-surface-container border border-light-outline-variant rounded-lg shadow-[0_4px_16px_rgb(23_25_28_/_7%)] overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-light-outline-variant">
+              <div class="flex items-center gap-1.5" aria-hidden="true">
+                <span class="w-2.5 h-2.5 rounded-full bg-error/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-warning/70"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-success/80"></span>
+              </div>
+              <button type="button" aria-label="Copy SQL query" class="text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+                <i data-lucide="copy" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <pre class="p-4 font-code text-code-md text-light-on-surface overflow-x-auto leading-relaxed"><code><span class="text-light-on-surface-variant select-none mr-3">1</span><span class="text-info">SELECT</span> region, <span class="text-info">SUM</span>(revenue) <span class="text-info">AS</span> revenue
+<span class="text-light-on-surface-variant select-none mr-3">2</span><span class="text-info">FROM</span> sales
+<span class="text-light-on-surface-variant select-none mr-3">3</span><span class="text-info">WHERE</span> quarter = <span class="text-error">&#39;Q2&#39;</span>
+<span class="text-light-on-surface-variant select-none mr-3">4</span><span class="text-info">GROUP BY</span> region
+<span class="text-light-on-surface-variant select-none mr-3">5</span><span class="text-info">ORDER BY</span> revenue <span class="text-info">DESC</span>;</code></pre>
+
+            <div class="flex items-center gap-gutter-md px-4 py-2.5 bg-light-surface border-t border-light-outline-variant">
+              <div class="inline-flex items-center gap-1.5">
+                <i data-lucide="database" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Tables:</span>
+                <span data-design-text-token="code-md" class="font-code text-code-md px-1.5 py-0.5 rounded-sm bg-light-surface-container-low text-light-on-surface">sales</span>
+              </div>
+              <div class="inline-flex items-center gap-1.5">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Regions:</span>
+                <span data-design-text-token="code-md" class="font-code text-code-md px-1.5 py-0.5 rounded-sm bg-light-surface-container-low text-light-on-surface">all</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- SECTION 7: FINAL CTA -->
+    <section class="py-10 px-page-margin max-w-7xl mx-auto w-full">
+      <div class="relative overflow-hidden cta-atmosphere rounded-lg border border-light-outline-variant/60 px-gutter-xl py-16 text-center">
+        <div class="pointer-events-none absolute inset-0 grain-overlay opacity-50" aria-hidden="true"></div>
+        <div class="relative z-10 max-w-2xl mx-auto flex flex-col items-center gap-gutter-md">
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface text-balance">
+            Turn your data into answers.
+          </h2>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant">
+            Start exploring your database with natural language today.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-gutter-md pt-gutter-xs">
+            <!-- COMPONENT: button-primary -->
+            <a href="#demo" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover active:bg-light-primary-active transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Get started for free</span>
+              <i data-lucide="arrow-up-right" class="w-4 h-4" aria-hidden="true"></i>
+            </a>
+
+            <!-- COMPONENT: button-tertiary -->
+            <a href="#demo" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-transparent text-light-on-surface hover:bg-light-surface-container/60 transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">View live demo</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 8: FOOTER -->
+    <footer class="mt-auto border-t border-light-outline-variant py-12 px-page-margin max-w-7xl mx-auto w-full">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-xl items-start">
+
+        <div class="md:col-span-4 flex flex-col gap-gutter-sm">
+          <a href="#" class="inline-flex items-center gap-gutter-sm text-light-on-surface w-fit">
+            <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+            <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+          </a>
+          <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">
+            An AI data analyst for your database.
+          </p>
+        </div>
+
+        <div class="md:col-span-2 flex flex-col gap-2">
+          <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Product</h3>
+          <a href="#product" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Overview</a>
+          <a href="#demo" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Features</a>
+          <a href="#product" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Integrations</a>
+          <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Pricing</a>
+        </div>
+
+        <div class="md:col-span-2 flex flex-col gap-2">
+          <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Resources</h3>
+          <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Documentation</a>
+          <a href="#demo" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Examples</a>
+          <a href="#how-it-works" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Guides</a>
+          <a href="#trust" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">API reference</a>
+        </div>
+
+        <div class="md:col-span-2 flex flex-col gap-2">
+          <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Company</h3>
+          <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">About</a>
+          <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Blog</a>
+          <a href="#" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Contact</a>
+        </div>
+
+        <div class="md:col-span-2 flex items-center md:justify-end gap-gutter-md">
+          <a href="#" class="inline-flex items-center gap-1.5 text-light-on-surface hover:text-light-on-surface-variant transition-colors duration-state-change">
+            <i data-lucide="github" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">GitHub</span>
+          </a>
+          <span class="h-4 w-px bg-light-outline-variant" aria-hidden="true"></span>
+          <a href="#" class="inline-flex items-center gap-1.5 text-light-on-surface hover:text-light-on-surface-variant transition-colors duration-state-change">
+            <i data-lucide="book-open" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Documentation</span>
+          </a>
+        </div>
+
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('[data-demo-tab]');
+      var steps = document.querySelectorAll('.demo-step-btn');
+      var panels = {
+        answer: document.getElementById('demo-panel-answer'),
+        sql: document.getElementById('demo-panel-sql'),
+        results: document.getElementById('demo-panel-results')
+      };
+
+      function activateView(key) {
+        tabs.forEach(function (tab) {
+          var active = tab.getAttribute('data-demo-tab') === key;
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.setAttribute('tabindex', active ? '0' : '-1');
+          tab.classList.toggle('border-light-primary', active);
+          tab.classList.toggle('text-light-on-surface', active);
+          tab.classList.toggle('border-transparent', !active);
+          tab.classList.toggle('text-light-on-surface-variant', !active);
+        });
+
+        Object.keys(panels).forEach(function (k) {
+          if (panels[k]) panels[k].classList.toggle('hidden', k !== key);
+        });
+
+        steps.forEach(function (btn) {
+          var active = btn.getAttribute('data-step') === key;
+          var badge = btn.querySelector('.step-badge');
+          var label = btn.querySelector('.step-label');
+          if (badge) {
+            badge.classList.toggle('bg-lilac', active);
+            badge.classList.toggle('text-light-on-surface', active);
+            badge.classList.toggle('border-chart-4/40', active);
+            badge.classList.toggle('bg-light-surface-container', !active);
+            badge.classList.toggle('border-light-outline-variant', !active);
+            badge.classList.toggle('text-light-on-surface-variant', !active);
+          }
+          if (label) {
+            label.classList.toggle('text-light-on-surface', active);
+            label.classList.toggle('text-light-on-surface-variant', !active);
+          }
+        });
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          activateView(tab.getAttribute('data-demo-tab'));
+        });
+      });
+
+      steps.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activateView(btn.getAttribute('data-step'));
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

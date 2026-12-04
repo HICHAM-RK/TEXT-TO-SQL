@@ -1,0 +1,17 @@
+{
+  "projectId": "9538267694280435357",
+  "screenId": "node_5549186182961898147",
+  "title": "Text-to-SQL — SQL Studio",
+  "deviceType": "DESKTOP",
+  "width": 1440,
+  "height": 1024,
+  "stitchScreen": "projects/9538267694280435357/screens/node_5549186182961898147",
+  "stitchHtmlFile": "projects/9538267694280435357/files/node_5549186182961898147",
+  "stitchScreenshotFile": null,
+  "intendedRoute": "proposed /sql",
+  "retrievedAt": "2026-12-03T09:32:08.956Z",
+  "notes": [
+    "Stitch did not expose a source screenshot file for this screen.",
+    "reference.png is a local browser rendering of the preserved Stitch HTML, not an original Stitch screenshot."
+  ]
+}
