@@ -1,0 +1,864 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Schema Explorer — Text-to-SQL</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31642d4d2afea23a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink': '#17191C',
+        'paper': '#FAFAF8',
+        'stone': '#F2F2EF',
+        'muted-foreground': '#62656B',
+        'border': '#E5E5E2',
+        'border-control': '#898B90',
+        'peach': '#FBE1D1',
+        'powder-blue': '#D3E3FC',
+        'sage': '#DCEBDD',
+        'butter': '#F6EDCF',
+        'lilac': '#E9E2F4',
+        'rose': '#F4DDE0',
+        'success': '#28784F',
+        'success-surface': '#EAF5EE',
+        'warning': '#956017',
+        'warning-surface': '#FBF2DB',
+        'error': '#B64242',
+        'error-surface': '#FBECEC',
+        'info': '#245ABD',
+        'info-surface': '#EDF3FD',
+        'focus': '#2F6FE5',
+        'chart-1': '#5177AF',
+        'chart-2': '#C88C68',
+        'chart-3': '#71977D',
+        'chart-4': '#9685B2',
+        'chart-5': '#C1A35D',
+        'chart-6': '#C17D89',
+        'light-primary': '#17191C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#34363A',
+        'light-primary-active': '#08090A',
+        'light-secondary': '#F2F2EF',
+        'light-on-secondary': '#17191C',
+        'light-surface': '#FAFAF8',
+        'light-on-surface': '#17191C',
+        'light-surface-container': '#FFFFFF',
+        'light-on-surface-container': '#17191C',
+        'light-surface-container-low': '#F2F2EF',
+        'light-on-surface-variant': '#62656B',
+        'light-outline': '#898B90',
+        'light-outline-variant': '#E5E5E2',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '96px',
+        'page-margin': '64px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'code': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['80px', { lineHeight: '84px', letterSpacing: '-2.4px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.4px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '35px', letterSpacing: '-0.6px', fontWeight: '400' }],
+        'headline-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '400' }],
+        'headline-md-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'headline-sm': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'code-md': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-hover': '180ms',
+        'surface-enter': '250ms',
+        'scroll-reveal': '500ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-hover': '0ms',
+        'surface-enter': '0ms',
+        'scroll-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'card-hover': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'scroll-reveal': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Geist:wght@400..600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>
+    .erd-grid {
+      background-color: #FAFAF8;
+      background-image: radial-gradient(circle, #D8D8D4 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-powder-blue selection:text-light-on-surface">
+  <div class="min-h-screen flex bg-light-surface">
+
+    <!-- PERSISTENT LEFT SIDEBAR (240px — identical shell) -->
+    <aside aria-label="Application navigation" class="w-60 shrink-0 min-h-screen bg-light-surface-container-low/60 border-r border-light-outline-variant flex flex-col justify-between p-gutter-md">
+      <div class="flex flex-col gap-gutter-lg">
+
+        <!-- Brand Logo -->
+        <a href="../landing/LandingPage.html" class="inline-flex items-center gap-gutter-sm px-2 py-1 text-light-on-surface w-fit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+          <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+        </a>
+
+        <!-- New Analysis Button -->
+        <!-- COMPONENT: button-with-icon -->
+        <a href="WorkspaceHome.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-center gap-gutter-sm h-10 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">New analysis</span>
+        </a>
+
+        <!-- Primary Navigation (Schema explorer active) -->
+        <nav class="flex flex-col gap-1">
+          <a href="WorkspaceHome.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="home" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+          </a>
+
+          <a href="DataSources.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Data sources</span>
+          </a>
+
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-sm px-3 py-2 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant/70 shadow-[0_1px_3px_rgb(23_25_28_/_5%)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="git-branch" class="w-4 h-4 text-light-on-surface" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Schema explorer</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="code-2" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">SQL Studio</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="history" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Query history</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="bookmark" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Saved insights</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Settings -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Minimalist Top Navigation Bar -->
+      <header class="h-14 border-b border-light-outline-variant bg-light-surface px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+          <a href="WorkspaceHome.html" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Workspace</a>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Schema explorer</span>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" class="inline-flex items-center gap-gutter-sm h-8 px-3 rounded-full bg-light-surface-container border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Sales database</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          </button>
+
+          <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-success-surface border border-success/25">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+          </div>
+
+          <button type="button" aria-label="Account menu" class="w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant inline-flex items-center justify-center hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">A</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- PAGE HEADER & TOOLBAR -->
+      <section class="border-b border-light-outline-variant bg-light-surface px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile md:text-headline-md text-light-on-surface">
+            Schema explorer
+          </h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            Understand how your data is connected.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <!-- Search Tables & Columns -->
+          <label class="relative flex items-center">
+            <span class="sr-only">Search tables and columns</span>
+            <i data-lucide="search" class="w-3.5 h-3.5 text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true"></i>
+            <input id="schema-search" type="search" placeholder="Search tables or columns…" class="h-9 w-56 pl-8 pr-3 rounded bg-light-surface-container border border-light-outline-variant text-label-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-focus focus:ring-1 focus:ring-focus">
+          </label>
+
+          <!-- Refresh Schema -->
+          <button type="button" id="refresh-schema-btn" class="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Refresh schema</span>
+          </button>
+
+          <!-- Schema Map / Table View Switcher -->
+          <div role="tablist" aria-label="Schema view mode" class="inline-flex items-center p-0.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+            <button role="tab" aria-selected="true" data-view="map" class="view-switch-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_3px_rgb(23_25_28_/_5%)]">
+              <i data-lucide="network" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Schema map</span>
+            </button>
+            <button role="tab" aria-selected="false" data-view="table" class="view-switch-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface">
+              <i data-lucide="table-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Table view</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MAIN WORKSPACE BODY -->
+      <main class="flex-1 flex min-h-0 relative overflow-hidden">
+
+        <!-- VIEW 1: VISUAL SCHEMA MAP (DEFAULT) -->
+        <div id="schema-map-view" class="flex-1 flex relative erd-grid min-h-[760px]">
+
+          <!-- Canvas Top-Left Hint & Relationship Legend -->
+          <div class="absolute top-4 left-4 z-20 inline-flex items-center gap-gutter-md px-3 py-1.5 rounded-full bg-light-surface-container/95 border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)]">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">7 tables · 6 relationships (illustrative metadata)</span>
+          </div>
+
+          <!-- Canvas Controls Toolbar (Bottom-Left) -->
+          <div class="absolute bottom-4 left-4 z-20 flex flex-wrap items-center gap-1.5 p-1.5 rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_4px_16px_rgb(23_25_28_/_7%)]">
+            <button type="button" id="zoom-out-btn" aria-label="Zoom out" class="w-8 h-8 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low">
+              <i data-lucide="minus" class="w-4 h-4" aria-hidden="true"></i>
+            </button>
+            <span id="zoom-label" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface px-1.5 tabular-nums">100%</span>
+            <button type="button" id="zoom-in-btn" aria-label="Zoom in" class="w-8 h-8 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low">
+              <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+            </button>
+            <span class="h-4 w-px bg-light-outline-variant mx-0.5" aria-hidden="true"></span>
+            <button type="button" id="fit-btn" class="inline-flex items-center gap-1 h-8 px-2.5 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Fit</span>
+            </button>
+            <button type="button" id="auto-layout-btn" class="inline-flex items-center gap-1 h-8 px-2.5 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low">
+              <i data-lucide="layout-grid" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Auto layout</span>
+            </button>
+            <button type="button" id="toggle-all-btn" class="inline-flex items-center gap-1 h-8 px-2.5 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low">
+              <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span id="toggle-all-label" data-design-text-token="label-sm" class="font-label text-label-sm">Collapse all</span>
+            </button>
+          </div>
+
+          <!-- Interactive ERD Stage -->
+          <div id="erd-stage" class="relative w-full h-full origin-top-left transition-transform duration-state-change">
+
+            <!-- SVG Relationship Connectors (Dynamically updated in JS + initial coordinates) -->
+            <svg id="erd-connectors" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+              <!-- Initial crisp relationship paths -->
+              <g id="connector-layer" stroke="#898B90" stroke-width="1.5" fill="none"></g>
+            </svg>
+
+            <!-- TABLE 1: regions (top-left) -->
+            <article data-table="regions" style="left: 24px; top: 68px;" class="erd-card absolute w-48 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_1px_3px_rgb(23_25_28_/_5%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-sage/55 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-success" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">regions</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle regions columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="regions actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">name</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">country_code</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">char(2)</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- TABLE 2: customers (mid-left) -->
+            <article data-table="customers" style="left: 24px; top: 256px;" class="erd-card absolute w-48 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_1px_3px_rgb(23_25_28_/_5%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-powder-blue/55 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-info" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">customers</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle customers columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="customers actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="link" class="w-3 h-3 text-info" aria-hidden="true"></i>region_id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · FK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">company</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">segment</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- TABLE 3: dates (bottom-left) -->
+            <article data-table="dates" style="left: 24px; top: 478px;" class="erd-card absolute w-48 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_1px_3px_rgb(23_25_28_/_5%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-lilac/65 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-light-on-surface" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">dates</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle dates columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="dates actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>date_key</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">date · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">quarter</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">fiscal_year</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">int</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- TABLE 4: orders (center — selected by default) -->
+            <article data-table="orders" style="left: 268px; top: 210px;" class="erd-card absolute w-52 bg-light-surface-container border-2 border-focus rounded-md shadow-[0_4px_16px_rgb(23_25_28_/_7%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-powder-blue/70 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-info" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">orders</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle orders columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="orders actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="link" class="w-3 h-3 text-info" aria-hidden="true"></i>customer_id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · FK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="link" class="w-3 h-3 text-info" aria-hidden="true"></i>ordered_at</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">date · FK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">revenue</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">numeric</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">quarter</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">status</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- TABLE 5: order_items (top-right) -->
+            <article data-table="order_items" style="left: 520px; top: 84px;" class="erd-card absolute w-48 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_1px_3px_rgb(23_25_28_/_5%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-peach/60 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-chart-2" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">order_items</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle order_items columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="order_items actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="link" class="w-3 h-3 text-info" aria-hidden="true"></i>order_id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · FK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="link" class="w-3 h-3 text-info" aria-hidden="true"></i>product_id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · FK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">quantity</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">int</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- TABLE 6: products (mid-right) -->
+            <article data-table="products" style="left: 520px; top: 306px;" class="erd-card absolute w-48 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_1px_3px_rgb(23_25_28_/_5%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-peach/60 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-chart-2" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">products</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle products columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="products actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">product_name</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">varchar</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">unit_price</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">numeric</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- TABLE 7: payments (bottom-center/right) -->
+            <article data-table="payments" style="left: 268px; top: 496px;" class="erd-card absolute w-52 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_1px_3px_rgb(23_25_28_/_5%)] cursor-grab select-none">
+              <header class="flex items-center justify-between px-3 py-2 bg-sage/55 border-b border-light-outline-variant rounded-t-md">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="table-2" class="w-3.5 h-3.5 text-success" aria-hidden="true"></i>
+                  <span data-design-text-token="code-md" class="font-code text-code-md text-light-on-surface">payments</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="card-collapse-btn text-light-on-surface-variant hover:text-light-on-surface" aria-label="Toggle payments columns">
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" aria-label="payments actions">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </header>
+              <ul class="card-cols divide-y divide-light-outline-variant/50 px-3 py-1">
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="key-round" class="w-3 h-3 text-warning" aria-hidden="true"></i>id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="inline-flex items-center gap-1.5 font-code text-code-md text-light-on-surface"><i data-lucide="link" class="w-3 h-3 text-info" aria-hidden="true"></i>order_id</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">uuid · FK</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">amount</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">numeric</span>
+                </li>
+                <li class="flex items-center justify-between py-1">
+                  <span class="font-code text-code-md text-light-on-surface">paid_at</span>
+                  <span class="font-code text-label-sm text-light-on-surface-variant">timestamp</span>
+                </li>
+              </ul>
+            </article>
+
+          </div>
+        </div>
+
+        <!-- COLLAPSIBLE TABLE INSPECTION PANEL (Right Drawer) -->
+        <aside id="inspector-panel" aria-label="Table inspector" class="w-72 shrink-0 border-l border-light-outline-variant bg-light-surface-container flex flex-col justify-between p-gutter-md gap-gutter-md">
+          <div class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+              <div>
+                <h2 id="inspector-table-name" data-design-text-token="title-md" class="font-code text-title-md text-light-on-surface">public.orders</h2>
+                <p id="inspector-table-meta" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">6 columns · 48,920 rows</p>
+              </div>
+              <button type="button" id="close-inspector-btn" aria-label="Close inspector" class="w-7 h-7 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low">
+                <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <!-- Column Definitions -->
+            <div>
+              <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface mb-1.5">Columns &amp; keys</h3>
+              <ul id="inspector-cols" class="divide-y divide-light-outline-variant/60 border border-light-outline-variant rounded bg-light-surface px-3 py-1">
+                <li class="flex items-center justify-between py-1.5"><span class="font-code text-code-md">id</span><span class="font-code text-label-sm text-light-on-surface-variant">uuid · PK</span></li>
+                <li class="flex items-center justify-between py-1.5"><span class="font-code text-code-md">customer_id</span><span class="font-code text-label-sm text-light-on-surface-variant">uuid · FK</span></li>
+                <li class="flex items-center justify-between py-1.5"><span class="font-code text-code-md">ordered_at</span><span class="font-code text-label-sm text-light-on-surface-variant">date · FK</span></li>
+                <li class="flex items-center justify-between py-1.5"><span class="font-code text-code-md">revenue</span><span class="font-code text-label-sm text-light-on-surface-variant">numeric</span></li>
+                <li class="flex items-center justify-between py-1.5"><span class="font-code text-code-md">quarter</span><span class="font-code text-label-sm text-light-on-surface-variant">varchar</span></li>
+              </ul>
+            </div>
+
+            <!-- Related Tables -->
+            <div>
+              <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface mb-1.5">Related tables</h3>
+              <div id="inspector-related" class="flex flex-wrap gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-powder-blue/50 font-code text-label-sm text-light-on-surface">customers</span>
+                <span class="px-2 py-0.5 rounded bg-peach/50 font-code text-label-sm text-light-on-surface">order_items</span>
+                <span class="px-2 py-0.5 rounded bg-sage/50 font-code text-label-sm text-light-on-surface">payments</span>
+                <span class="px-2 py-0.5 rounded bg-lilac/60 font-code text-label-sm text-light-on-surface">dates</span>
+              </div>
+            </div>
+
+            <!-- Sample Data Preview -->
+            <div>
+              <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface mb-1.5">Sample rows (illustrative)</h3>
+              <div class="overflow-x-auto border border-light-outline-variant rounded">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-light-surface border-b border-light-outline-variant">
+                    <tr>
+                      <th class="px-2.5 py-1.5 font-code text-label-sm text-light-on-surface-variant">ordered_at</th>
+                      <th class="px-2.5 py-1.5 font-code text-label-sm text-light-on-surface-variant text-right">revenue</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-variant/60">
+                    <tr><td class="px-2.5 py-1.5 font-code text-label-sm tabular-nums">2026-06-18</td><td class="px-2.5 py-1.5 font-code text-label-sm text-right tabular-nums">€4,820</td></tr>
+                    <tr><td class="px-2.5 py-1.5 font-code text-label-sm tabular-nums">2026-06-17</td><td class="px-2.5 py-1.5 font-code text-label-sm text-right tabular-nums">€2,150</td></tr>
+                    <tr><td class="px-2.5 py-1.5 font-code text-label-sm tabular-nums">2026-06-16</td><td class="px-2.5 py-1.5 font-code text-label-sm text-right tabular-nums">€6,400</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inspector Actions -->
+          <div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+            <a href="WorkspaceHome.html" class="w-full inline-flex items-center justify-center gap-gutter-sm h-10 px-4 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover transition-colors duration-state-change">
+              <i data-lucide="sparkles" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Ask a question about this table</span>
+            </a>
+            <a href="AnalysisWorkspace.html" class="w-full inline-flex items-center justify-center gap-gutter-sm h-9 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <i data-lucide="code-2" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Open in SQL Workspace</span>
+            </a>
+          </div>
+        </aside>
+
+        <!-- VIEW 2: SECONDARY TABLE VIEW (Hidden by default) -->
+        <div id="table-list-view" class="hidden flex-1 grid grid-cols-12 bg-light-surface">
+          <!-- Left Tree -->
+          <div class="col-span-3 border-r border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm bg-light-surface">
+            <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface px-2">public schema</h2>
+            <ul class="flex flex-col gap-1">
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded bg-light-surface-container border border-light-outline-variant font-code text-code-md text-light-on-surface">orders (6)</button></li>
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded hover:bg-light-surface-container-low font-code text-code-md text-light-on-surface-variant">customers (4)</button></li>
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded hover:bg-light-surface-container-low font-code text-code-md text-light-on-surface-variant">order_items (4)</button></li>
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded hover:bg-light-surface-container-low font-code text-code-md text-light-on-surface-variant">products (3)</button></li>
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded hover:bg-light-surface-container-low font-code text-code-md text-light-on-surface-variant">payments (4)</button></li>
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded hover:bg-light-surface-container-low font-code text-code-md text-light-on-surface-variant">regions (3)</button></li>
+              <li><button type="button" class="w-full text-left px-2.5 py-2 rounded hover:bg-light-surface-container-low font-code text-code-md text-light-on-surface-variant">dates (3)</button></li>
+            </ul>
+          </div>
+
+          <!-- Right Detail Table -->
+          <div class="col-span-9 p-gutter-xl flex flex-col gap-gutter-lg">
+            <div>
+              <h2 data-design-text-token="title-lg" class="font-code text-title-lg text-light-on-surface">public.orders</h2>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">6 columns · Primary key: id</p>
+            </div>
+            <div class="bg-light-surface-container border border-light-outline-variant rounded-md overflow-hidden">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface border-b border-light-outline-variant">
+                  <tr>
+                    <th class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant">Column</th>
+                    <th class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant">Type</th>
+                    <th class="px-4 py-2.5 font-label text-label-md text-light-on-surface-variant">Constraint</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-variant">
+                  <tr><td class="px-4 py-2.5 font-code text-code-md">id</td><td class="px-4 py-2.5 font-code text-code-md text-light-on-surface-variant">uuid</td><td class="px-4 py-2.5 font-label text-label-sm">PRIMARY KEY</td></tr>
+                  <tr><td class="px-4 py-2.5 font-code text-code-md">customer_id</td><td class="px-4 py-2.5 font-code text-code-md text-light-on-surface-variant">uuid</td><td class="px-4 py-2.5 font-label text-label-sm">FK → customers.id</td></tr>
+                  <tr><td class="px-4 py-2.5 font-code text-code-md">ordered_at</td><td class="px-4 py-2.5 font-code text-code-md text-light-on-surface-variant">date</td><td class="px-4 py-2.5 font-label text-label-sm">FK → dates.date_key</td></tr>
+                  <tr><td class="px-4 py-2.5 font-code text-code-md">revenue</td><td class="px-4 py-2.5 font-code text-code-md text-light-on-surface-variant">numeric(12,2)</td><td class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant">NOT NULL</td></tr>
+                  <tr><td class="px-4 py-2.5 font-code text-code-md">quarter</td><td class="px-4 py-2.5 font-code text-code-md text-light-on-surface-variant">varchar(8)</td><td class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var relations = [
+        { from: 'regions', to: 'customers', c1: '1', c2: '*' },
+        { from: 'customers', to: 'orders', c1: '1', c2: '*' },
+        { from: 'dates', to: 'orders', c1: '1', c2: '*' },
+        { from: 'orders', to: 'order_items', c1: '1', c2: '*' },
+        { from: 'products', to: 'order_items', c1: '1', c2: '*' },
+        { from: 'orders', to: 'payments', c1: '1', c2: '*' }
+      ];
+
+      var stage = document.getElementById('erd-stage');
+      var connLayer = document.getElementById('connector-layer');
+      var cards = document.querySelectorAll('.erd-card');
+
+      function getCardRect(name) {
+        var el = document.querySelector('.erd-card[data-table="' + name + '"]');
+        if (!el) return null;
+        return {
+          x: parseFloat(el.style.left || el.offsetLeft),
+          y: parseFloat(el.style.top || el.offsetTop),
+          w: el.offsetWidth || 208,
+          h: el.offsetHeight || 140
+        };
+      }
+
+      function drawConnectors() {
+        if (!connLayer) return;
+        connLayer.innerHTML = '';
+        relations.forEach(function (rel) {
+          var a = getCardRect(rel.from);
+          var b = getCardRect(rel.to);
+          if (!a || !b) return;
+          var ax = a.x + a.w / 2;
+          var ay = a.y + a.h / 2;
+          var bx = b.x + b.w / 2;
+          var by = b.y + b.h / 2;
+          var x1, y1, x2, y2;
+
+          if (Math.abs(ax - bx) > Math.abs(ay - by)) {
+            x1 = ax < bx ? a.x + a.w : a.x;
+            y1 = ay;
+            x2 = ax < bx ? b.x : b.x + b.w;
+            y2 = by;
+          } else {
+            x1 = ax;
+            y1 = ay < by ? a.y + a.h : a.y;
+            x2 = bx;
+            y2 = ay < by ? b.y : b.y + b.h;
+          }
+
+          var mx = (x1 + x2) / 2;
+          var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' C ' + mx + ' ' + y1 + ', ' + mx + ' ' + y2 + ', ' + x2 + ' ' + y2);
+          connLayer.appendChild(path);
+
+          var t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          t1.setAttribute('x', x1 + (x2 > x1 ? 10 : -14));
+          t1.setAttribute('y', y1 - 6);
+          t1.setAttribute('fill', '#62656B');
+          t1.setAttribute('font-size', '11');
+          t1.setAttribute('font-family', 'Geist Mono, monospace');
+          t1.textContent = rel.c1;
+          connLayer.appendChild(t1);
+
+          var t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          t2.setAttribute('x', x2 + (x2 > x1 ? -14 : 10));
+          t2.setAttribute('y', y2 - 6);
+          t2.setAttribute('fill', '#62656B');
+          t2.setAttribute('font-size', '11');
+          t2.setAttribute('font-family', 'Geist Mono, monospace');
+          t2.textContent = rel.c2;
+          connLayer.appendChild(t2);
+        });
+      }
+
+      setTimeout(drawConnectors, 50);
+
+      // Draggable cards
+      cards.forEach(function (card) {
+        var dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+        card.addEventListener('pointerdown', function (e) {
+          if (e.target.closest('button')) return;
+          dragging = true;
+          sx = e.clientX;
+          sy = e.clientY;
+          ox = parseFloat(card.style.left);
+          oy = parseFloat(card.style.top);
+          card.setPointerCapture(e.pointerId);
+          cards.forEach(function (c) { c.classList.remove('border-2', 'border-focus'); c.classList.add('border', 'border-light-outline-variant'); });
+          card.classList.remove('border', 'border-light-outline-variant');
+          card.classList.add('border-2', 'border-focus');
+          var insp = document.getElementById('inspector-panel');
+          var tname = document.getElementById('inspector-table-name');
+          if (insp) insp.classList.remove('hidden');
+          if (tname) tname.textContent = 'public.' + card.getAttribute('data-table');
+        });
+        card.addEventListener('pointermove', function (e) {
+          if (!dragging) return;
+          card.style.left = (ox + (e.clientX - sx)) + 'px';
+          card.style.top = (oy + (e.clientY - sy)) + 'px';
+          drawConnectors();
+        });
+        card.addEventListener('pointerup', function () { dragging = false; });
+      });
+
+      // Collapse individual card
+      document.querySelectorAll('.card-collapse-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var ul = btn.closest('.erd-card').querySelector('.card-cols');
+          if (ul) ul.classList.toggle('hidden');
+          drawConnectors();
+        });
+      });
+
+      // Collapse/expand all
+      var allCollapsed = false;
+      var toggleAllBtn = document.getElementById('toggle-all-btn');
+      var toggleAllLabel = document.getElementById('toggle-all-label');
+      if (toggleAllBtn) {
+        toggleAllBtn.addEventListener('click', function () {
+          allCollapsed = !allCollapsed;
+          document.querySelectorAll('.card-cols').forEach(function (ul) {
+            ul.classList.toggle('hidden', allCollapsed);
+          });
+          if (toggleAllLabel) toggleAllLabel.textContent = allCollapsed ? 'Expand all' : 'Collapse all';
+          drawConnectors();
+        });
+      }
+
+      // Zoom controls
+      var zoom = 1;
+      var zoomLabel = document.getElementById('zoom-label');
+      function setZoom(z) {
+        zoom = Math.max(0.6, Math.min(1.4, z));
+        if (stage) stage.style.transform = 'scale(' + zoom + ')';
+        if (zoomLabel) zoomLabel.textContent = Math.round(zoom * 100) + '%';
+      }
+      document.getElementById('zoom-in-btn').addEventListener('click', function () { setZoom(zoom + 0.1); });
+      document.getElementById('zoom-out-btn').addEventListener('click', function () { setZoom(zoom - 0.1); });
+      document.getElementById('fit-btn').addEventListener('click', function () { setZoom(1); });
+
+      // View switcher (Schema map / Table view)
+      var mapView = document.getElementById('schema-map-view');
+      var tableView = document.getElementById('table-list-view');
+      var inspPanel = document.getElementById('inspector-panel');
+      document.querySelectorAll('.view-switch-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var view = btn.getAttribute('data-view');
+          document.querySelectorAll('.view-switch-btn').forEach(function (b) {
+            var active = b.getAttribute('data-view') === view;
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+            b.classList.toggle('bg-light-surface-container', active);
+            b.classList.toggle('text-light-on-surface', active);
+            b.classList.toggle('shadow-[0_1px_3px_rgb(23_25_28_/_5%)]', active);
+            b.classList.toggle('text-light-on-surface-variant', !active);
+          });
+          if (mapView) mapView.classList.toggle('hidden', view !== 'map');
+          if (inspPanel) inspPanel.classList.toggle('hidden', view !== 'map');
+          if (tableView) tableView.classList.toggle('hidden', view !== 'table');
+        });
+      });
+
+      var closeInspBtn = document.getElementById('close-inspector-btn');
+      if (closeInspBtn && inspPanel) {
+        closeInspBtn.addEventListener('click', function () {
+          inspPanel.classList.add('hidden');
+          drawConnectors();
+        });
+      }
+
+      // Search highlight
+      var searchInput = document.getElementById('schema-search');
+      if (searchInput) {
+        searchInput.addEventListener('input', function () {
+          var q = searchInput.value.trim().toLowerCase();
+          cards.forEach(function (card) {
+            var match = !q || card.textContent.toLowerCase().includes(q);
+            card.classList.toggle('opacity-35', !match);
+          });
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

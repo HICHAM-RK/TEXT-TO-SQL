@@ -20,5 +20,8 @@ declare module '@astryxdesign/core/Section' {
     'atmosphere': true;
     'peach': true;
     'sage': true;
+    'blue': true;
+    'lilac': true;
+    'warm': true;
   }
 }

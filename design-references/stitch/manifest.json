@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "retrievedAt": "2026-12-03T09:36:03.689Z",
+  "source": {
+    "service": "Google Stitch MCP",
+    "projectId": "9538267694280435357",
+    "projectResource": "projects/9538267694280435357",
+    "title": "Text-to-SQL Analytics Design System",
+    "visibility": "PRIVATE",
+    "projectType": "DESIGN_V2",
+    "lastObservedUpdateTime": "2026-12-03T09:28:26.559312Z",
+    "explicitApprovalFieldAvailable": false,
+    "inventoryRule": "All eight current SCREEN_INSTANCE resources on the project canvas were archived."
+  },
+  "designSystem": {
+    "assetId": "assets/canvas_node_node_5647735895752620786",
+    "localDesignMd": "design-system/DESIGN.md",
+    "localMetadata": "design-system/asset.json"
+  },
+  "projectThumbnail": {
+    "stitchFile": "projects/9538267694280435357/files/11742685173062714517",
+    "localFile": "project-thumbnail.jpeg",
+    "width": 512,
+    "height": 512,
+    "mimeType": "image/jpeg"
+  },
+  "screens": [
+    {
+      "title": "Text-to-SQL — Landing Page",
+      "slug": "landing-page",
+      "screenId": "node_417472017853162961",
+      "route": "/#home",
+      "implementation": "current route",
+      "size": [
+        1440,
+        3693
+      ],
+      "states": [
+        "states/interactive-demo.png"
+      ],
+      "stitchScreen": "projects/9538267694280435357/screens/node_417472017853162961",
+      "files": {
+        "html": "screens/landing-page/source.html",
+        "css": "screens/landing-page/styles.css",
+        "tailwindTokens": "screens/landing-page/tailwind-config.js",
+        "cssTokens": "screens/landing-page/tokens.json",
+        "assets": "screens/landing-page/assets.json",
+        "visualAssets": "screens/landing-page/visual-assets.json",
+        "metadata": "screens/landing-page/screen.json",
+        "renderedReference": "screens/landing-page/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — Workspace Home",
+      "slug": "workspace-home",
+      "screenId": "node_11798703661656408530",
+      "route": "/#ask",
+      "implementation": "current route concept",
+      "size": [
+        1440,
+        1024
+      ],
+      "states": [],
+      "stitchScreen": "projects/9538267694280435357/screens/node_11798703661656408530",
+      "files": {
+        "html": "screens/workspace-home/source.html",
+        "css": "screens/workspace-home/styles.css",
+        "tailwindTokens": "screens/workspace-home/tailwind-config.js",
+        "cssTokens": "screens/workspace-home/tokens.json",
+        "assets": "screens/workspace-home/assets.json",
+        "visualAssets": "screens/workspace-home/visual-assets.json",
+        "metadata": "screens/workspace-home/screen.json",
+        "renderedReference": "screens/workspace-home/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — AI Analysis Workspace",
+      "slug": "ai-analysis",
+      "screenId": "node_14354214249711675996",
+      "route": "/#ask",
+      "implementation": "state of current analysis route",
+      "size": [
+        1440,
+        1024
+      ],
+      "states": [],
+      "stitchScreen": "projects/9538267694280435357/screens/node_14354214249711675996",
+      "files": {
+        "html": "screens/ai-analysis/source.html",
+        "css": "screens/ai-analysis/styles.css",
+        "tailwindTokens": "screens/ai-analysis/tailwind-config.js",
+        "cssTokens": "screens/ai-analysis/tokens.json",
+        "assets": "screens/ai-analysis/assets.json",
+        "visualAssets": "screens/ai-analysis/visual-assets.json",
+        "metadata": "screens/ai-analysis/screen.json",
+        "renderedReference": "screens/ai-analysis/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — Data Sources",
+      "slug": "data-sources",
+      "screenId": "node_7660509130156540445",
+      "route": "/#sources",
+      "implementation": "current route concept; Stitch content includes proposed providers",
+      "size": [
+        1440,
+        1054
+      ],
+      "states": [
+        "states/connection-default.png",
+        "states/connection-loading.png",
+        "states/connection-success.png",
+        "states/connection-error.png"
+      ],
+      "stitchScreen": "projects/9538267694280435357/screens/node_7660509130156540445",
+      "files": {
+        "html": "screens/data-sources/source.html",
+        "css": "screens/data-sources/styles.css",
+        "tailwindTokens": "screens/data-sources/tailwind-config.js",
+        "cssTokens": "screens/data-sources/tokens.json",
+        "assets": "screens/data-sources/assets.json",
+        "visualAssets": "screens/data-sources/visual-assets.json",
+        "metadata": "screens/data-sources/screen.json",
+        "renderedReference": "screens/data-sources/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — Schema Explorer",
+      "slug": "schema-explorer",
+      "screenId": "node_10090617691751652097",
+      "route": "/schema",
+      "implementation": "proposed; no current application route",
+      "size": [
+        1440,
+        1024
+      ],
+      "states": [
+        "states/visual-erd.png"
+      ],
+      "stitchScreen": "projects/9538267694280435357/screens/node_10090617691751652097",
+      "files": {
+        "html": "screens/schema-explorer/source.html",
+        "css": "screens/schema-explorer/styles.css",
+        "tailwindTokens": "screens/schema-explorer/tailwind-config.js",
+        "cssTokens": "screens/schema-explorer/tokens.json",
+        "assets": "screens/schema-explorer/assets.json",
+        "visualAssets": "screens/schema-explorer/visual-assets.json",
+        "metadata": "screens/schema-explorer/screen.json",
+        "renderedReference": "screens/schema-explorer/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — SQL Studio",
+      "slug": "sql-studio",
+      "screenId": "node_5549186182961898147",
+      "route": "/sql",
+      "implementation": "proposed; no current application route",
+      "size": [
+        1440,
+        1024
+      ],
+      "states": [],
+      "stitchScreen": "projects/9538267694280435357/screens/node_5549186182961898147",
+      "files": {
+        "html": "screens/sql-studio/source.html",
+        "css": "screens/sql-studio/styles.css",
+        "tailwindTokens": "screens/sql-studio/tailwind-config.js",
+        "cssTokens": "screens/sql-studio/tokens.json",
+        "assets": "screens/sql-studio/assets.json",
+        "visualAssets": "screens/sql-studio/visual-assets.json",
+        "metadata": "screens/sql-studio/screen.json",
+        "renderedReference": "screens/sql-studio/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — Query History",
+      "slug": "query-history",
+      "screenId": "node_13874227780729681672",
+      "route": "/history",
+      "implementation": "proposed; no current application route",
+      "size": [
+        1440,
+        1164
+      ],
+      "states": [
+        "states/populated.png",
+        "states/loading.png",
+        "states/empty.png",
+        "states/no-results.png",
+        "states/delete-confirmation.png"
+      ],
+      "stitchScreen": "projects/9538267694280435357/screens/node_13874227780729681672",
+      "files": {
+        "html": "screens/query-history/source.html",
+        "css": "screens/query-history/styles.css",
+        "tailwindTokens": "screens/query-history/tailwind-config.js",
+        "cssTokens": "screens/query-history/tokens.json",
+        "assets": "screens/query-history/assets.json",
+        "visualAssets": "screens/query-history/visual-assets.json",
+        "metadata": "screens/query-history/screen.json",
+        "renderedReference": "screens/query-history/reference.png"
+      }
+    },
+    {
+      "title": "Text-to-SQL — Saved Insights",
+      "slug": "saved-insights",
+      "screenId": "node_10954599661753751864",
+      "route": "/insights",
+      "implementation": "proposed; no current application route",
+      "size": [
+        1440,
+        1024
+      ],
+      "states": [
+        "states/library.png",
+        "states/detail.png",
+        "states/empty.png",
+        "states/delete-confirmation.png"
+      ],
+      "stitchScreen": "projects/9538267694280435357/screens/node_10954599661753751864",
+      "files": {
+        "html": "screens/saved-insights/source.html",
+        "css": "screens/saved-insights/styles.css",
+        "tailwindTokens": "screens/saved-insights/tailwind-config.js",
+        "cssTokens": "screens/saved-insights/tokens.json",
+        "assets": "screens/saved-insights/assets.json",
+        "visualAssets": "screens/saved-insights/visual-assets.json",
+        "metadata": "screens/saved-insights/screen.json",
+        "renderedReference": "screens/saved-insights/reference.png"
+      }
+    }
+  ],
+  "embeddedReferences": [
+    {
+      "name": "Interactive Demo",
+      "parentScreenId": "node_417472017853162961",
+      "localFile": "screens/landing-page/states/interactive-demo.png",
+      "standaloneStitchScreen": false
+    },
+    {
+      "name": "Connection dialog states",
+      "parentScreenId": "node_7660509130156540445",
+      "localDirectory": "screens/data-sources/states",
+      "standaloneStitchScreen": false
+    },
+    {
+      "name": "Query History table/detail states",
+      "parentScreenId": "node_13874227780729681672",
+      "localDirectory": "screens/query-history/states",
+      "standaloneStitchScreen": false
+    },
+    {
+      "name": "Saved Insights library/detail/empty states",
+      "parentScreenId": "node_10954599661753751864",
+      "localDirectory": "screens/saved-insights/states",
+      "standaloneStitchScreen": false
+    }
+  ],
+  "findings": {
+    "missing": [
+      "Stitch returned an empty screenshot object for every screen; reference.png files are local Chromium renderings of the preserved HTML.",
+      "Stitch did not expose a standalone compiled CSS file. Embedded CSS was extracted to styles.css and Tailwind configuration to tailwind-config.js.",
+      "The five component sticker-sheet paths named in the design-system markdown were not exposed as independently downloadable project files.",
+      "No standalone Interactive Demo screen exists; it is embedded in the Landing Page.",
+      "No standalone dialog or state screens exist; available interactive states are embedded in Data Sources, Query History and Saved Insights HTML."
+    ],
+    "duplicates": [],
+    "outdated": [
+      "No historical screen versions or superseded screen IDs are exposed by the Stitch project API, so outdated versions cannot be identified beyond the current eight-screen inventory."
+    ]
+  }
+}
