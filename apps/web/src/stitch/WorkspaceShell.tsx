@@ -22,8 +22,8 @@ const navigation = [
   {label: 'Saved insights', icon: Bookmark},
 ];
 
-export function StitchWorkspaceShell({children, sourceName, onNewAnalysis}: {
-  children: ReactNode; sourceName: string; onNewAnalysis: () => void;
+export function StitchWorkspaceShell({children, sourceName, onNewAnalysis, analysis = false}: {
+  children: ReactNode; sourceName: string; onNewAnalysis: () => void; analysis?: boolean;
 }) {
   const compact = useMediaQuery('(max-width: 767px)');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -38,7 +38,7 @@ export function StitchWorkspaceShell({children, sourceName, onNewAnalysis}: {
       </VStack>}
       <VStack gap={0} style={{flex: 1, minWidth: 0}}>
         <HStack role="banner" gap={4} hAlign="between" vAlign="center" wrap="wrap" style={{minHeight: 'var(--stitch-space-56)', paddingInline: 'var(--stitch-space-32)', borderBottom: 'var(--stitch-border)'}}>
-          {compact ? <Button label="Open navigation" isIconOnly variant="ghost" icon={<Icon icon={Menu} size="sm" />} onClick={() => setMenuOpen(true)} /> : <HStack gap={2} vAlign="center"><Text type="supporting">Workspace</Text><Icon icon={ChevronRight} size="sm" /><Text type="supporting">New analysis</Text></HStack>}
+          {compact ? <Button label="Open navigation" isIconOnly variant="ghost" icon={<Icon icon={Menu} size="sm" />} onClick={() => setMenuOpen(true)} /> : <HStack gap={2} vAlign="center"><Text type="supporting">Workspace</Text><Icon icon={ChevronRight} size="sm" /><Text type="supporting">{analysis ? 'AI Analysis' : 'New analysis'}</Text></HStack>}
           <HStack gap={4} vAlign="center">
             <WorkspaceSourceSelector name={sourceName} compact />
             {!compact && <HStack gap={1.5} vAlign="center" style={{background: 'var(--workspace-status-background)', border: 'var(--workspace-status-border)', borderRadius: 'var(--radius-full)', padding: 'var(--spacing-2) var(--spacing-3)'}}><Text type="supporting">Catalog approved</Text></HStack>}

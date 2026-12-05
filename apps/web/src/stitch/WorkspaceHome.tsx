@@ -37,6 +37,7 @@ export function StitchWorkspaceHome({source, phase, error, onSubmit}: {
         <Heading level={1} justify="center" style={{fontSize, ...metrics, fontFamily: 'var(--font-family-heading)', margin: 0}}>What would you like to understand?</Heading>
         <StitchText token="body-lg" centered>Explore your data, one question at a time.</StitchText>
       </VStack>
+      {busy && <Text role="status">Preparing and validating your query…</Text>}
       {error && <Banner status="error" title="The question could not be prepared" description={error} />}
       {source.files.length > 1 && source.catalog.relationship_count === 0 && <Banner status="warning" title="A relationship is required" description="Approve the relationship in Data sources before asking a question that joins files." />}
       <StitchSurface padding={4} style={{background: 'var(--color-background-surface)', border: 'var(--stitch-border)', borderRadius: 'var(--radius-page)', boxShadow: 'var(--stitch-shadow-inset)'}}>

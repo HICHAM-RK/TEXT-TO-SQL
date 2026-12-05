@@ -25,8 +25,9 @@ import {QueryConversation} from './QueryConversation';
 import {QuestionComposer} from './QuestionComposer';
 import {StitchWorkspaceHome} from './stitch/WorkspaceHome';
 import {StitchWorkspaceShell} from './stitch/WorkspaceShell';
+import {StitchAnalysisWorkspace} from './stitch/AnalysisWorkspace';
 import {SourceOnboarding} from './SourceOnboarding';
-import {useCsvJourney} from './useCsvJourney';
+import {useCsvJourney, REVIEWED_QUESTION, REVIEWED_JOIN_QUESTION} from './useCsvJourney';
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
 import type {WorkspaceView} from './WorkspaceNavigation';
 
@@ -95,6 +96,13 @@ export default function App() {
   };
 
   if (route === '#home') return <LandingPage />;
+  if (route === '#ask' && journey.source?.source.status === 'active' && journey.query != null) {
+    return <StitchWorkspaceShell analysis sourceName={journey.source.files.map(file => file.original_name).join(' · ')} onNewAnalysis={resetQuery}>
+      <StitchAnalysisWorkspace suggestedQuestion={journey.source.files.length > 1 ? REVIEWED_JOIN_QUESTION : REVIEWED_QUESTION} workflow={<VStack role="region" aria-label="Analysis workflow status"><WorkflowSummary activeStep={activeStep} activeStatus={activeStatus} isCompact={false} workspaceView={workspaceView} onWorkspaceViewChange={setWorkspaceView} hasQuery candidateRevision={null} /></VStack>} query={journey.query} view={view} onViewChange={setView} onRun={runQuery} isCompact={isCompact} isExecuting={journey.phase === 'executing'} error={journey.error} resultPage={journey.resultPage} resultError={journey.resultError} onResultPageChange={journey.changeResultPage} progressEvents={journey.progressEvents} isProgressConnected={journey.isProgressConnected} feedback={journey.feedback} isSubmittingFeedback={journey.isSubmittingFeedback} onReviseSql={journey.reviseSql} onSubmitFeedback={journey.submitFeedback} isSubmittingRevision={journey.phase === 'submitting'} onAsk={journey.askQuestion} />
+      <HStack gap={2}><Button label="Reset analysis" variant="ghost" onClick={resetQuery} isDisabled={isWorkspaceBusy} /><Button label="Delete source" variant="ghost" onClick={() => setIsDeleteOpen(true)} isDisabled={isWorkspaceBusy} /></HStack>
+      <AlertDialog isOpen={isDeleteOpen} onOpenChange={setIsDeleteOpen} title="Delete this CSV source?" description="This permanently removes the uploaded files and derived state." actionLabel="Delete CSV source" cancelLabel="Keep source" isActionLoading={journey.phase === 'deleting'} onAction={deleteSource} />
+    </StitchWorkspaceShell>;
+  }
   if (route === '#ask' && journey.source?.source.status === 'active' && journey.query == null) {
     return <StitchWorkspaceShell sourceName={journey.source.files.map(file => file.original_name).join(' · ')} onNewAnalysis={resetQuery}>
       <StitchWorkspaceHome key={composerVersion} source={journey.source} phase={journey.phase} error={journey.error} onSubmit={journey.askQuestion} />

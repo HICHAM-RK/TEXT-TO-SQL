@@ -27,10 +27,13 @@ Example job: “Show monthly net revenue by region for the last six months.” T
 - Account registration, teams, tenant administration, or cloud collaboration.
 - Snowflake, BigQuery, Redshift, Databricks, or other warehouse execution.
 - Automatic chart selection or dashboard generation.
+
 - French-language questions or multilingual semantic definitions.
 - Autonomous execution, write queries, data modification, or schema changes.
 - Model training or fine-tuning.
 - Treating a model confidence score as a correctness guarantee.
+
+The authorized Stitch AI Analysis presentation may render a local, deterministic bar chart alongside the result table for a returned page with exactly one category column and one finite, nonnegative numeric measure (up to 20 rows). It labels partial-page coverage, retains exact tabular values, and does not infer business meaning, currency, temporal trends, or AI-generated insights. For a complete, untruncated result with distinct groups and a unique maximum, the headline can identify the leading group and its returned value. Other result shapes retain the table. This display does not add backend visualization generation or dashboard functionality.
 
 ## Source onboarding
 

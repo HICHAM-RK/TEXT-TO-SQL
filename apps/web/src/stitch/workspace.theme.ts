@@ -4,9 +4,12 @@ import {stitchLandingTheme} from './built/stitch-landing.js';
 export const workspaceTheme = defineTheme({
   name: 'stitch-workspace',
   extends: stitchLandingTheme,
+  tokens: {'--color-text-secondary': '#5E6167'},
   localTokens: {
     '--workspace-sidebar-width': '240px',
     '--workspace-home-width': '768px',
+    '--analysis-width': '1152px',
+    '--analysis-panel-height': '320px',
     '--workspace-status-background': '#EAF4EF',
     '--workspace-status-border': '1px solid rgb(38 122 81 / 25%)',
     '--workspace-card-blue': 'rgb(212 227 251 / 55%)',

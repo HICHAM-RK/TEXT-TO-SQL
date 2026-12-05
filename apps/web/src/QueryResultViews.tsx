@@ -26,11 +26,13 @@ export function ResultsView({
   page,
   error,
   onPageChange,
+  showSummary = true,
 }: {
   query: ReviewedQueryResponse;
   page: QueryResultPage | null;
   error: string | null;
   onPageChange: (page: number) => Promise<void>;
+  showSummary?: boolean;
 }) {
   const summary = query.result_summary;
   if (page == null) {
@@ -58,7 +60,7 @@ export function ResultsView({
   }
   return (
     <VStack gap={4}>
-      <Banner
+      {showSummary && <Banner
         status="success"
         title="Executed within the approved bounds"
         description={
@@ -74,7 +76,19 @@ export function ResultsView({
             href={reviewedQueryExportUrl(WORKSPACE_ID, query.session.session_id)}
           />
         }
-      />
+      />}
+      {showSummary && <HStack gap={2} wrap="wrap">
+        <Token label={`${page.total_row_count} result ${page.total_row_count === 1 ? 'row' : 'rows'}`} />
+        <Token
+          label={
+            summary?.is_truncated
+              ? 'Truncated at the 1,000-row limit'
+              : 'Complete bounded result'
+          }
+        />
+        <Token label="Rows available in this process" />
+      </HStack>}
+      {page.rows.length === 0 && <Banner status="info" title="No matching rows" description="The approved query completed successfully but returned no rows. Try a new question or revise the filters in a new analysis." />}
       <Table density="compact" dividers="grid">
         <TableHeader>
           <TableRow>
