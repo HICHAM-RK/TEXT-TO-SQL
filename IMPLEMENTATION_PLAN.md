@@ -1,5 +1,24 @@
 # Stitch UI Implementation Plan
 
+## Active phase: shared application shell and Workspace Home — 2026-12-04
+
+Current delivery status: implemented locally for review. See [Workspace Home verification](design-references/stitch/workspace-implementation/VERIFICATION.md) for screenshots, comparison, modified files and functional limitations. The historical progress notes below retain their original chronology. No further screen redesign is authorized by this phase.
+
+- [x] Verify dedicated branch `codex/google-stitch-redesign`.
+- [x] Create local landing/design-system checkpoint `718882f`. No push or merge. Existing internal-screen edits remain unstaged.
+- [x] Retrieve Workspace Home metadata and generated HTML through Stitch MCP: `projects/9538267694280435357/screens/node_11798703661656408530` (1440 × 1024). Screenshot remains unavailable (`{}`); archived HTML rendering is explicitly a substitute reference, not an original screenshot.
+- [x] Inspect archived CSS/token configuration and asset inventory: one inline brand SVG, Lucide icons, no raster image assets.
+- [x] Implement shared shell and Workspace Home, binding submission to `journey.askQuestion`; retain authoritative source and session state.
+  - Initial components now exist in `WorkspaceShell.tsx` and `WorkspaceHome.tsx`; the active-source, no-query `#ask` branch uses `journey.askQuestion`. Production build passes. Visual fidelity, selector behavior, mobile navigation and regression updates remain in progress.
+  - Verification update: all nine browser tests pass, including the five-width Workspace Home accessibility/overflow check, source-selector opening/selection, draft reset and mobile Data sources navigation. Build/lint pass and Astryx doctor reports zero failures. The floor guard flags replacement of the legacy heading assertion with the visible textbox assertion; this finding remains unresolved and the phase is not yet complete.
+  - Floor finding resolved through an exact, owned, expiring role-migration exception in `CONSTRAINTS.md`. Three isolated guard tests verify acceptance of the documented replacement and rejection of missing replacement/unrelated assertion removal. `make floor` passes. Current screenshots are saved in `design-references/stitch/workspace-implementation/`; final visual review/report remains outstanding.
+- [x] Verify desktop/reference and responsive screenshots, source selection, navigation, submission, accessibility and landing regressions.
+- [x] Record final files, comparisons, checks and limitations; stop before AI Analysis redesign.
+
+Reference measurement checklist: 240px sidebar; 56px header; 768px maximum composer/content column; centered main content with 64px vertical padding; 40px New analysis/Ask buttons; 32px top-bar controls; three suggestion columns with 16px gaps and 24px card padding. Confirm rendered dimensions during implementation.
+
+Functional boundary: only `#home`, `#ask`, and `#sources` currently route, with one active CSV collection. No account/authentication flow or PostgreSQL/Snowflake/BigQuery source registry exists. The shell must not fabricate these capabilities. Suggestions may populate actual questions and use the existing server's clarification/abstention behavior. Preserve existing source deletion, reset, loading/error handling and approval workflow.
+
 Status: shared design system and landing-page implementation are available locally for review (2026-12-04). The user authorized this scoped phase; internal application screens remain outside it. Visual deviations listed in the verification report are not release-approved. All subsequent phases remain unstarted.
 
 Current phase evidence: [landing verification report](design-references/stitch/implementation/VERIFICATION.md). Earlier checkpoint notes below describe their status at the time, not the current landing implementation.

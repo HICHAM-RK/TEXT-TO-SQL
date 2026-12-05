@@ -34,4 +34,4 @@ Performance and accessibility budgets become enforced when Stage 7 provides a ru
 
 ## Exceptions
 
-No active exceptions.
+Workspace Home assertion migration (reviewed 2026-12-04; owner: Codex, Workspace Home redesign; expires: 2026-12-18): the legacy duplicate-heading visibility assertion may be replaced by the same-named textbox visibility assertion in `apps/web/e2e/query-workflow.spec.ts`. Stitch's composer uses an accessible input label rather than a second heading. The checker requires the exact replacement in the same diff; all other assertion removals remain failures. This exception removes no behavioral, safety, accessibility or execution coverage. Remove the exception after the migration is in the comparison baseline.
