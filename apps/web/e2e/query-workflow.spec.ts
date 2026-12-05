@@ -54,7 +54,7 @@ test('golden journey preserves validation, approval, execution, and feedback bou
       response.request().method() === 'POST' &&
       response.url().endsWith('/api/v1/query-sessions'),
   );
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
   const firstStartResponse = await firstStartResponsePromise;
   const firstStartBody = (await firstStartResponse.json()) as {
     session: {session_id: string};
@@ -113,7 +113,7 @@ test('golden journey preserves validation, approval, execution, and feedback bou
       response.request().method() === 'POST' &&
       response.url().endsWith('/api/v1/query-sessions'),
   );
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
   const secondStartResponse = await secondStartResponsePromise;
   const secondStartBody = (await secondStartResponse.json()) as {
     session: {session_id: string};
@@ -132,9 +132,9 @@ test('unsupported question abstains without exposing execution', async ({page}) 
   await openCsvWorkspace(page, SALES_CSV);
 
   await page
-    .getByRole('textbox', {name: 'Message input'})
+    .getByRole('textbox', {name: 'Ask a question about your data'})
     .fill('Which product has the highest profit margin?');
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
 
   await expect(page.getByText('The agent abstained')).toBeVisible();
   await expect(page.getByText(/no SQL was produced or executed/)).toBeVisible();
@@ -158,7 +158,7 @@ test('unapproved relationship forces the reviewed join to abstain', async ({page
   await page
     .getByRole('button', {name: 'What is net revenue by customer segment?'})
     .click();
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await expect(page.getByText('The agent abstained')).toBeVisible();
   await expect(page.getByRole('button', {name: /run once/i})).toHaveCount(0);
   expect(runtimeErrors).toEqual([]);
@@ -179,7 +179,7 @@ test('approved relationship executes a validated two-file join', async ({page}) 
   await page
     .getByRole('button', {name: 'What is net revenue by customer segment?'})
     .click();
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
 
   await expect(page.getByText('Deterministic validation passed')).toBeVisible();
   await expect(page.getByText('JOIN customers AS customer')).toBeVisible();
@@ -221,7 +221,7 @@ test('ambiguous start response retries with the same idempotency key', async ({p
 
   await openCsvWorkspace(page, SALES_CSV);
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await expect(page.getByText('The question could not be prepared')).toBeVisible();
 
   const replayResponsePromise = page.waitForResponse(
@@ -229,7 +229,7 @@ test('ambiguous start response retries with the same idempotency key', async ({p
       response.request().method() === 'POST' &&
       response.url().endsWith('/api/v1/query-sessions'),
   );
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
   const replayResponse = await replayResponsePromise;
   const replayBody = (await replayResponse.json()) as {
     session: {session_id: string};
@@ -244,7 +244,7 @@ test('paged results load only the requested bounded page', async ({page}) => {
   const runtimeErrors = captureRuntimeErrors(page);
   await openCsvWorkspace(page, LARGE_SALES_CSV);
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.getByRole('button', {name: 'Approve and run once'}).click();
 
   await expect(page.getByText('1–100 of 125')).toBeVisible();
@@ -267,7 +267,7 @@ test('missing source file produces a terminal execution failure', async ({page})
   expect(uploadedFiles).toHaveLength(1);
   await page.getByRole('button', {name: 'Approve catalog'}).click();
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
-  await page.getByRole('button', {name: 'Prepare reviewed query'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
 
   await rm(
     `/tmp/queryproof-e2e-uploads/local-workspace/${uploadedFiles[0]}`,
@@ -278,6 +278,31 @@ test('missing source file produces a terminal execution failure', async ({page})
   expect(runtimeErrors).toEqual([
     'Failed to load resource: the server responded with a status of 409 (Conflict)',
   ]);
+});
+
+test('Workspace Home supports draft reset, source selection and responsive navigation', async ({page}, testInfo) => {
+  await openCsvWorkspace(page, SALES_CSV);
+  const input = page.getByRole('textbox', {name: 'Ask a question about your data'});
+  await page.getByRole('button', {name: /^Top customers/}).click();
+  await expect(input).toHaveValue('Which customers generated the highest lifetime value?');
+  await page.getByRole('button', {name: 'New analysis', exact: true}).click();
+  await expect(input).toHaveValue('');
+  for (const label of ['Active data source', 'Question data source']) {
+    await page.getByRole('combobox', {name: label}).click();
+    await expect(page.getByRole('option', {name: /sales.csv/})).toBeVisible();
+    await page.getByRole('option', {name: /sales.csv/}).click();
+    await expect(page.getByRole('combobox', {name: label})).toContainText('sales.csv');
+  }
+  for (const width of [1440, 1024, 768, 375, 320]) {
+    await page.setViewportSize({width, height: width === 1440 ? 1024 : 900});
+    await page.evaluate(() => document.fonts.ready);
+    expect(await globalOverflow(page)).toBeLessThanOrEqual(1);
+    await page.screenshot({path: testInfo.outputPath(`workspace-home-${width}.png`), fullPage: true});
+    await assertNoAccessibilityViolations(page);
+  }
+  await page.getByRole('button', {name: 'Open navigation'}).click();
+  await page.getByRole('link', {name: 'Data sources', exact: true}).click();
+  await expect(page).toHaveURL(/#sources$/);
 });
 
 test('landing and onboarding avoid global overflow at required breakpoints', async ({
@@ -348,9 +373,9 @@ async function openCsvWorkspace(
     });
   }
   await page.getByRole('button', {name: 'Approve catalog'}).click();
-  await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();
+  await expect(page.getByRole('textbox', {name: 'Ask a question about your data'})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'What would you like to understand?'})).toBeVisible();
-  await expect(page.getByRole('link', {name: 'New analysis'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'New analysis'})).toBeVisible();
   if (testInfo != null) {
     await page.waitForTimeout(1000);
     await page.screenshot({

@@ -23,6 +23,8 @@ import {StitchLandingPage as LandingPage} from './stitch/StitchLandingPage';
 import type {ArtifactView} from './QueryArtifactPanel';
 import {QueryConversation} from './QueryConversation';
 import {QuestionComposer} from './QuestionComposer';
+import {StitchWorkspaceHome} from './stitch/WorkspaceHome';
+import {StitchWorkspaceShell} from './stitch/WorkspaceShell';
 import {SourceOnboarding} from './SourceOnboarding';
 import {useCsvJourney} from './useCsvJourney';
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
@@ -42,6 +44,7 @@ export default function App() {
   const [view, setView] = useState<ArtifactView>('sql');
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('conversation');
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [composerVersion, setComposerVersion] = useState(0);
   const isCompact = useMediaQuery('(max-width: 1199px)');
   const isNarrow = useMediaQuery('(max-width: 479px)');
   const announce = useAnnounce({hasReplace: true});
@@ -73,6 +76,7 @@ export default function App() {
   };
 
   const resetQuery = () => {
+    setComposerVersion(version => version + 1);
     journey.resetAnalysis();
     setView('sql');
     setWorkspaceView('conversation');
@@ -91,6 +95,11 @@ export default function App() {
   };
 
   if (route === '#home') return <LandingPage />;
+  if (route === '#ask' && journey.source?.source.status === 'active' && journey.query == null) {
+    return <StitchWorkspaceShell sourceName={journey.source.files.map(file => file.original_name).join(' · ')} onNewAnalysis={resetQuery}>
+      <StitchWorkspaceHome key={composerVersion} source={journey.source} phase={journey.phase} error={journey.error} onSubmit={journey.askQuestion} />
+    </StitchWorkspaceShell>;
+  }
   return (
     <AppShell
       height="fill"

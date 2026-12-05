@@ -1,0 +1,20 @@
+import {defineTheme} from '@astryxdesign/core/theme';
+import {stitchLandingTheme} from './built/stitch-landing.js';
+
+export const workspaceTheme = defineTheme({
+  name: 'stitch-workspace',
+  extends: stitchLandingTheme,
+  localTokens: {
+    '--workspace-sidebar-width': '240px',
+    '--workspace-home-width': '768px',
+    '--workspace-status-background': '#EAF4EF',
+    '--workspace-status-border': '1px solid rgb(38 122 81 / 25%)',
+    '--workspace-card-blue': 'rgb(212 227 251 / 55%)',
+    '--workspace-card-sage': 'rgb(220 235 220 / 60%)',
+    '--workspace-card-peach': 'rgb(251 225 207 / 55%)',
+  },
+  components: {
+    button: {base: {fontWeight: '400', borderRadius: '8px', height: '36px'}, 'variant:secondary': {border: '1px solid #E5E5E2'}},
+    'text-area': {base: {fontSize: '16px', lineHeight: '24px', resize: 'none'}},
+  },
+});
