@@ -78,11 +78,21 @@ test('golden journey preserves validation, approval, execution, and feedback bou
 
   await page.getByRole('button', {name: 'Approve and run once'}).click();
   await expect(page.getByText('Executed within the approved bounds')).toBeVisible();
+  await expect(page.getByRole('heading', {name: /North has the highest net revenue among the returned groups/})).toBeVisible();
   await expect(page.getByText('Complete bounded result')).toBeVisible();
   await expect(page.getByText('Rows available in this process')).toBeVisible();
+  await page.getByRole('button', {name: 'View raw results'}).click();
   await expect(page.getByRole('row', {name: 'West 760'})).toBeVisible();
+  await page.getByRole('radio', {name: 'Bar', exact: true}).click();
+  await page.getByRole('button', {name: 'West', exact: true}).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').filter({hasText: 'West: 760'})).toBeVisible();
+  await page.getByRole('button', {name: 'Inspect data sources and validation'}).click();
+  await expect(page.getByRole('heading', {name: 'Evidence bundle'})).toBeVisible();
+  await page.getByRole('button', {name: 'Inspect data sources and validation'}).click();
   await expect(page.getByText('15 recorded events')).toBeVisible();
 
+  await page.getByRole('button', {name: 'Review this analysis'}).click();
   await page.getByRole('button', {name: 'Suggest a correction'}).click();
   await page
     .getByRole('textbox', {name: /Corrected meaning/})
@@ -90,14 +100,20 @@ test('golden journey preserves validation, approval, execution, and feedback bou
   await page.getByRole('button', {name: 'Submit for review'}).click();
   await expect(page.getByText('Feedback recorded')).toBeVisible();
   await expect(page.getByText(/pending human review/)).toBeVisible();
+  await page.getByRole('button', {name: 'Review this analysis'}).click();
 
   for (const width of [320, 375, 768, 1024, 1440]) {
-    await page.setViewportSize({width, height: width === 1440 ? 3629 : width < 640 ? 812 : 900});
+    await page.setViewportSize({width, height: width === 1440 ? 1024 : width < 640 ? 812 : 900});
     if (width < 1200) {
-      await page.getByRole('radio', {name: 'Query review'}).click();
+      await expect(page.getByRole('heading', {name: 'Generated SQL'})).toBeVisible();
     }
     await expect(page.getByText('Executed within the approved bounds')).toBeVisible();
+    await expect.poll(() => globalOverflow(page)).toBeLessThanOrEqual(1);
     expect(await globalOverflow(page)).toBeLessThanOrEqual(1);
+    if (width === 1440) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({path: testInfo.outputPath('analysis-viewport.png')});
+    }
     await page.screenshot({
       path: testInfo.outputPath(`golden-result-${width}.png`),
       fullPage: true,
@@ -188,7 +204,8 @@ test('approved relationship executes a validated two-file join', async ({page}) 
   ).toBeVisible();
 
   await page.getByRole('button', {name: 'Approve and run once'}).click();
-  await expect(page.getByText('Returned 2 rows across 2 columns')).toBeVisible();
+  await expect(page.getByText('Returned 2 rows across 2 columns', {exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'View raw results'}).click();
   await expect(page.getByRole('row', {name: 'Enterprise 150'})).toBeVisible();
   await expect(page.getByRole('row', {name: 'SMB 100'})).toBeVisible();
   expect(runtimeErrors).toEqual([]);
@@ -253,6 +270,57 @@ test('paged results load only the requested bounded page', async ({page}) => {
   await expect(page.getByText('101–125 of 125')).toBeVisible();
   await expect(page.getByRole('row', {name: 'Region-124 1'})).toBeVisible();
   expect(runtimeErrors).toEqual([]);
+});
+
+test('preparation and execution stay visible while the server responds', async ({page}) => {
+  await openCsvWorkspace(page, SALES_CSV);
+  for (const stage of [
+    {endpoint: '**/api/v1/query-sessions', action: 'Ask', message: 'Preparing and validating your query…'},
+    {endpoint: '**/executions', action: 'Approve and run once', message: 'Executing approved SQL…'},
+  ]) {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route(stage.endpoint, async route => { await gate; await route.continue(); }, {times: 1});
+    if (stage.action === 'Ask') await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+    try {
+      await page.getByRole('button', {name: stage.action, exact: true}).click();
+      await expect(page.getByText(stage.message, {exact: true})).toBeVisible();
+    } finally {
+      release();
+    }
+  }
+  await expect(page.getByText('Executed within the approved bounds')).toBeVisible();
+});
+
+test('empty result page explains the completed query without inventing a chart', async ({page}) => {
+  await openCsvWorkspace(page, SALES_CSV);
+  await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
+  await page.getByRole('button', {name: 'Edit SQL'}).click();
+  await page.getByRole('textbox', {name: 'Revised SQL'}).fill(
+    "SELECT region, SUM(net_revenue) AS net_revenue FROM uploaded_data WHERE region = 'No matching region' GROUP BY region",
+  );
+  await page.getByRole('button', {name: 'Save and revalidate'}).click();
+  await expect(page.getByText('Candidate v2')).toBeVisible();
+  await page.getByRole('button', {name: 'Approve and run once'}).click();
+  await expect(page.getByText('No matching rows')).toBeVisible();
+  await expect(page.getByRole('radio', {name: 'Bar', exact: true})).toHaveCount(0);
+  await expect(page.getByRole('heading', {name: 'Generated SQL'})).toBeVisible();
+});
+
+test('a rejected revision removes approval and offers a fresh analysis', async ({page}) => {
+  await openCsvWorkspace(page, SALES_CSV);
+  await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
+  await page.getByRole('button', {name: 'Ask', exact: true}).click();
+  await page.getByRole('button', {name: 'Edit SQL'}).click();
+  await page.getByRole('textbox', {name: 'Revised SQL'}).fill('SELECT missing_column FROM uploaded_data');
+  await page.getByRole('button', {name: 'Save and revalidate'}).click();
+  await expect(page.getByRole('heading', {name: 'The analysis was blocked'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Approve and run once'})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Reset analysis'}).click();
+  await expect(page.getByRole('textbox', {name: 'Ask a question about your data'})).toBeEnabled();
+  await page.getByRole('link', {name: 'Data sources'}).click();
+  await expect(page.getByRole('button', {name: 'Delete source'})).toBeEnabled();
 });
 
 test('missing source file produces a terminal execution failure', async ({page}) => {

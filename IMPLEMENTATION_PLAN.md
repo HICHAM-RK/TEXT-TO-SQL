@@ -1,5 +1,22 @@
 # Stitch UI Implementation Plan
 
+## Active phase: AI Analysis — 2026-12-05
+
+Authorized by the objective attachment `goal-objective.md` read in full on 2026-12-05. Scope is AI Analysis and existing workflow integration only; subsequent source/schema/SQL Studio pages remain excluded.
+
+- [x] Verify `codex/google-stitch-redesign`; review previous report and checkpoint Workspace Home/shell locally as `a2f934a`. No push or merge.
+- [x] Review floor exception: still needed against `origin/main`, owned and expiring 2026-12-18; guard and three regression tests pass.
+- [x] Retrieve AI Analysis metadata and HTML from Stitch MCP, screen `node_14354214249711675996`, viewport 1440 × 1024. Screenshot response is empty; render the generated HTML as explicitly authorized.
+- [x] Audit current response/progress/result contracts and map each visual component to real data, with unsupported functions identified.
+- [x] Implement shared-shell analysis layout with immediately visible SQL, real progress/answer/results, safe controls and persistent composer.
+- [x] Verify success, validation/execution failure, empty results, unsupported questions and connection errors; preserve explicit approval and edit invalidation.
+- [x] Compare reference and implementation at matching viewport and responsive widths, then run relevant functional/accessibility/regression gates.
+- [x] Deliver report with screenshots, modified files, limitations and local URL; stop for review.
+
+Reference structure: original question/status and expandable processing details; editorial answer; 5/11 SQL and 6/11 visualization split; sage insight panel; actions/source disclosure; follow-up suggestions and persistent composer. The original source includes chart and table modes and unsupported actions that must be checked against actual backend capabilities before integration.
+
+Local verification and comparison are available in the [AI Analysis report](design-references/stitch/ai-analysis-implementation/VERIFICATION.md). Visual acceptance of the documented differences remains open.
+
 ## Active phase: shared application shell and Workspace Home — 2026-12-04
 
 Current delivery status: implemented locally for review. See [Workspace Home verification](design-references/stitch/workspace-implementation/VERIFICATION.md) for screenshots, comparison, modified files and functional limitations. The historical progress notes below retain their original chronology. No further screen redesign is authorized by this phase.

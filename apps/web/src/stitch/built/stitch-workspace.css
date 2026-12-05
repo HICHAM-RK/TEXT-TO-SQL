@@ -205,7 +205,7 @@
     --color-overlay-hover: light-dark(#0000000D, #ffffff0D);
     --color-overlay-pressed: light-dark(#0000001A, #ffffff1A);
     --color-text-primary: #17191C;
-    --color-text-secondary: #62656B;
+    --color-text-secondary: #5E6167;
     --color-text-disabled: light-dark(#919191, #525252);
     --color-text-accent: #17191C;
     --color-on-dark: #ffffff;
@@ -405,6 +405,8 @@
     --stitch-chart-peach: #C88C68;
     --workspace-sidebar-width: 240px;
     --workspace-home-width: 768px;
+    --analysis-width: 1152px;
+    --analysis-panel-height: 320px;
     --workspace-status-background: #EAF4EF;
     --workspace-status-border: 1px solid rgb(38 122 81 / 25%);
     --workspace-card-blue: rgb(212 227 251 / 55%);
