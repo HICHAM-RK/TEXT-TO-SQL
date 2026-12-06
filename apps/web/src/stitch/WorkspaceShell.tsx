@@ -22,8 +22,8 @@ const navigation = [
   {label: 'Saved insights', icon: Bookmark},
 ];
 
-export function StitchWorkspaceShell({children, sourceName, onNewAnalysis, analysis = false}: {
-  children: ReactNode; sourceName: string; onNewAnalysis: () => void; analysis?: boolean;
+export function StitchWorkspaceShell({children, sourceName, onNewAnalysis, analysis = false, sources = false, approved = true}: {
+  children: ReactNode; sourceName: string; onNewAnalysis: () => void; analysis?: boolean; sources?: boolean; approved?: boolean;
 }) {
   const compact = useMediaQuery('(max-width: 767px)');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,16 +32,16 @@ export function StitchWorkspaceShell({children, sourceName, onNewAnalysis, analy
       {(!compact || menuOpen) && <VStack role="navigation" aria-label="Application navigation" gap={6} style={{width: 'var(--workspace-sidebar-width)', flexShrink: 0, padding: 'var(--spacing-4)', borderRight: 'var(--stitch-border)', background: 'var(--color-background-muted)', position: compact ? 'fixed' : 'relative', inset: compact ? 0 : undefined, zIndex: compact ? 10 : undefined}}>
         <StitchBrand />
         <Button label="New analysis" variant="secondary" icon={<Icon icon={Plus} size="sm" />} onClick={() => {onNewAnalysis(); setMenuOpen(false);}} />
-        <VStack gap={1}>{navigation.map(item => <Button key={item.label} label={item.label} href={item.href} isDisabled={!item.href} tooltip={!item.href ? 'Not available in this version' : undefined} variant={item.label === 'Workspace' ? 'secondary' : 'ghost'} icon={<Icon icon={item.icon} size="sm" />} style={{justifyContent: 'flex-start'}} />)}</VStack>
+        <VStack gap={1}>{navigation.map(item => <Button key={item.label} label={item.label} href={item.href} isDisabled={!item.href} tooltip={!item.href ? 'Not available in this version' : undefined} variant={item.label === (sources ? 'Data sources' : 'Workspace') ? 'secondary' : 'ghost'} icon={<Icon icon={item.icon} size="sm" />} style={{justifyContent: 'flex-start'}} />)}</VStack>
         <VStack style={{marginTop: 'auto', borderTop: 'var(--stitch-border)', paddingTop: 'var(--spacing-4)'}}><Button label="Settings" variant="ghost" isDisabled tooltip="Settings are not available in this local version" icon={<Icon icon={Settings} size="sm" />} /></VStack>
         {compact && <Button label="Close navigation" onClick={() => setMenuOpen(false)} />}
       </VStack>}
       <VStack gap={0} style={{flex: 1, minWidth: 0}}>
         <HStack role="banner" gap={4} hAlign="between" vAlign="center" wrap="wrap" style={{minHeight: 'var(--stitch-space-56)', paddingInline: 'var(--stitch-space-32)', borderBottom: 'var(--stitch-border)'}}>
-          {compact ? <Button label="Open navigation" isIconOnly variant="ghost" icon={<Icon icon={Menu} size="sm" />} onClick={() => setMenuOpen(true)} /> : <HStack gap={2} vAlign="center"><Text type="supporting">Workspace</Text><Icon icon={ChevronRight} size="sm" /><Text type="supporting">{analysis ? 'AI Analysis' : 'New analysis'}</Text></HStack>}
+          {compact ? <Button label="Open navigation" isIconOnly variant="ghost" icon={<Icon icon={Menu} size="sm" />} onClick={() => setMenuOpen(true)} /> : <HStack gap={2} vAlign="center"><Text type="supporting">Workspace</Text><Icon icon={ChevronRight} size="sm" /><Text type="supporting">{sources ? 'Data sources' : analysis ? 'AI Analysis' : 'New analysis'}</Text></HStack>}
           <HStack gap={4} vAlign="center">
-            <WorkspaceSourceSelector name={sourceName} compact />
-            {!compact && <HStack gap={1.5} vAlign="center" style={{background: 'var(--workspace-status-background)', border: 'var(--workspace-status-border)', borderRadius: 'var(--radius-full)', padding: 'var(--spacing-2) var(--spacing-3)'}}><Text type="supporting">Catalog approved</Text></HStack>}
+            {approved ? <WorkspaceSourceSelector name={sourceName} compact /> : <Text type="supporting">{sourceName}</Text>}
+            {!compact && approved && <HStack gap={1.5} vAlign="center" style={{background: 'var(--workspace-status-background)', border: 'var(--workspace-status-border)', borderRadius: 'var(--radius-full)', padding: 'var(--spacing-2) var(--spacing-3)'}}><Text type="supporting">Catalog approved</Text></HStack>}
             <Avatar name="Local workspace" size="sm" />
           </HStack>
         </HStack>

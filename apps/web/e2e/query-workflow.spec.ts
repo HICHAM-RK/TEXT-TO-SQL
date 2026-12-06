@@ -364,6 +364,7 @@ test('Workspace Home supports draft reset, source selection and responsive navig
   for (const width of [1440, 1024, 768, 375, 320]) {
     await page.setViewportSize({width, height: width === 1440 ? 1024 : 900});
     await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => globalOverflow(page)).toBeLessThanOrEqual(1);
     expect(await globalOverflow(page)).toBeLessThanOrEqual(1);
     await page.screenshot({path: testInfo.outputPath(`workspace-home-${width}.png`), fullPage: true});
     await assertNoAccessibilityViolations(page);
@@ -493,3 +494,40 @@ async function globalOverflow(page: Page): Promise<number> {
     ),
   );
 }
+
+test('Data sources distinguishes unavailable providers from a real CSV connection', async ({page}, testInfo) => {
+  await page.setViewportSize({width: 1440, height: 1054});
+  await page.goto('/#sources');
+  await expect(page.getByText('No connected sources')).toBeVisible();
+  await page.screenshot({animations: 'disabled', path: testInfo.outputPath('sources-desktop.png')});
+  await assertNoAccessibilityViolations(page);
+  await page.getByRole('button', {name: 'Unavailable: PostgreSQL connection details'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', {name: 'Connect PostgreSQL'})).toBeVisible();
+  await expect(dialog.getByRole('button', {name: 'Test connection'})).toBeDisabled();
+  await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+  await page.screenshot({animations: 'disabled', path: testInfo.outputPath('sources-provider.png')});
+  await dialog.getByRole('button', {name: 'Upload a CSV instead'}).click();
+  await page.screenshot({animations: 'disabled', path: testInfo.outputPath('sources-upload.png')});
+  await dialog.locator('input[type=file]').setInputFiles(SALES_CSV);
+  await page.route('**/sources/csv', route => route.abort('failed'), {times: 1});
+  await dialog.getByRole('button', {name: 'Inspect CSV'}).click();
+  await expect(dialog.getByText('The request could not be completed')).toBeVisible();
+  await expect(dialog.getByRole('button', {name: 'Inspect CSV'})).toBeEnabled();
+  await dialog.getByRole('button', {name: 'Inspect CSV'}).click();
+  await dialog.getByRole('button', {name: 'Approve catalog'}).click();
+  await expect(page.getByRole('combobox', {name: 'Active data source'})).toContainText('sales.csv');
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('1 configured')).toBeVisible();
+  await page.screenshot({animations: 'disabled', path: testInfo.outputPath('sources-active.png')});
+  await page.getByRole('button', {name: 'Explore schema'}).click();
+  await expect(dialog.getByRole('button', {name: 'Use approved catalog'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', {name: 'Delete source'}).click();
+  await page.getByRole('button', {name: 'Keep source'}).click();
+  await expect(page.getByText('1 configured')).toBeVisible();
+  await page.setViewportSize({width: 375, height: 812});
+  await expect.poll(() => globalOverflow(page)).toBeLessThanOrEqual(1);
+  await page.screenshot({animations: 'disabled', path: testInfo.outputPath('sources-mobile.png'), fullPage: true});
+  await assertNoAccessibilityViolations(page);
+});

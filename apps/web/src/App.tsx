@@ -25,6 +25,7 @@ import {QueryConversation} from './QueryConversation';
 import {QuestionComposer} from './QuestionComposer';
 import {StitchWorkspaceHome} from './stitch/WorkspaceHome';
 import {StitchWorkspaceShell} from './stitch/WorkspaceShell';
+import {DataSources} from './stitch/DataSources';
 import {StitchAnalysisWorkspace} from './stitch/AnalysisWorkspace';
 import {SourceOnboarding} from './SourceOnboarding';
 import {useCsvJourney, REVIEWED_QUESTION, REVIEWED_JOIN_QUESTION} from './useCsvJourney';
@@ -96,6 +97,18 @@ export default function App() {
   };
 
   if (route === '#home') return <LandingPage />;
+  if (route === '#sources') {
+    return <StitchWorkspaceShell sources approved={journey.source?.source.status === 'active'}
+      sourceName={journey.source?.files.map(file => file.original_name).join(', ') || 'No active source'}
+      onNewAnalysis={() => {resetQuery(); window.location.hash = 'ask';}}>
+      <DataSources source={journey.source} phase={journey.phase} error={journey.error}
+        busy={isWorkspaceBusy} onDelete={() => setIsDeleteOpen(true)} onUpload={journey.upload}
+        onAddFile={journey.addFile} onActivate={journey.activateCatalog} />
+      <AlertDialog isOpen={isDeleteOpen} onOpenChange={setIsDeleteOpen} title="Delete this CSV source?"
+        description="This permanently removes the uploaded files and derived state."
+        actionLabel="Delete CSV source" cancelLabel="Keep source" onAction={deleteSource} isActionLoading={journey.phase === 'deleting'} />
+    </StitchWorkspaceShell>;
+  }
   if (route === '#ask' && journey.source?.source.status === 'active' && journey.query != null) {
     return <StitchWorkspaceShell analysis sourceName={journey.source.files.map(file => file.original_name).join(' · ')} onNewAnalysis={resetQuery}>
       <StitchAnalysisWorkspace suggestedQuestion={journey.source.files.length > 1 ? REVIEWED_JOIN_QUESTION : REVIEWED_QUESTION} workflow={<VStack role="region" aria-label="Analysis workflow status"><WorkflowSummary activeStep={activeStep} activeStatus={activeStatus} isCompact={false} workspaceView={workspaceView} onWorkspaceViewChange={setWorkspaceView} hasQuery candidateRevision={null} /></VStack>} query={journey.query} view={view} onViewChange={setView} onRun={runQuery} isCompact={isCompact} isExecuting={journey.phase === 'executing'} error={journey.error} resultPage={journey.resultPage} resultError={journey.resultError} onResultPageChange={journey.changeResultPage} progressEvents={journey.progressEvents} isProgressConnected={journey.isProgressConnected} feedback={journey.feedback} isSubmittingFeedback={journey.isSubmittingFeedback} onReviseSql={journey.reviseSql} onSubmitFeedback={journey.submitFeedback} isSubmittingRevision={journey.phase === 'submitting'} onAsk={journey.askQuestion} />

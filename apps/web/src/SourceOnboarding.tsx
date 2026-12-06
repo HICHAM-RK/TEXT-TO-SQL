@@ -32,6 +32,7 @@ import type {JourneyPhase} from './useCsvJourney';
 const MAX_CSV_BYTES = 100 * 1024 * 1024;
 
 interface SourceOnboardingProps {
+  embedded?: boolean;
   source: CsvSourceResponse | null;
   phase: JourneyPhase;
   error: string | null;
@@ -41,6 +42,7 @@ interface SourceOnboardingProps {
 }
 
 export function SourceOnboarding({
+  embedded = false,
   source,
   phase,
   error,
@@ -76,15 +78,27 @@ export function SourceOnboarding({
   };
 
   return (
-    <Section variant="transparent" padding={5}>
-      <VStack gap={5} maxWidth={920}>
-        <VStack gap={1}>
-          <Heading level={2}>{source == null ? 'Start with your data' : 'Review your data source'}</Heading>
+    <Section variant="transparent" padding={5} height="100%">
+      <VStack
+        gap={5}
+        width="100%"
+        maxWidth="var(--workspace-source)"
+        style={{marginInline: 'auto'}}>
+        {!embedded && <VStack gap={2}>
+          <Text type="label" color="secondary">Data source</Text>
+          <Heading level={1} type="display-3">
+            {source == null ? 'Start with your data' : 'Review your data source'}
+          </Heading>
           <Text color="secondary">
             Upload a CSV, verify its inferred structure, then approve that exact
             catalog before asking a question.
           </Text>
-        </VStack>
+          <HStack gap={2} wrap="wrap">
+            <Token label="CSV" />
+            <Token label="Local DuckDB" />
+            <Token label="Read-only execution" />
+          </HStack>
+        </VStack>}
 
         {error != null && (
           <Banner
@@ -97,6 +111,12 @@ export function SourceOnboarding({
         {source == null ? (
           <Card padding={4}>
             <VStack gap={4}>
+              <VStack gap={0}>
+                <Heading level={2}>Connect a CSV source</Heading>
+                <Text type="supporting" color="secondary">
+                  Rows remain local and are excluded from prompts and general logs.
+                </Text>
+              </VStack>
               <FileInput
                 label="Revenue data CSV"
                 description="One .csv file, up to 100 MB. File rows stay out of prompts and logs."
@@ -260,7 +280,7 @@ function CatalogReview({
             </Table>
 
             {!isActive && (
-              <Section variant="muted" padding={3}>
+              <Section variant="blue" padding={3}>
                 <VStack gap={3}>
                   <VStack gap={0}>
                     <Text type="label" weight="semibold">

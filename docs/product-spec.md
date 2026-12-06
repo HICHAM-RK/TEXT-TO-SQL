@@ -37,6 +37,8 @@ The authorized Stitch AI Analysis presentation may render a local, deterministic
 
 ## Source onboarding
 
+The current Data Sources screen manages one CSV collection per browser session. Add source opens CSV inspection. Review catalog allows additional files and relationship approval before activation. Explore schema shows the approved catalog. Deleting the collection requires confirmation and removes its files and derived state. The database cards describe future integrations. The following provider requirements describe the release target.
+
 ### PostgreSQL
 
 The user supplies a connection with read-only access to approved business schemas. The product introspects metadata, proposes sensitive-column classifications and semantic definitions, and requires review before the source becomes queryable. Application metadata and retrieval indexes use separate application-owned storage and credentials.
