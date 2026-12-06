@@ -1,6 +1,10 @@
 # Stitch UI Implementation Plan
 
-## Active phase: AI Analysis — 2026-12-05
+## Data Sources — local implementation, 2026-12-06
+
+The AI Analysis checkpoint is `45aced7` on `codex/google-stitch-redesign`. The [Data Sources report](design-references/stitch/data-sources-implementation/VERIFICATION.md) records the live CSV flow, connector assessment, screenshots and verification. The current entry is `/#sources`. Full source discovery across reloads and database connections depend on new server APIs. The PostgreSQL availability dialog shows the configuration layout as read-only labels. Only CSV accepts input.
+
+## Previous phase: AI Analysis — 2026-12-05
 
 Authorized by the objective attachment `goal-objective.md` read in full on 2026-12-05. Scope is AI Analysis and existing workflow integration only; subsequent source/schema/SQL Studio pages remain excluded.
 
