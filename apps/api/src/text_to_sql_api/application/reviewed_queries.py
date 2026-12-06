@@ -63,6 +63,8 @@ from text_to_sql_api.domain import (
     validate_query_plan,
 )
 
+PREVIEW_PREFIX = "Preview up to 3 rows from "
+PREVIEW_OWNER = "csv-table-preview"
 REVIEWED_QUESTION = "What is net revenue by region?"
 REVIEWED_JOIN_QUESTION = "What is net revenue by customer segment?"
 REVIEWED_SQL = """SELECT
@@ -506,7 +508,9 @@ class ReviewedQueryService:
                     owner_id=artifact.owner_id,
                     version="v1",
                     excerpt=question,
-                    retrieval_reason="Exact match to the approved Stage 2 query",
+                    retrieval_reason="Fixed CSV table preview"
+                    if artifact.owner_id == PREVIEW_OWNER
+                    else "Exact match to the approved Stage 2 query",
                     relevance_score=1.0,
                 ),
             ),
@@ -674,6 +678,12 @@ class ReviewedQueryService:
         snapshot = entry.snapshot
         if snapshot.candidate is None or snapshot.plan is None or snapshot.evidence is None:
             raise InvalidTransitionError("Query Session has no SQL Candidate available to revise")
+
+        if any(
+            ref.owner_id == PREVIEW_OWNER and ref.kind is EvidenceKind.VERIFIED_QUERY
+            for ref in snapshot.evidence.references
+        ):
+            raise InvalidTransitionError("Table previews use a fixed read-only query")
 
         active_source = self._csv_sources.resolve_active(
             workspace_id=workspace_id,
@@ -1447,6 +1457,30 @@ def _reviewed_artifact(
     relation_fields = {
         relation.name: {field.name for field in relation.fields} for relation in catalog.relations
     }
+    if question.startswith(PREVIEW_PREFIX):
+        name = question.removeprefix(PREVIEW_PREFIX)
+        table = next((item for item in catalog.relations if item.name == name), None)
+        if table is None:
+            return None
+        fields = [
+            field.name
+            for field in table.fields
+            if f"{name}.{field.name}" not in catalog.sensitive_fields
+        ][:4]
+        if not fields:
+            return None
+        # Only project exact catalog identifiers. Escape embedded DuckDB quotes.
+        projection = ", ".join('"' + field.replace('"', '""') + '"' for field in fields)
+        quoted_name = name.replace('"', '""')
+        return _ReviewedArtifact(
+            sql=f'SELECT {projection} FROM "{quoted_name}" LIMIT 3',
+            owner_id=PREVIEW_OWNER,
+            catalog_excerpt=f"{name}({projection})",
+            relation_names=(name,),
+            relationship_ids=(),
+            selected_fields=tuple(f"{name}.{field}" for field in fields),
+        )
+
     if _normalized(question) == _normalized(REVIEWED_QUESTION):
         relation_name = next(
             (

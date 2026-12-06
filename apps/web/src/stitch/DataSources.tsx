@@ -73,7 +73,7 @@ export function DataSources({onDelete, busy, ...journey}: ComponentProps<typeof 
           <Text weight="medium">{source ? source.files.map(file => file.original_name).join(', ') : 'No connected sources'}</Text>
           <Text type="supporting">{source ? `CSV · ${source.catalog.relations.length} ${source.catalog.relations.length === 1 ? 'table' : 'tables'} · ${source.source.status === 'active' ? 'Catalog approved' : 'Review required'}` : 'Add a CSV file to inspect its columns and approve it for analysis.'}</Text>
         </VStack></HStack>
-        <HStack gap={2} wrap="wrap">{source && <Button label={source.source.status === 'active' ? 'Explore schema' : 'Review catalog'} variant="secondary" onClick={() => setDialog('CSV')} />}<Button label="Delete source" variant="ghost" isDisabled={!source || busy} onClick={onDelete} /></HStack>
+        <HStack gap={2} wrap="wrap">{source?.source.status === 'active' && <Button label="Explore schema" href="#schema" />}{source && <Button label={source.source.status === 'active' ? 'Inspect catalog' : 'Review catalog'} variant="secondary" onClick={() => setDialog('CSV')} />}<Button label="Delete source" variant="ghost" isDisabled={!source || busy} onClick={onDelete} /></HStack>
       </HStack></StitchSurface>
     </VStack>
     <VStack gap={4}><HStack hAlign="between" gap={2} wrap="wrap"><Heading level={2} style={sectionTitle}>Connect a new source</Heading><Text type="supporting">CSV uploads available</Text></HStack>

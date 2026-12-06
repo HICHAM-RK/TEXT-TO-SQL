@@ -78,6 +78,16 @@ String matching alone is never the safety boundary. Database permissions remain 
 - The source session is read-only and applies statement timeout and result limits independently of SQL text.
 - Cancellation is attempted when the client disconnects or the timeout expires.
 
+### CSV table samples
+
+Catalog reads expose structural metadata. The separate preview command matches a single exact
+catalog relation, quotes identifiers, excludes fields marked sensitive, projects at most four
+columns and limits the query to three rows. CSV ingestion currently initializes an empty
+sensitivity set. The user reviews the displayed projection before granting one execution.
+The server rejects SQL revisions for these fixed previews. The normal validation, workspace,
+execution, audit and process-scoped result controls apply. Rows stay out of model context,
+retrieval, application logs and durable session snapshots.
+
 ## Output and browser safety
 
 - Render questions, metadata, SQL, errors, and result cells as text; never as executable HTML.

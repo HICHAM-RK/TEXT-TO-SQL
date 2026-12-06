@@ -456,6 +456,20 @@ class CsvSourceService:
             raise InactiveSourceError("CSV Data Source is not active")
         return ActiveCsvSource(snapshot=entry.snapshot, adapter=entry.adapter)
 
+    async def read_catalog(self, *, workspace_id: str, source_id: str) -> CsvSourceSnapshot:
+        """Check live structure against the approved catalog without changing approval."""
+        entry = self._entries.get(source_id)
+        if entry is None or entry.snapshot.source.workspace_id != workspace_id:
+            raise LookupError("CSV Data Source was not found in this workspace")
+        async with entry.mutation_lock:
+            active = self.resolve_active(workspace_id=workspace_id, source_id=source_id)
+            try:
+                observed = await active.adapter.introspect()
+                _verify_restored_catalog(stored=active.snapshot.catalog, observed=observed)
+            except Exception:
+                raise InactiveSourceError("Catalog could not be verified") from None
+            return active.snapshot
+
     async def delete_source(self, *, workspace_id: str, source_id: str) -> AuditEvent:
         """Delete one workspace-owned upload and append a privacy-shaped audit event."""
 

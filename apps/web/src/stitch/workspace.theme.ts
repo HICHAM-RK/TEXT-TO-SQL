@@ -6,6 +6,13 @@ export const workspaceTheme = defineTheme({
   extends: stitchLandingTheme,
   tokens: {'--color-text-secondary': '#5E6167'},
   localTokens: {
+    '--schema-inspector': '288px',
+    '--schema-height': '480px',
+    '--schema-dot': '#D8D8D4',
+    '--schema-node': '206px',
+    '--schema-title': '36px',
+    '--schema-mono': 'ui-monospace, Menlo, monospace',
+    '--schema-shadow': '0 4px 14px rgb(23 25 28 / 6%)',
     '--workspace-sidebar-width': '240px',
     '--workspace-home-width': '768px',
     '--analysis-width': '1152px',

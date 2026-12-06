@@ -169,6 +169,8 @@ Representative commands:
 - `POST /workspaces/{id}/sources/csv`
 - `POST /workspaces/{id}/sources/{source_id}/csv-files`
 - `POST /sources/{id}/catalog/review`
+- `GET /sources/{id}/catalog?workspace_id={workspace_id}`
+- `POST /sources/{id}/catalog/preview`
 - `POST /sources/{id}/deletion`
 - `POST /semantic-definitions/{id}/approve`
 - `POST /query-sessions`
@@ -211,6 +213,16 @@ addition creates a new immutable catalog version and may return structural
 relationship proposals. The catalog-review command activates only the exact
 proposal identifiers the user selected; field-name similarity never activates
 a relationship by itself.
+
+Schema Explorer reads the workspace-owned active catalog under the source mutation lock.
+It introspects DuckDB, compares the structure with the reviewed version, and returns the
+approved snapshot. Unknown or foreign sources return 404. Inactive or unverifiable catalogs
+return 409. Refresh preserves the original review decision.
+
+A preview request supplies a workspace and relation with an idempotency key. The handler
+prepares the fixed reviewed question `Preview up to 3 rows from {relation}` in a separate
+Query Session. The inspector uses the standard approval, execution and paged results routes.
+The analysis composer retains its own session while the user inspects samples.
 
 Complete bounded result rows live only in the process-scoped `ResultStore`. The results endpoint
 returns workspace-scoped windows capped at 200 rows, and CSV export reads the same ephemeral result.

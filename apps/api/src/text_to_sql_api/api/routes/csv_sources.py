@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from text_to_sql_api.application.csv_sources import CsvSourceService, CsvSourceSnapshot
 from text_to_sql_api.config import Settings
+from text_to_sql_api.domain import InactiveSourceError
 
 router = APIRouter(tags=["sources"])
 
@@ -84,6 +85,19 @@ class SourceDeletionResponse(BaseModel):
     source_id: str
     status: str
     audit_event_id: str
+
+
+@router.get("/sources/{source_id}/catalog", response_model=CsvSourceResponse)
+async def read_catalog(source_id: str, workspace_id: str, request: Request) -> CsvSourceResponse:
+    """Return verified structural metadata only."""
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        snapshot = await service.read_catalog(workspace_id=workspace_id, source_id=source_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Source not found") from None
+    except InactiveSourceError:
+        raise HTTPException(status_code=409, detail="Catalog unavailable for review") from None
+    return _response_from(snapshot)
 
 
 @router.post(

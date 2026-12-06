@@ -22,11 +22,11 @@ const suggestions = [
 ] as const;
 
 /** Questions always go through the existing server workflow, including abstention. */
-export function StitchWorkspaceHome({source, phase, error, onSubmit}: {
-  source: CsvSourceResponse; phase: JourneyPhase; error: string | null;
+export function StitchWorkspaceHome({draft, source, phase, error, onSubmit}: {
+  draft: string; source: CsvSourceResponse; phase: JourneyPhase; error: string | null;
   onSubmit: (question: string) => Promise<void>;
 }) {
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(draft);
   const input = useRef<HTMLTextAreaElement>(null);
   const mobile = useMediaQuery('(max-width: 767px)');
   const busy = phase === 'submitting';
