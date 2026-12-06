@@ -1,5 +1,15 @@
 # Stitch UI Implementation Plan
 
+## Schema Explorer — local implementation, 2026-12-06
+
+Data Sources checkpoint `c6b0ec2` on `codex/google-stitch-redesign`. Open `#schema` from
+the workspace or an approved CSV collection. The catalog endpoint verifies live metadata.
+The map and table view share a searchable inspector. A separate preview session validates
+a fixed query and requires approval for a single run. CSV relationships retain their
+inferred origin and review status. Relational keys and cardinality require an adapter that
+provides them. The [verification report](design-references/stitch/schema-implementation/VERIFICATION.md)
+records the implementation, tests, comparisons and remaining design differences.
+
 ## Data Sources — local implementation, 2026-12-06
 
 The AI Analysis checkpoint is `45aced7` on `codex/google-stitch-redesign`. The [Data Sources report](design-references/stitch/data-sources-implementation/VERIFICATION.md) records the live CSV flow, connector assessment, screenshots and verification. The current entry is `/#sources`. Full source discovery across reloads and database connections depend on new server APIs. The PostgreSQL availability dialog shows the configuration layout as read-only labels. Only CSV accepts input.
@@ -345,7 +355,7 @@ The archive manifest is authoritative for the eight retrieved screens. Route nam
 | Workspace Home | `node_11798703661656408530` | `/workspace` with `/#ask` compatibility | Current source-aware question composer | Route-backed source selection, supported/abstention/loading/error states |
 | AI Analysis Workspace | `node_14354214249711675996` | `/workspace/queries/:sessionId` | Current active-query state inside `#ask` | Deep-link session load, all workflow states, SQL/results/evidence/approval/execution preserved |
 | Data Sources | `node_7660509130156540445` | `/sources` with `/#sources` compatibility | One active CSV onboarding/review flow | Source list/detail; CSV states now; PostgreSQL dialog only after backend exists; unsupported providers disabled/omitted |
-| Schema Explorer | `node_10090617691751652097` | `/schema` | No route | Catalog read API, relation/field detail, approved relationships, search/filter, visual ERD state |
+| Schema Explorer | `node_10090617691751652097` | `/schema` | `#schema` | Active CSV catalog, searchable ERD and field list, approved inferred links, bounded sample review |
 | SQL Studio | `node_5549186182961898147` | `/sql` | SQL revision exists only inside query artifact review | Session/source context, editor, validate, approval, execute through existing safety use cases; no bypass |
 | Query History | `node_13874227780729681672` | `/history` | Single-session reads only | Durable list projection, filters/search/pagination, detail/rerun/archive-or-delete policy, all five Stitch states |
 | Saved Insights | `node_10954599661753751864` | `/insights` and `/insights/:id` | No capability | New aggregate/repository/API, library/detail/save/delete, empty and confirmation states |
@@ -662,7 +672,7 @@ Release dependency: source list/read API for full screen. CSV onboarding can be 
 
 ### 7.5 Schema Explorer — `/schema`
 
-Current reusable behavior: CSV catalog and approved relationships.
+The local CSV implementation covers items 1–7 below for the single active collection. The selector reflects the current collection. Switching between persisted collections still depends on the source registry.
 
 Tasks:
 

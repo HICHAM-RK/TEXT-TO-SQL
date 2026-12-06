@@ -37,7 +37,17 @@ The authorized Stitch AI Analysis presentation may render a local, deterministic
 
 ## Source onboarding
 
-The current Data Sources screen manages one CSV collection per browser session. Add source opens CSV inspection. Review catalog allows additional files and relationship approval before activation. Explore schema shows the approved catalog. Deleting the collection requires confirmation and removes its files and derived state. The database cards describe future integrations. The following provider requirements describe the release target.
+The current Data Sources screen manages one CSV collection per browser session. Add source opens CSV inspection. Review catalog allows additional files and relationship approval before activation. Inspect catalog reopens the approved file details. Explore schema opens the interactive map. Deleting the collection requires confirmation and removes its files and derived state. The database cards describe future integrations. The following provider requirements describe the release target.
+
+### Schema Explorer
+
+The current `#schema` workspace opens on a draggable schema map. Table view provides
+an expandable collection and field list. Search matches table or column names across
+both views. The inspector shows inferred types, nullability, the source file and catalog
+version. Links represent CSV proposals explicitly approved by the user. Key status and
+cardinality remain unknown for CSV. The inspector supports copying identifiers and drafting
+a question. A separate sample review can show up to three rows and four eligible columns
+after validation and explicit approval. Closing the inspector clears its preview.
 
 ### PostgreSQL
 

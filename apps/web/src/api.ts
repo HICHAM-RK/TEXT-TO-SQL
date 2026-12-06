@@ -474,3 +474,20 @@ function parseProgressStream(stream: string): ProgressEvent[] {
     })
     .filter((event): event is ProgressEvent => event != null);
 }
+
+export function readCatalog(source: CsvSourceResponse, signal: AbortSignal) {
+  const {source_id, workspace_id} = source.source;
+  const query = new URLSearchParams({workspace_id});
+  return request<CsvSourceResponse>(`/sources/${encodeURIComponent(source_id)}/catalog?${query}`, {signal, cache: 'no-store'});
+}
+
+export function prepareTablePreview(source: CsvSourceResponse, relation: string) {
+  return request<ReviewedQueryResponse>(
+    `/sources/${encodeURIComponent(source.source.source_id)}/catalog/preview`,
+    {
+      method: 'POST',
+      headers: commandHeaders(crypto.randomUUID()),
+      body: JSON.stringify({workspace_id: source.source.workspace_id, relation}),
+    },
+  );
+}

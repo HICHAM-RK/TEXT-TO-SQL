@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {lazy, Suspense, useEffect, useState} from 'react';
 
 import {AlertDialog} from '@astryxdesign/core/AlertDialog';
 import {AppShell} from '@astryxdesign/core/AppShell';
@@ -32,13 +32,19 @@ import {useCsvJourney, REVIEWED_QUESTION, REVIEWED_JOIN_QUESTION} from './useCsv
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
 import type {WorkspaceView} from './WorkspaceNavigation';
 
+const SchemaExplorer = lazy(async () => {
+  const module = await import('./stitch/SchemaExplorer');
+  return {default: module.SchemaExplorer};
+});
+
 export default function App() {
   const journey = useCsvJourney();
+  const [draft, setDraft] = useState('');
   const [route, setRoute] = useState(window.location.hash || '#home');
   useEffect(() => {
     const updateRoute = () => {
       const next = window.location.hash || '#home';
-      if (['#home', '#ask', '#sources'].includes(next)) setRoute(next);
+      if (['#home', '#ask', '#sources', '#schema'].includes(next)) setRoute(next);
     };
     window.addEventListener('hashchange', updateRoute);
     return () => window.removeEventListener('hashchange', updateRoute);
@@ -78,6 +84,7 @@ export default function App() {
   };
 
   const resetQuery = () => {
+    setDraft('');
     setComposerVersion(version => version + 1);
     journey.resetAnalysis();
     setView('sql');
@@ -87,6 +94,7 @@ export default function App() {
   const deleteSource = async () => {
     try {
       await journey.deleteSource();
+      setDraft('');
       setIsDeleteOpen(false);
       setView('sql');
       setWorkspaceView('conversation');
@@ -97,6 +105,21 @@ export default function App() {
   };
 
   if (route === '#home') return <LandingPage />;
+  if (route === '#schema') {
+    const source = journey.source;
+    return <StitchWorkspaceShell schema approved={source?.source.status === 'active'}
+      sourceName={source?.files.map(file => file.original_name).join(', ') || 'No active source'}
+      onNewAnalysis={() => {resetQuery(); window.location.hash = 'ask';}}>
+      <Suspense fallback={<VStack role="status">Opening schema explorer…</VStack>}>
+        <SchemaExplorer key={source?.source.source_id} source={source}
+          onAsk={name => {
+            resetQuery();
+            setDraft(`Show me a summary of ${name}`);
+            window.location.hash = 'ask';
+          }} />
+      </Suspense>
+    </StitchWorkspaceShell>;
+  }
   if (route === '#sources') {
     return <StitchWorkspaceShell sources approved={journey.source?.source.status === 'active'}
       sourceName={journey.source?.files.map(file => file.original_name).join(', ') || 'No active source'}
@@ -118,7 +141,7 @@ export default function App() {
   }
   if (route === '#ask' && journey.source?.source.status === 'active' && journey.query == null) {
     return <StitchWorkspaceShell sourceName={journey.source.files.map(file => file.original_name).join(' · ')} onNewAnalysis={resetQuery}>
-      <StitchWorkspaceHome key={composerVersion} source={journey.source} phase={journey.phase} error={journey.error} onSubmit={journey.askQuestion} />
+      <StitchWorkspaceHome draft={draft} key={composerVersion} source={journey.source} phase={journey.phase} error={journey.error} onSubmit={journey.askQuestion} />
     </StitchWorkspaceShell>;
   }
   return (

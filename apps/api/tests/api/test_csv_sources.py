@@ -80,6 +80,8 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
                     "x-filename": "sales.csv",
                 },
             )
+            catalog_url = "/api/v1/sources/source-1/catalog?workspace_id=workspace-1"
+            assert (await client.get(catalog_url)).status_code == 409
             review_response = await client.post(
                 "/api/v1/sources/source-1/catalog/review",
                 json={
@@ -87,6 +89,12 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
                     "catalog_version": "catalog-v1",
                 },
             )
+            verified = await client.get(catalog_url)
+            assert verified.status_code == 200
+            assert verified.json() == review_response.json()
+            assert (
+                await client.get(catalog_url.replace("workspace-1", "other"))
+            ).status_code == 404
             repeated_review_response = await client.post(
                 "/api/v1/sources/source-1/catalog/review",
                 json={
@@ -116,6 +124,7 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
                 "/api/v1/sources/source-1/deletion",
                 json={"workspace_id": "workspace-1"},
             )
+            assert (await client.get(catalog_url)).status_code == 404
             repeated_deletion = await client.post(
                 "/api/v1/sources/source-1/deletion",
                 json={"workspace_id": "workspace-1"},

@@ -379,3 +379,54 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
     assert pending_reviews.json() == [feedback_payload["review_candidate"]]
     assert cross_workspace_reviews.status_code == 200
     assert cross_workspace_reviews.json() == []
+
+
+@pytest.mark.anyio
+async def test_table_preview_is_fixed_scoped_and_approval_bound(tmp_path: Path) -> None:
+    app = create_app(Settings(environment="test", csv_upload_root=tmp_path))
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://test/api/v1/") as client,
+    ):
+        upload = await client.post(
+            "workspaces/local/sources/csv",
+            content=b"code,region,amount,year,internal\n1,North,21,2025,private\n",
+            headers={"content-type": "text/csv", "x-filename": "orders.csv"},
+        )
+        data = upload.json()
+        source = "sources/" + data["source"]["source_id"]
+        await client.post(
+            source + "/catalog/review",
+            json={"workspace_id": "local", "catalog_version": data["catalog"]["version"]},
+        )
+        command = {"workspace_id": "local", "relation": "uploaded_data"}
+        url = source + "/catalog/preview"
+        foreign = await client.post(
+            url, json={**command, "workspace_id": "other"}, headers={"Idempotency-Key": "other"}
+        )
+        assert foreign.status_code == 404
+        invalid = await client.post(
+            url,
+            json={**command, "relation": "uploaded_data; DROP TABLE x"},
+            headers={"Idempotency-Key": "unknown"},
+        )
+        assert invalid.json()["session"]["state"] == "abstained"
+        prepared = await client.post(url, json=command, headers={"Idempotency-Key": "review"})
+        assert prepared.status_code == 201
+        assert prepared.json()["session"]["state"] == "awaiting_approval"
+        assert "internal" not in prepared.json()["candidate"]["sql"]
+        assert "North" not in prepared.text
+        session = "query-sessions/" + prepared.json()["session"]["session_id"]
+        change = await client.post(
+            session + "/sql-candidates",
+            json={"workspace_id": "local", "sql": "SELECT region FROM uploaded_data"},
+            headers={"Idempotency-Key": "edit"},
+        )
+        assert change.status_code == 409
+        early = await client.post(
+            session + "/executions",
+            json={"workspace_id": "local"},
+            headers={"Idempotency-Key": "early"},
+        )
+        assert early.status_code == 409

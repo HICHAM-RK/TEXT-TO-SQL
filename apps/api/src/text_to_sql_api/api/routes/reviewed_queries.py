@@ -21,6 +21,7 @@ from text_to_sql_api.application.errors import (
     IdempotencyInProgressError,
 )
 from text_to_sql_api.application.reviewed_queries import (
+    PREVIEW_PREFIX,
     ReviewedQueryService,
     ReviewedQuerySnapshot,
 )
@@ -39,6 +40,11 @@ class StartReviewedQueryRequest(BaseModel):
     workspace_id: str
     source_id: str
     question: str
+
+
+class PreviewRequest(BaseModel):
+    workspace_id: str
+    relation: str
 
 
 class WorkspaceCommand(BaseModel):
@@ -138,6 +144,25 @@ class ReviewedQueryResponse(BaseModel):
     approval: ApprovalResponse | None
     result: ResultResponse | None
     result_summary: ResultSummaryResponse | None
+
+
+@router.post("/sources/{source_id}/catalog/preview", status_code=status.HTTP_201_CREATED)
+async def prepare_preview(
+    source_id: str,
+    command: PreviewRequest,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+) -> ReviewedQueryResponse:
+    """Prepare a fixed preview for separate approval and bounded execution."""
+    return await start_reviewed_query(
+        StartReviewedQueryRequest(
+            workspace_id=command.workspace_id,
+            source_id=source_id,
+            question=PREVIEW_PREFIX + command.relation,
+        ),
+        request,
+        idempotency_key,
+    )
 
 
 @router.post(
