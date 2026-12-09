@@ -117,3 +117,9 @@ the actual CSV workflow, including importing an analysis, editing and saving a d
 reviewing a suggestion, sorting, paging, downloading results and handling a missing
 source file after validation. The layout and accessibility checks cover desktop and
 mobile. A live Bedrock invocation requires separately configured AWS access.
+
+History regression cases cover both query origins, rejection of foreign-workspace
+reads and deletion, confirmed hiding across restarts, retained summaries after row
+cache expiry, and one-time approval for replay. Browser tests exercise missing files,
+failed executions, filters, SQL copying, retrieval errors and mobile layout using
+the same CSV and reviewed-query endpoints as the workspace.

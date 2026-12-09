@@ -861,6 +861,37 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
     assert "1250.00" not in row[0]
     assert str(tmp_path) not in row[0]
 
+    history_path = "/api/v1/workspaces/workspace-restart/history"
+    restored = create_app(settings)
+    async with (
+        restored.router.lifespan_context(restored),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=restored), base_url="http://test"
+        ) as client,
+    ):
+        history = (await client.get(history_path)).json()
+        assert history["succeeded"] == 1
+        assert history["items"][0]["session_id"] == session_id
+        assert history["items"][0]["duration_ms"] is not None
+        expired = await client.get(
+            f"/api/v1/query-sessions/{session_id}/results",
+            params={"workspace_id": "workspace-restart"},
+        )
+        assert expired.status_code == 409
+        assert (await client.delete(f"{history_path}/{session_id}")).status_code == 204
+    archived = create_app(settings)
+    async with (
+        archived.router.lifespan_context(archived),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=archived), base_url="http://test"
+        ) as client,
+    ):
+        assert (await client.get(history_path)).json()["items"] == []
+        original = await client.get(
+            f"/api/v1/query-sessions/{session_id}", params={"workspace_id": "workspace-restart"}
+        )
+        assert original.json()["result_summary"]["row_count"] == 2
+
 
 @pytest.mark.anyio
 async def test_application_composes_and_manages_all_postgres_metadata_stores() -> None:
@@ -900,6 +931,18 @@ async def test_application_composes_and_manages_all_postgres_metadata_stores() -
                 "/api/v1/query-sessions/session-pg/results",
                 params={"workspace_id": "workspace-pg"},
             )
+            route = "/api/v1/workspaces/workspace-pg/history"
+            listed = await client.get(route, params={"state": "succeeded", "kind": "AI Analysis"})
+            assert listed.status_code == 200
+            assert listed.json()["items"][0]["session_id"] == "session-pg"
+            assert listed.json()["succeeded"] == 1
+            assert (await client.get(route, params={"since": "2099-01-01"})).json()["matched"] == 0
+            assert (await client.get(route, params={"cursor": "invalid"})).status_code == 422
+            foreign = "/api/v1/workspaces/other/history"
+            assert (await client.get(foreign)).json()["total"] == 0
+            assert (await client.delete(foreign + "/session-pg")).status_code == 404
+            assert (await client.delete(route + "/session-pg")).status_code == 204
+            assert (await client.get(route)).json()["total"] == 0
         assert response.status_code == 200
         assert response.json()["session"]["state"] == "succeeded"
         assert response.json()["result"] is None

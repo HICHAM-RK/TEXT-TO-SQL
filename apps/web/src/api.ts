@@ -507,3 +507,25 @@ export function studioCommand<T extends 'validate' | 'assist'>(
     })},
   );
 }
+
+export type HistoryItem = {
+  session_id: string; source_id: string; title: string; kind: 'AI Analysis' | 'SQL Studio';
+  state: QuerySessionState; timestamp: string; duration_ms: number | null; catalog_version: string | null;
+};
+export type HistoryPage = {
+  items: HistoryItem[]; sources: Record<string,string>; total: number; succeeded: number;
+  failed: number; matched: number; next_cursor: string | null;
+};
+export function getHistory(workspace: string, filters: URLSearchParams, signal: AbortSignal) {
+  const params=new URLSearchParams(filters);
+  const search=params.get('search')??'';
+  params.delete('search');
+  return request<HistoryPage>(`/workspaces/${encodeURIComponent(workspace)}/history/search?${params}`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({search}),signal,cache:'no-store'});
+}
+export async function removeHistory(workspace: string, id: string) {
+  const response = await fetch(`${API_BASE_URL}/workspaces/${encodeURIComponent(workspace)}/history/${encodeURIComponent(id)}`,{method:'DELETE'});
+  if(!response.ok) throw await errorFromResponse(response);
+}
+export function lookupCatalog(workspace: string, id:string) {
+  return request<CsvSourceResponse>(`/sources/${encodeURIComponent(id)}/catalog?${new URLSearchParams({workspace_id:workspace,verify_uploads:"true"})}`,{cache:'no-store'});
+}

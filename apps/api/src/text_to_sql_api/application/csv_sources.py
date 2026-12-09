@@ -456,7 +456,9 @@ class CsvSourceService:
             raise InactiveSourceError("CSV Data Source is not active")
         return ActiveCsvSource(snapshot=entry.snapshot, adapter=entry.adapter)
 
-    async def read_catalog(self, *, workspace_id: str, source_id: str) -> CsvSourceSnapshot:
+    async def read_catalog(
+        self, *, workspace_id: str, source_id: str, verify_uploads: bool = False
+    ) -> CsvSourceSnapshot:
         """Check live structure against the approved catalog without changing approval."""
         entry = self._entries.get(source_id)
         if entry is None or entry.snapshot.source.workspace_id != workspace_id:
@@ -464,6 +466,9 @@ class CsvSourceService:
         async with entry.mutation_lock:
             active = self.resolve_active(workspace_id=workspace_id, source_id=source_id)
             try:
+                if verify_uploads:
+                    for source_file in active.snapshot.files:
+                        await asyncio.to_thread(_verify_restored_upload, source_file.upload)
                 observed = await active.adapter.introspect()
                 _verify_restored_catalog(stored=active.snapshot.catalog, observed=observed)
             except Exception:

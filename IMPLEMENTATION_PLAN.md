@@ -1,5 +1,14 @@
 # Stitch UI Implementation Plan
 
+## Query History — local implementation, 2026-12-09
+
+SQL Studio checkpoint `8d34d1b` precedes this phase. The shared workspace opens
+history at `/#history`. Both repositories expose a workspace-scoped view of
+reviewed sessions with filters, cursor pagination, historical detail and confirmed
+list removal. Reopening verifies the original CSV collection and catalog. Reruns
+create a fresh candidate requiring explicit approval. See the [verification report](design-references/stitch/history-implementation/VERIFICATION.md)
+for reference comparisons, tests and persistence boundaries.
+
 ## SQL Studio — local implementation, 2026-12-09
 
 Schema Explorer checkpoint `2da0c22` precedes the Studio work on `codex/google-stitch-redesign`.
@@ -364,7 +373,7 @@ The archive manifest is authoritative for the eight retrieved screens. Route nam
 | Data Sources | `node_7660509130156540445` | `/sources` with `/#sources` compatibility | One active CSV onboarding/review flow | Source list/detail; CSV states now; PostgreSQL dialog only after backend exists; unsupported providers disabled/omitted |
 | Schema Explorer | `node_10090617691751652097` | `/schema` | `#schema` | Active CSV catalog, searchable ERD and field list, approved inferred links, bounded sample review |
 | SQL Studio | `node_5549186182961898147` | `/sql` | Source-bound CodeMirror editor, assistance and reviewed execution at `/#sql` | Session/source context, editor, validate, approval, execute through existing safety use cases; no bypass |
-| Query History | `node_13874227780729681672` | `/history` | Single-session reads only | Durable list projection, filters/search/pagination, detail/rerun/archive-or-delete policy, all five Stitch states |
+| Query History | `node_13874227780729681672` | `/history` | Implemented at `/#history` | Shared session projection, filtered keyset pages, historical detail, fresh rerun and confirmed hiding |
 | Saved Insights | `node_10954599661753751864` | `/insights` and `/insights/:id` | No capability | New aggregate/repository/API, library/detail/save/delete, empty and confirmation states |
 
 ### Route migration rules
@@ -713,7 +722,7 @@ Release dependency: product decision for manual session semantics, route/session
 
 ### 7.7 Query History — `/history`
 
-Current reusable behavior: durable session snapshots, audit/progress summaries, session detail endpoint.
+The implementation uses durable session snapshots, row-free history records, progress timestamps and the existing session detail and result-page endpoints.
 
 Tasks:
 

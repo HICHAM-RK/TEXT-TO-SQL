@@ -59,7 +59,7 @@ export function StitchAnalysisWorkspace(props: AnalysisProps) {
 
   return <VStack role="main" gap={6} style={{padding: 'var(--stitch-space-24) var(--stitch-space-32)', minWidth: 0, width: '100%', maxWidth: 'var(--analysis-width)', minHeight: 'calc(100dvh - var(--stitch-space-56))', marginInline: 'auto'}}>
     <HStack gap={4} hAlign="between" vAlign="center" wrap="wrap">
-      <HStack gap={2} vAlign="center" style={{...panelStyle, padding: 'var(--spacing-2) var(--spacing-4)', borderRadius: 'var(--radius-full)'}}><Icon icon={UserRound} size="sm" /><Text>{query.question}</Text></HStack>
+      <HStack gap={2} vAlign="center" style={{...panelStyle, padding: 'var(--spacing-2) var(--spacing-4)', borderRadius: 'var(--radius-full)'}}><Icon icon={UserRound} size="sm" /><Text>{/^SQL Studio · [0-9a-f]{64}$/.test(query.question)?'Review this SQL Studio query':query.question}</Text></HStack>
       <Collapsible style={{width: 'auto', flexShrink: 0}} isOpen={processingOpen} onOpenChange={setProcessingOpen} trigger={<HStack gap={2} wrap="wrap"><Text type="supporting">{status}</Text>{props.progressEvents.length > 0 && <Text type="supporting">{props.progressEvents.length} recorded events</Text>}</HStack>}>
         {processingOpen && <VStack gap={3} style={{paddingBlock: 'var(--spacing-3)'}}>{props.workflow}<ProgressSummary events={props.progressEvents} isConnected={props.isProgressConnected} isExecuting={isExecuting} /></VStack>}
       </Collapsible>

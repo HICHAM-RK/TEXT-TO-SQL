@@ -88,11 +88,15 @@ class SourceDeletionResponse(BaseModel):
 
 
 @router.get("/sources/{source_id}/catalog", response_model=CsvSourceResponse)
-async def read_catalog(source_id: str, workspace_id: str, request: Request) -> CsvSourceResponse:
+async def read_catalog(
+    source_id: str, workspace_id: str, request: Request, verify_uploads: bool = False
+) -> CsvSourceResponse:
     """Return verified structural metadata only."""
     service = cast(CsvSourceService, request.app.state.csv_source_service)
     try:
-        snapshot = await service.read_catalog(workspace_id=workspace_id, source_id=source_id)
+        snapshot = await service.read_catalog(
+            workspace_id=workspace_id, source_id=source_id, verify_uploads=verify_uploads
+        )
     except LookupError:
         raise HTTPException(status_code=404, detail="Source not found") from None
     except InactiveSourceError:
