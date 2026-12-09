@@ -139,7 +139,7 @@ class ReviewedQueryRepository(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class _ReviewedArtifact:
+class ReviewedArtifact:
     sql: str
     owner_id: str
     catalog_excerpt: str
@@ -374,6 +374,7 @@ class ReviewedQueryService:
         workspace_id: str,
         source_id: str,
         question: str,
+        manual: ReviewedArtifact | None = None,
         idempotency_key: str | None = None,
     ) -> ReviewedQuerySnapshot:
         """Prepare the reviewed query or abstain from every unsupported question."""
@@ -386,6 +387,7 @@ class ReviewedQueryService:
                 workspace_id=workspace_id,
                 source_id=source_id,
                 question=question,
+                manual=manual,
                 session_id=session_id,
             )
         fingerprint = _command_request_fingerprint(
@@ -408,6 +410,7 @@ class ReviewedQueryService:
                 workspace_id=workspace_id,
                 source_id=source_id,
                 question=question,
+                manual=manual,
                 session_id=session_id,
             )
         except (DomainError, ConcurrentSessionUpdateError, LookupError, ValueError) as error:
@@ -431,6 +434,7 @@ class ReviewedQueryService:
         workspace_id: str,
         source_id: str,
         question: str,
+        manual: ReviewedArtifact | None = None,
         session_id: str,
     ) -> ReviewedQuerySnapshot:
         """Apply one start command after its idempotency claim is acquired."""
@@ -454,7 +458,7 @@ class ReviewedQueryService:
             status=ProgressStatus.STARTED,
             display_message="Understanding the question",
         )
-        artifact = _reviewed_artifact(question, active_source)
+        artifact = manual or reviewed_artifact(question, active_source)
         if artifact is None:
             session = session.transition_to(QuerySessionState.ABSTAINED)
             await self._append_progress(
@@ -502,17 +506,23 @@ class ReviewedQueryService:
                     retrieval_reason="Required relation and fields for the reviewed query",
                     relevance_score=1.0,
                 ),
-                EvidenceReference(
-                    reference_id=f"{session_id}-reviewed-query",
-                    kind=EvidenceKind.VERIFIED_QUERY,
-                    owner_id=artifact.owner_id,
-                    version="v1",
-                    excerpt=question,
-                    retrieval_reason="Fixed CSV table preview"
-                    if artifact.owner_id == PREVIEW_OWNER
-                    else "Exact match to the approved Stage 2 query",
-                    relevance_score=1.0,
-                ),
+            )
+            + (
+                ()
+                if manual
+                else (
+                    EvidenceReference(
+                        reference_id=f"{session_id}-reviewed-query",
+                        kind=EvidenceKind.VERIFIED_QUERY,
+                        owner_id=artifact.owner_id,
+                        version="v1",
+                        excerpt=question,
+                        retrieval_reason="Fixed CSV table preview"
+                        if artifact.owner_id == PREVIEW_OWNER
+                        else "Exact match to the approved Stage 2 query",
+                        relevance_score=1.0,
+                    ),
+                )
             ),
         )
         await self._append_progress(
@@ -1449,10 +1459,10 @@ def _replayed_domain_error(
     return DomainError(message)
 
 
-def _reviewed_artifact(
+def reviewed_artifact(
     question: str,
     active_source: ActiveCsvSource,
-) -> _ReviewedArtifact | None:
+) -> ReviewedArtifact | None:
     catalog = active_source.snapshot.catalog
     relation_fields = {
         relation.name: {field.name for field in relation.fields} for relation in catalog.relations
@@ -1472,7 +1482,7 @@ def _reviewed_artifact(
         # Only project exact catalog identifiers. Escape embedded DuckDB quotes.
         projection = ", ".join('"' + field.replace('"', '""') + '"' for field in fields)
         quoted_name = name.replace('"', '""')
-        return _ReviewedArtifact(
+        return ReviewedArtifact(
             sql=f'SELECT {projection} FROM "{quoted_name}" LIMIT 3',
             owner_id=PREVIEW_OWNER,
             catalog_excerpt=f"{name}({projection})",
@@ -1498,7 +1508,7 @@ def _reviewed_artifact(
 FROM {relation_name}
 GROUP BY region
 ORDER BY region"""
-        return _ReviewedArtifact(
+        return ReviewedArtifact(
             sql=sql,
             owner_id="csv-revenue-by-region",
             catalog_excerpt=f"{relation_name}(region, net_revenue)",
@@ -1535,7 +1545,7 @@ JOIN {segment_relation} AS customer
   ON revenue.customer_id = customer.customer_id
 GROUP BY customer.segment
 ORDER BY customer.segment"""
-            return _ReviewedArtifact(
+            return ReviewedArtifact(
                 sql=sql,
                 owner_id="csv-revenue-by-customer-segment",
                 catalog_excerpt=(
@@ -1592,6 +1602,8 @@ __all__ = [
     "REVIEWED_QUESTION",
     "REVIEWED_SEMANTIC_VERSION",
     "REVIEWED_SQL",
+    "ReviewedArtifact",
+    "reviewed_artifact",
     "ReviewedQueryService",
     "ReviewedQuerySnapshot",
 ]

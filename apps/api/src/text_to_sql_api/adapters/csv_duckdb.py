@@ -162,6 +162,10 @@ class CsvDuckDBAdapter:
                     connection.close()
                     raise ValueError("CSV sources must use a .csv extension")
                 connection.read_csv(str(csv_path), header=True).to_view(table_name)
+            # Restrict external reads to the files backing this source's views.
+            connection.execute("SET allowed_paths = ?", [[str(p) for p in self._tables.values()]])
+            connection.execute("SET enable_external_access = false")
+            connection.execute("SET lock_configuration = true")
             self._connection = connection
         return self._connection
 
@@ -197,6 +201,9 @@ class CsvDuckDBAdapter:
 
     def _explain(self, query: ValidatedQuery) -> ExplainResult:
         connection = self._get_connection()
+        statements = connection.extract_statements(query.candidate.sql)
+        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+            raise ValueError("Expected one read-only statement")
         connection.sql(query.candidate.sql).explain()
         return ExplainResult(
             estimated_rows=None,

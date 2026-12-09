@@ -126,3 +126,10 @@ Feedback captures the user judgment and optional corrected meaning/SQL. A correc
 - A user edits `SELECT` to `DELETE`: the old approval is invalidated and the new candidate is rejected before any database call.
 - The source schema changes after validation: version mismatch invalidates approval and requires a new catalog, plan, and validation.
 - A query times out: the approval is consumed, the execution is recorded as failed, and retry requires a new approval.
+
+## SQL Studio sessions
+
+A Studio tab belongs to one active workspace, source and catalog version. Import copies a candidate
+with its origin session and question. Each explicit validation starts an independent reviewed
+session. The original analysis keeps its approval state. An edit immediately detaches the tab
+from the validated candidate and its results. Run requires approval of the current fingerprint.

@@ -32,6 +32,7 @@ import {useCsvJourney, REVIEWED_QUESTION, REVIEWED_JOIN_QUESTION} from './useCsv
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
 import type {WorkspaceView} from './WorkspaceNavigation';
 
+const SqlStudio = lazy(() => import('./stitch/studio/SqlStudio'));
 const SchemaExplorer = lazy(async () => {
   const module = await import('./stitch/SchemaExplorer');
   return {default: module.SchemaExplorer};
@@ -44,7 +45,7 @@ export default function App() {
   useEffect(() => {
     const updateRoute = () => {
       const next = window.location.hash || '#home';
-      if (['#home', '#ask', '#sources', '#schema'].includes(next)) setRoute(next);
+      if (['#home', '#ask', '#sources', '#schema', '#sql', '#sql-from-analysis'].includes(next)) setRoute(next);
     };
     window.addEventListener('hashchange', updateRoute);
     return () => window.removeEventListener('hashchange', updateRoute);
@@ -105,6 +106,16 @@ export default function App() {
   };
 
   if (route === '#home') return <LandingPage />;
+  if (route === '#sql' || route === '#sql-from-analysis') {
+    const source = journey.source;
+    return <StitchWorkspaceShell studio approved={source?.source.status === 'active'}
+      sourceName={source?.files.map(file => file.original_name).join(', ') || 'No active source'}
+      onNewAnalysis={() => {resetQuery(); window.location.hash = 'ask';}}>
+      <Suspense fallback={<VStack role="status">Opening SQL Studio…</VStack>}>
+        <SqlStudio key={source?.source.source_id} source={source} imported={route === '#sql-from-analysis' ? journey.query : null} />
+      </Suspense>
+    </StitchWorkspaceShell>;
+  }
   if (route === '#schema') {
     const source = journey.source;
     return <StitchWorkspaceShell schema approved={source?.source.status === 'active'}

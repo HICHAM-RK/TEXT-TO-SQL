@@ -138,3 +138,10 @@ The first release is acceptable only when the private evaluation suite demonstra
 - a complete audit record for every attempted execution.
 
 The release report must state the case count, dataset/version, model/provider versions, configuration, failures, and known limitations. Passing these gates is evidence for the tested scope, not a general correctness or privacy guarantee.
+
+## SQL Studio
+
+Open a source-bound manual draft or copy SQL from AI Analysis. Studio starts a fresh reviewed
+session for each validation, preserving the original analysis. Review the current candidate
+before one bounded execution. Tabs and explicit saves are local to the active source in this
+browser session. Suggestions require explicit application, validation and approval.

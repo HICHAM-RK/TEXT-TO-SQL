@@ -7,6 +7,8 @@ export const workspaceTheme = defineTheme({
   tokens: {'--color-text-secondary': '#5E6167'},
   localTokens: {
     '--schema-inspector': '288px',
+    '--studio-editor-height': '222px',
+    '--studio-lilac': '#F1ECF5',
     '--schema-height': '480px',
     '--schema-dot': '#D8D8D4',
     '--schema-node': '206px',

@@ -1,5 +1,12 @@
 # Stitch UI Implementation Plan
 
+## SQL Studio — local implementation, 2026-12-09
+
+Schema Explorer checkpoint `2da0c22` precedes the Studio work on `codex/google-stitch-redesign`.
+Open `/#sql` from the workspace with an approved CSV source or import a candidate
+from AI Analysis. See the [SQL Studio verification report](design-references/stitch/sql-studio-implementation/VERIFICATION.md)
+for backend coverage, editor behavior, visual comparisons and limitations.
+
 ## Schema Explorer — local implementation, 2026-12-06
 
 Data Sources checkpoint `c6b0ec2` on `codex/google-stitch-redesign`. Open `#schema` from
@@ -356,7 +363,7 @@ The archive manifest is authoritative for the eight retrieved screens. Route nam
 | AI Analysis Workspace | `node_14354214249711675996` | `/workspace/queries/:sessionId` | Current active-query state inside `#ask` | Deep-link session load, all workflow states, SQL/results/evidence/approval/execution preserved |
 | Data Sources | `node_7660509130156540445` | `/sources` with `/#sources` compatibility | One active CSV onboarding/review flow | Source list/detail; CSV states now; PostgreSQL dialog only after backend exists; unsupported providers disabled/omitted |
 | Schema Explorer | `node_10090617691751652097` | `/schema` | `#schema` | Active CSV catalog, searchable ERD and field list, approved inferred links, bounded sample review |
-| SQL Studio | `node_5549186182961898147` | `/sql` | SQL revision exists only inside query artifact review | Session/source context, editor, validate, approval, execute through existing safety use cases; no bypass |
+| SQL Studio | `node_5549186182961898147` | `/sql` | Source-bound CodeMirror editor, assistance and reviewed execution at `/#sql` | Session/source context, editor, validate, approval, execute through existing safety use cases; no bypass |
 | Query History | `node_13874227780729681672` | `/history` | Single-session reads only | Durable list projection, filters/search/pagination, detail/rerun/archive-or-delete policy, all five Stitch states |
 | Saved Insights | `node_10954599661753751864` | `/insights` and `/insights/:id` | No capability | New aggregate/repository/API, library/detail/save/delete, empty and confirmation states |
 
@@ -688,7 +695,7 @@ Release dependency: catalog read model/API. PostgreSQL is not required for initi
 
 ### 7.6 SQL Studio — `/sql`
 
-Current reusable behavior: candidate revision, validation report, approval, execution, results, export.
+Implemented at `/#sql`. A manual validation creates an independent reviewed session. Imported SQL retains its source context. Each edit clears the current review and requires validation and explicit approval.
 
 Tasks:
 
