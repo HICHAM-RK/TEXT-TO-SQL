@@ -79,6 +79,7 @@ export function StitchAnalysisWorkspace(props: AnalysisProps) {
             {query.validation?.disposition === 'passed' && <Text type="supporting">Deterministic validation passed</Text>}
           </HStack>
           <VStack gap={4} style={{padding: 'var(--spacing-4)', flex: 1}}>
+            {query.candidate && <Button label="Open in SQL Studio" href="#sql-from-analysis" variant="ghost" size="sm" />}
             {query.candidate ? <CodeBlock container="section" hasLanguageLabel={false} language="sql" code={query.candidate.sql} hasLineNumbers hasCopyButton isWrapped width="100%" /> : <StitchText>No SQL was generated for this request.</StitchText>}
             {query.candidate && <SqlRevisionControl key={query.candidate.candidate_id} query={query} isSubmitting={props.isSubmittingRevision} onRevise={props.onReviseSql} />}
             {query.validation && (query.validation.disposition !== 'passed' || query.validation.warnings.length > 0) && <Banner status="warning" title="SQL validation details" description={query.validation.warnings.join(' ') || 'SQL validation did not pass. This candidate cannot be approved.'} />}

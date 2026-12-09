@@ -491,3 +491,19 @@ export function prepareTablePreview(source: CsvSourceResponse, relation: string)
     },
   );
 }
+
+export type StudioAction = 'generate' | 'explain' | 'modify' | 'fix' | 'optimize';
+export type StudioReview = {query: ReviewedQueryResponse; max_rows: number; timeout_seconds: number};
+export type StudioSuggestion = {sql: string; explanation: string};
+
+export function studioCommand<T extends 'validate' | 'assist'>(
+  source: CsvSourceResponse, operation: T, sql: string,
+  assistance?: {action: StudioAction; prompt: string; use_model: boolean},
+) {
+  return request<T extends 'validate' ? StudioReview : StudioSuggestion>(
+    `/sources/${encodeURIComponent(source.source.source_id)}/studio/${operation}`,
+    {method: 'POST', headers: commandHeaders(crypto.randomUUID()), body: JSON.stringify({
+      workspace_id: source.source.workspace_id, catalog_version: source.catalog.version, sql, ...assistance,
+    })},
+  );
+}

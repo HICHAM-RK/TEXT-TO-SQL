@@ -268,3 +268,18 @@ metrics, or spans.
 4. API and UI cannot bypass application use cases.
 5. Execution is reachable only through the execution gateway.
 6. Tests use the same public interfaces as production; adapter contract tests run against isolated fixtures.
+
+### SQL Studio
+
+The web client fetches the approved catalog before opening the editor. It binds drafts
+to that source in memory. An analysis import carries the SQL, question and original
+session identifier into a new tab. Validation posts the draft and catalog version to
+`POST /sources/{source_id}/studio/validate`. The server resolves the plan from its
+own catalog and submits it to the reviewed-query service. Approval, execution,
+progress, result pages and CSV export use the same commands as AI Analysis.
+
+The assistant endpoint returns an explanation and optional replacement SQL. The default
+provider uses reviewed examples and bounded edits. Selecting Bedrock explicitly routes
+the request through the Strands adapter when a model is configured. Applying a suggestion
+changes the draft and clears its validation. Chart exports use the bounded rows currently
+shown in the Studio results view.

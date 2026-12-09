@@ -175,3 +175,15 @@ idempotent application migration, covering existing volumes as well as fresh boo
 ## Security verification
 
 Release testing includes malicious write requests, stacked statements, comments/encoding tricks, dangerous functions, unknown objects, Cartesian joins, prompt injection in every evidence source, oversized/malformed files, path traversal, workspace isolation, schema drift, approval replay, log redaction, and formula-injection exports.
+
+### Manual SQL and assistant proposals
+
+Studio accepts one catalog-bound DuckDB SELECT. The manual planner resolves columns
+and declared equality joins, then delegates to the existing policy validator. Approval
+belongs to the validated revision. The DuckDB connection allows the active collection's
+file paths, disables external access and locks its configuration. The execution adapter
+applies a timeout and row cap independently of any LIMIT in the user's SQL.
+
+Local suggestions stay within the application. Users who select Bedrock submit their
+prompt, draft SQL and eligible schema names. Returned rows are excluded from the model
+request. The assistant has no approval or execution tool.

@@ -21,4 +21,5 @@ class Settings(BaseSettings):
     csv_max_file_bytes: int = 100 * 1024 * 1024
     query_timeout_seconds: float = 10.0
     query_max_rows: int = 1_000
+    studio_bedrock_model: str | None = None
     app_database_dsn: SecretStr | None = None
