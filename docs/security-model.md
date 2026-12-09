@@ -187,3 +187,10 @@ applies a timeout and row cap independently of any LIMIT in the user's SQL.
 Local suggestions stay within the application. Users who select Bedrock submit their
 prompt, draft SQL and eligible schema names. Returned rows are excluded from the model
 request. The assistant has no approval or execution tool.
+
+History operations scope session reads and visibility changes to one workspace.
+Removing a history entry retains the audit, command and approval records. Local
+development has no user authentication; workspace IDs are not an authentication
+boundary for an untrusted multi-user deployment. Before a historical query is reopened,
+the server compares each managed file with its stored digest and verifies the live catalog.
+Search terms are sent in the request body so SQL fragments stay out of request URLs.

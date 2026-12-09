@@ -283,3 +283,20 @@ provider uses reviewed examples and bounded edits. Selecting Bedrock explicitly 
 the request through the Strands adapter when a model is configured. Applying a suggestion
 changes the draft and clears its validation. Chart exports use the bounded rows currently
 shown in the Studio results view.
+
+### Query History
+
+The in-memory and PostgreSQL reviewed-session repositories project a workspace’s visible
+sessions without result cells. Both AI Analysis and SQL Studio appear in the same list.
+The API returns filtered summaries with a timestamp and session-ID cursor; it reads
+execution timing from progress events for the returned page. SQL search text travels
+in the POST body. PostgreSQL uses the existing query_sessions table with an additive
+history_hidden flag. Existing installations pick up the column by rerunning the
+idempotent application migration. The process-local adapter loses records on restart.
+
+Details reuse the session and result-page endpoints. Chart previews and result
+observations are reconstructed from available bounded rows. The application does not
+persist chart selections, unrestricted result sets or an assistant conversation
+transcript. Reopening historical SQL verifies the stored upload digest and original
+catalog, then starts Studio with that exact source. Rerunning submits the historical
+SQL as a new manual draft for validation and one-time approval.

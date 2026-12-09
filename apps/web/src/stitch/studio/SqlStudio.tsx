@@ -65,11 +65,11 @@ function openBook(source: CsvSourceResponse, imported: ReviewedQueryResponse | n
   if (existing.tabs.some((t) => t.id === id)) return {...existing, active: id};
   const tab = {
     id,
-    name: 'Analysis SQL',
+    name: /^SQL Studio · [0-9a-f]{64}$/.test(imported.question)?'Historical SQL':'Analysis SQL',
     sql: candidate.sql,
     saved: null,
     origin: imported.session.session_id,
-    question: imported.question,
+    question: /^SQL Studio · [0-9a-f]{64}$/.test(imported.question)?'Historical SQL Studio draft':'From AI Analysis · '+imported.question,
   };
   return {tabs: [...existing.tabs, tab], active: id};
 }
@@ -544,7 +544,7 @@ function WorkTab({
           <Text type="supporting">DuckDB · Read-only</Text>
         </HStack>
       </VStack>
-      {tab.question && <Text type="supporting">From AI Analysis · {tab.question}</Text>}
+      {tab.question && <Text type="supporting">{tab.question}</Text>}
       {notice && <Text role="status">{notice}</Text>}
       {error && <Text role="alert">{error}</Text>}
       <StudioResults

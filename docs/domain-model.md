@@ -133,3 +133,7 @@ A Studio tab belongs to one active workspace, source and catalog version. Import
 with its origin session and question. Each explicit validation starts an independent reviewed
 session. The original analysis keeps its approval state. An edit immediately detaches the tab
 from the validated candidate and its results. Run requires approval of the current fingerprint.
+
+History is a workspace-scoped view of reviewed sessions. List visibility is independent
+of the session state machine. Historical runs and their approvals remain distinct from
+freshly validated candidates. The display date records the latest session transition.

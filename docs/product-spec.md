@@ -145,3 +145,12 @@ Open a source-bound manual draft or copy SQL from AI Analysis. Studio starts a f
 session for each validation, preserving the original analysis. Review the current candidate
 before one bounded execution. Tabs and explicit saves are local to the active source in this
 browser session. Suggestions require explicit application, validation and approval.
+
+### Query History retention
+
+Query History lists AI Analysis and manual SQL Studio sessions in the current workspace.
+Schema sampling is excluded. Removing an entry requires confirmation and hides the session
+from history. Its reviewed snapshot, approval claims and append-only audit events retain
+their existing lifecycle. This action does not delete the data source. A rerun starts a
+new reviewed session against the original source and catalog version. Historical row
+previews are available only while the bounded result cache retains them.

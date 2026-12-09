@@ -352,7 +352,21 @@ export function useCsvJourney() {
     }
   }
 
+  async function restoreHistoricalQuery(source: CsvSourceResponse, historical: ReviewedQueryResponse) {
+    clearAnalysis();
+    commandKeys.current.clear();
+    setError(null);
+    setSource(source);
+    setQuery(historical);
+    setPhase(phaseFrom(historical));
+    await refreshProgress(historical.session.session_id);
+    if (historical.session.state === 'succeeded') {
+      await loadResultPage(historical.session.session_id,0,RESULT_PAGE_SIZE);
+    }
+  }
+
   return {
+    restoreHistoricalQuery,
     activateCatalog,
     addFile,
     approveAndExecute,
