@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import csv
 import re
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from text_to_sql_api.application.contracts import StoredCsvFile
+from text_to_sql_api.application.csv_format import csv_delimiter
 
 _SAFE_SCOPE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _ALLOWED_CONTENT_TYPES = frozenset(
@@ -33,10 +35,14 @@ class LocalCsvFileStore:
         *,
         root: Path,
         max_file_bytes: int,
+        max_rows: int = 1_000_000,
         id_factory: Callable[[], str] | None = None,
     ) -> None:
         if max_file_bytes <= 0:
             raise ValueError("CSV size limit must be positive")
+        if max_rows < 1:
+            raise ValueError("CSV row limit must be positive")
+        self._max_rows = max_rows
         self._root = root.resolve()
         self._max_file_bytes = max_file_bytes
         self._id_factory = id_factory or (lambda: uuid4().hex)
@@ -104,18 +110,40 @@ class LocalCsvFileStore:
 
         digest = sha256()
         size_bytes = 0
+        input_bytes = 0
+        encoding = "utf-8"
+        decoder = None
         try:
             with temporary.open("xb") as destination:
-                while chunk := content.read(_READ_CHUNK_BYTES):
-                    size_bytes += len(chunk)
-                    if size_bytes > self._max_file_bytes:
+                while True:
+                    chunk = content.read(_READ_CHUNK_BYTES)
+                    if input_bytes == 0 and chunk.startswith(
+                        (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+                    ):
+                        encoding = "utf-16"
+                        decoder = codecs.getincrementaldecoder(encoding)()
+                    input_bytes += len(chunk)
+                    if input_bytes > self._max_file_bytes:
                         raise ValueError("CSV exceeds the configured size limit")
-                    digest.update(chunk)
-                    destination.write(chunk)
+                    converted = (
+                        decoder.decode(chunk, final=not chunk).encode("utf-8") if decoder else chunk
+                    )
+                    size_bytes += len(converted)
+                    if size_bytes > self._max_file_bytes:
+                        raise ValueError("Converted CSV exceeds the configured size limit")
+                    digest.update(converted)
+                    destination.write(converted)
+                    if not chunk:
+                        break
             if size_bytes == 0:
                 raise ValueError("CSV file is empty")
-            self._validate_csv(temporary)
+            row_count, delimiter = self._validate_csv(temporary)
             temporary.rename(target)
+        except UnicodeDecodeError:
+            temporary.unlink(missing_ok=True)
+            raise ValueError(
+                "Invalid text encoding; export a UTF-8 or BOM-marked UTF-16 CSV"
+            ) from None
         except Exception:
             temporary.unlink(missing_ok=True)
             raise
@@ -127,6 +155,9 @@ class LocalCsvFileStore:
             path=target,
             size_bytes=size_bytes,
             sha256_hex=digest.hexdigest(),
+            row_count=row_count,
+            delimiter=delimiter,
+            input_encoding=encoding,
         )
 
     def _prepare_workspace(self, workspace_id: str) -> Path:
@@ -165,24 +196,33 @@ class LocalCsvFileStore:
                 raise ValueError("CSV exceeds the configured size limit")
         return original_name[:255]
 
-    @staticmethod
-    def _validate_csv(path: Path) -> None:
+    def _validate_csv(self, path: Path) -> tuple[int, str]:
         try:
             with path.open("r", encoding="utf-8-sig", newline="") as source:
-                rows = csv.reader(source, strict=True)
+                delimiter = csv_delimiter(path)
+                rows = csv.reader(source, delimiter=delimiter, strict=True)
                 header = next(rows)
                 normalized_header = tuple(name.strip().casefold() for name in header)
                 if not header or any(not name for name in normalized_header):
                     raise ValueError("CSV requires non-empty column names")
                 if len(set(normalized_header)) != len(normalized_header):
                     raise ValueError("CSV column names must be unique")
-                for row in rows:
+                index = 0
+                for index, row in enumerate(rows, start=1):
+                    if index > self._max_rows:
+                        raise ValueError(f"CSV exceeds configured row limit of {self._max_rows}")
                     if len(row) != len(header):
-                        raise ValueError("CSV rows must have the same number of columns")
+                        raise ValueError(
+                            f"CSV record {index + 1}: expected {len(header)} columns, "
+                            f"found {len(row)}"
+                        )
+                return index, delimiter
         except UnicodeDecodeError:
             raise ValueError("CSV must use UTF-8 encoding") from None
         except csv.Error:
-            raise ValueError("CSV content is malformed") from None
+            raise ValueError(
+                "CSV quoting or field length is invalid; check the input file"
+            ) from None
         except StopIteration:
             raise ValueError("CSV file is empty") from None
 

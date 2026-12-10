@@ -808,6 +808,22 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
             assert upload.status_code == 201
             source_id = upload.json()["source"]["source_id"]
             catalog_version = upload.json()["catalog"]["version"]
+            collection = f"/api/v1/workspaces/workspace-restart/sources/{source_id}"
+            table_id = upload.json()["files"][0]["table_id"]
+            replacement = await client.post(
+                f"{collection}/tables/{table_id}/replacement/csv",
+                params={"version": catalog_version},
+                content="region;net_revenue\nNorth;1250.00\nSouth;980.50\n".encode("utf-16"),
+                headers={"content-type": "text/csv", "x-filename": "revised-sales.csv"},
+            )
+            assert replacement.is_success
+            catalog_version = replacement.json()["catalog"]["version"]
+            revised_file = replacement.json()["files"][0]
+            assert revised_file["table_id"] == table_id
+            assert revised_file["upload_id"] != upload.json()["files"][0]["upload_id"]
+            assert revised_file["row_count"] == 2
+            assert revised_file["delimiter"] == ";"
+            assert revised_file["input_encoding"] == "utf-16"
             review = await client.post(
                 f"/api/v1/sources/{source_id}/catalog/review",
                 json={
@@ -839,6 +855,13 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
     async with restarted_app.router.lifespan_context(restarted_app):
         transport = httpx.ASGITransport(app=restarted_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            index = await client.get("/api/v1/workspaces/workspace-restart/sources")
+            assert index.is_success
+            restored = next(
+                item for item in index.json() if item["source"]["source_id"] == source_id
+            )
+            assert restored["files"] == [revised_file]
+            assert restored["catalog"]["version"] == catalog_version
             execution = await client.post(
                 f"/api/v1/query-sessions/{session_id}/executions",
                 json={"workspace_id": "workspace-restart"},

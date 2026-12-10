@@ -45,6 +45,10 @@ export interface CsvSourceResponse {
     size_bytes: number;
   };
   files: Array<{
+    table_id:string;
+    row_count?: number | null;
+    delimiter?: string | null;
+    input_encoding?:string;
     relation_name: string;
     upload_id: string;
     original_name: string;
@@ -225,9 +229,10 @@ export async function addCsvFile(
   workspaceId: string,
   sourceId: string,
   file: File,
+  version?:string,
 ): Promise<CsvSourceResponse> {
   return request<CsvSourceResponse>(
-    `/workspaces/${encodeURIComponent(workspaceId)}/sources/${encodeURIComponent(sourceId)}/csv-files`,
+    `/workspaces/${encodeURIComponent(workspaceId)}/sources/${encodeURIComponent(sourceId)}/csv-files`+(version?"?"+new URLSearchParams({version}):""),
     {
       method: 'POST',
       headers: {
@@ -672,4 +677,39 @@ export interface RuntimeSettings {
 
 export function readRuntimeSettings(signal: AbortSignal) {
   return request<RuntimeSettings>('/settings', {signal, cache: 'no-store'});
+}
+
+export function listCsvSources(workspace: string, signal: AbortSignal) {
+  return request<CsvSourceResponse[]>('/workspaces/'+encodeURIComponent(workspace)+'/sources', {signal,cache:'no-store'});
+}
+
+export function readImportSample(source:CsvSourceResponse, file:string, signal:AbortSignal) {
+  const {workspace_id,source_id}=source.source;
+  return request<string[][]>(`/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/files/${encodeURIComponent(file)}/preview?`+
+    new URLSearchParams({version:source.catalog.version}),{signal,cache:'no-store'});
+}
+
+export async function editCsvTable(
+  source: CsvSourceResponse,
+  tableId: string,
+  action: 'rename' | 'remove' | 'replace',
+  name: string,
+  file: File | null,
+) {
+  const {workspace_id, source_id} = source.source;
+  const path = `/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/tables/${encodeURIComponent(tableId)}`;
+  if (action === 'replace') {
+    if (!file) throw new Error('Choose a replacement CSV file.');
+    const query = new URLSearchParams({version: source.catalog.version});
+    return request<CsvSourceResponse>(`${path}/replacement/csv?${query}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/csv', 'X-Filename': file.name},
+      body: file,
+    });
+  }
+  return request<CsvSourceResponse>(`${path}/${action}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name, catalog_version: source.catalog.version}),
+  });
 }

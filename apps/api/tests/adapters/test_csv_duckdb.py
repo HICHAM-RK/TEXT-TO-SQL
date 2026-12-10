@@ -276,3 +276,31 @@ def _authorization(candidate: SQLCandidate) -> ExecutionAuthorization:
         approval=approval,
         attempted_at=datetime(2026, 11, 24, 12, tzinfo=UTC),
     )
+
+
+@pytest.mark.anyio
+async def test_csv_preserves_ambiguous_dates_currency_and_identifiers(tmp_path: Path) -> None:
+    csv_path = tmp_path / "entries.csv"
+    csv_path.write_text(
+        'day,code,price,notes\n01/02/2026,001,"€1,200","one\ntwo"\n03/04/2026,002,$19,\n',
+        encoding="utf-8",
+    )
+    adapter = CsvDuckDBAdapter(
+        source_id="source-1",
+        catalog_version="catalog-v1",
+        tables={"sales": csv_path},
+        sensitive_fields=frozenset(),
+    )
+    try:
+        catalog = await adapter.introspect()
+        assert all(field.data_type == "VARCHAR" for field in catalog.relations[0].fields)
+        result = await adapter.execute(
+            _authorization(_candidate("SELECT day, code, price, notes FROM sales ORDER BY code")),
+            QueryLimits(timeout_seconds=2, max_rows=3),
+        )
+        assert result.rows == (
+            ("01/02/2026", "001", "€1,200", "one\ntwo"),
+            ("03/04/2026", "002", "$19", None),
+        )
+    finally:
+        await adapter.close()

@@ -181,7 +181,7 @@ export default function App() {
     return <StitchWorkspaceShell sources approved={journey.source?.source.status === 'active'}
       sourceName={journey.source?.files.map(file => file.original_name).join(', ') || 'No active source'}
       onNewAnalysis={() => {resetQuery(); window.location.hash = 'ask';}}>
-      <DataSources source={journey.source} phase={journey.phase} error={journey.error}
+      <DataSources onSelect={journey.selectCollection} source={journey.source} phase={journey.phase} error={journey.error}
         busy={isWorkspaceBusy} onDelete={() => setIsDeleteOpen(true)} onUpload={journey.upload}
         onAddFile={journey.addFile} onActivate={journey.activateCatalog} />
       <AlertDialog isOpen={isDeleteOpen} onOpenChange={setIsDeleteOpen} title="Delete this CSV source?"
