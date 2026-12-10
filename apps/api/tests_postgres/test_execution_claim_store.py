@@ -845,6 +845,20 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
                 headers={"Idempotency-Key": "restart-execution"},
             )
 
+            insight_path = "/api/v1/workspaces/workspace-restart/insights"
+            ident = "14c130cf-901e-4e31-ac2c-98fbc7c1560e"
+            saved = await client.post(
+                insight_path,
+                json={
+                    "insight_id": ident,
+                    "session": session_id,
+                    "title": "Saved regions",
+                    "retain_preview": True,
+                },
+            )
+            assert saved.status_code == 200
+            assert saved.json()["record"]["points"] == [["North", 1250], ["South", 980.5]]
+
     assert execution.status_code == 200
     assert execution.json()["session"]["state"] == "succeeded"
     assert execution.json()["result"]["rows"] == [
@@ -886,6 +900,15 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
             transport=httpx.ASGITransport(app=archived), base_url="http://test"
         ) as client,
     ):
+        insight_url = insight_path + "/" + ident
+        insight = (await client.get(insight_url)).json()
+        assert insight["preview"] == [["North", 1250], ["South", 980.5]]
+        assert insight["record"]["original_session"] == session_id
+        assert (await client.get(insight_url + "/rows", params={"version": 1})).status_code == 409
+        edited = await client.post(insight_url + "/edit", json={"version": 1, "title": "Archive"})
+        assert edited.json()["record"]["version"] == 2
+        assert (await client.get(insight_path)).json()["items"][0]["record"]["title"] == "Archive"
+        assert (await client.delete(insight_url, params={"version": 2})).status_code == 204
         assert (await client.get(history_path)).json()["items"] == []
         original = await client.get(
             f"/api/v1/query-sessions/{session_id}", params={"workspace_id": "workspace-restart"}

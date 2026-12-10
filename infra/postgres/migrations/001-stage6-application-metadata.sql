@@ -175,3 +175,11 @@ CREATE TABLE IF NOT EXISTS app_metadata.review_candidates (
 
 CREATE INDEX IF NOT EXISTS review_candidates_pending_idx
     ON app_metadata.review_candidates (workspace_id, status, created_at, review_id);
+
+CREATE TABLE IF NOT EXISTS app_metadata.saved_insights (
+    workspace_id TEXT NOT NULL,
+    insight_id TEXT NOT NULL,
+    version BIGINT NOT NULL CHECK (version > 0),
+    payload JSONB NOT NULL,
+    PRIMARY KEY (workspace_id, insight_id)
+);

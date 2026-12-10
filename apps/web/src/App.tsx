@@ -6,6 +6,7 @@ import {Avatar} from '@astryxdesign/core/Avatar';
 import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
+import {Skeleton} from '@astryxdesign/core/Skeleton';
 import {Section} from '@astryxdesign/core/Section';
 import {TopNav, TopNavHeading} from '@astryxdesign/core/TopNav';
 import {useAnnounce, useMediaQuery} from '@astryxdesign/core/hooks';
@@ -32,6 +33,8 @@ import {useCsvJourney, REVIEWED_QUESTION, REVIEWED_JOIN_QUESTION} from './useCsv
 import {ProductNav, WorkflowSummary} from './WorkspaceNavigation';
 import type {WorkspaceView} from './WorkspaceNavigation';
 
+const WorkspaceSettings = lazy(() => import('./stitch/Settings'));
+const Insights = lazy(()=>import('./stitch/insights/Insights'));
 const QueryHistory = lazy(() => import('./stitch/history/QueryHistory'));
 const SqlStudio = lazy(() => import('./stitch/studio/SqlStudio'));
 const SchemaExplorer = lazy(async () => {
@@ -39,14 +42,21 @@ const SchemaExplorer = lazy(async () => {
   return {default: module.SchemaExplorer};
 });
 
+function currentRoute() {
+  const hash = window.location.hash;
+  if (['', '#home', '#product', '#features', '#how-it-works', '#trust', '#demo'].includes(hash)) return '#home';
+  if (['#ask', '#sources', '#schema', '#sql', '#sql-from-analysis', '#history', '#settings'].includes(hash) || /^#insights(?:\/[^/]+)?$/.test(hash)) return hash;
+  return null;
+}
+
 export default function App() {
   const journey = useCsvJourney();
   const [draft, setDraft] = useState('');
-  const [route, setRoute] = useState(window.location.hash || '#home');
+  const [route, setRoute] = useState(() => currentRoute() ?? '#home');
   useEffect(() => {
     const updateRoute = () => {
-      const next = window.location.hash || '#home';
-      if (['#home', '#ask', '#sources', '#schema', '#sql', '#sql-from-analysis', '#history'].includes(next)) setRoute(next);
+      const next = currentRoute();
+      if (next) setRoute(next);
     };
     window.addEventListener('hashchange', updateRoute);
     return () => window.removeEventListener('hashchange', updateRoute);
@@ -107,12 +117,33 @@ export default function App() {
   };
 
   if (route === '#home') return <LandingPage />;
+  if (route === '#settings') {
+    const source = journey.source;
+    const sourceName = source?.files.map(file => file.original_name).join(', ') || 'No active source';
+    return <StitchWorkspaceShell settings sourceName={sourceName} approved={source?.source.status === 'active'}
+      onNewAnalysis={() => {resetQuery(); window.location.hash='ask';}}>
+      <Suspense fallback={<VStack role="status" gap={3} style={{padding:"var(--spacing-5)"}}>Opening settings…<Skeleton height="4rem" /></VStack>}>
+        <WorkspaceSettings sourceName={sourceName}/>
+      </Suspense>
+    </StitchWorkspaceShell>;
+  }
+  if (route==='#insights'||route.startsWith('#insights/')){
+    const source=journey.source;
+    const newAnalysis=()=>{resetQuery();window.location.hash='ask'};
+    return <StitchWorkspaceShell insights approved={source?.source.status==='active'} sourceName={source?.files.map(f=>f.original_name).join(', ')||'Local workspace'} onNewAnalysis={newAnalysis}>
+      <Suspense fallback={<VStack role="status" gap={3} style={{padding:"var(--spacing-5)"}}>Opening saved insights…<Skeleton height="4rem" /></VStack>}>
+        <Insights id={route.split('/')[1]} onNew={newAnalysis} onOpen={async(source,query,studio)=>{
+          await journey.restoreHistoricalQuery(source,query);setWorkspaceView('review');setView('sql');window.location.hash=studio?'sql-from-analysis':'ask';
+        }}/>
+      </Suspense>
+    </StitchWorkspaceShell>;
+  }
   if (route === '#history') {
     const source=journey.source;
     return <StitchWorkspaceShell history approved={source?.source.status === 'active'}
       sourceName={source?.files.map(f=>f.original_name).join(', ') || 'Local workspace'}
       onNewAnalysis={()=>{resetQuery();window.location.hash='ask';}}>
-      <Suspense fallback={<VStack role="status">Opening query history…</VStack>}>
+      <Suspense fallback={<VStack role="status" gap={3} style={{padding:"var(--spacing-5)"}}>Opening query history…<Skeleton height="4rem" /></VStack>}>
         <QueryHistory onOpen={async (source, query, studio)=>{
           await journey.restoreHistoricalQuery(source,query);
           setWorkspaceView('review');setView('sql');
@@ -126,7 +157,7 @@ export default function App() {
     return <StitchWorkspaceShell studio approved={source?.source.status === 'active'}
       sourceName={source?.files.map(file => file.original_name).join(', ') || 'No active source'}
       onNewAnalysis={() => {resetQuery(); window.location.hash = 'ask';}}>
-      <Suspense fallback={<VStack role="status">Opening SQL Studio…</VStack>}>
+      <Suspense fallback={<VStack role="status" gap={3} style={{padding:"var(--spacing-5)"}}>Opening SQL Studio…<Skeleton height="4rem" /></VStack>}>
         <SqlStudio key={source?.source.source_id} source={source} imported={route === '#sql-from-analysis' ? journey.query : null} />
       </Suspense>
     </StitchWorkspaceShell>;
@@ -136,7 +167,7 @@ export default function App() {
     return <StitchWorkspaceShell schema approved={source?.source.status === 'active'}
       sourceName={source?.files.map(file => file.original_name).join(', ') || 'No active source'}
       onNewAnalysis={() => {resetQuery(); window.location.hash = 'ask';}}>
-      <Suspense fallback={<VStack role="status">Opening schema explorer…</VStack>}>
+      <Suspense fallback={<VStack role="status" gap={3} style={{padding:"var(--spacing-5)"}}>Opening schema explorer…<Skeleton height="4rem" /></VStack>}>
         <SchemaExplorer key={source?.source.source_id} source={source}
           onAsk={name => {
             resetQuery();

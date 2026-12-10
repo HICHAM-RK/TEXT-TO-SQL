@@ -194,3 +194,11 @@ development has no user authentication; workspace IDs are not an authentication
 boundary for an untrusted multi-user deployment. Before a historical query is reopened,
 the server compares each managed file with its stored digest and verifies the live catalog.
 Search terms are sent in the request body so SQL fragments stay out of request URLs.
+
+## Saved chart and export boundaries
+
+The default record contains the reviewed SQL and execution metadata. An explicit per-save choice can retain up to ten chart labels and numeric values. These values belong to the workspace and may be sensitive. They stay out of prompts and ordinary telemetry. Full result pages and CSV exports require the exact successful execution revision and a live bounded result buffer. A source change prevents a refresh. Refresh requires fresh validation and one-run approval. Local mode uses the existing workspace boundary and has no end-user authentication.
+
+### Settings visibility
+
+The read-only settings response includes the configured row, timeout and upload limits, the metadata storage mode and whether the SQL Studio model is configured. It excludes credentials, connection strings, model identifiers and filesystem paths. Workspace preferences cannot change validation, approval or execution policy.

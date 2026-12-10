@@ -137,3 +137,7 @@ from the validated candidate and its results. Run requires approval of the curre
 History is a workspace-scoped view of reviewed sessions. List visibility is independent
 of the session state machine. Historical runs and their approvals remain distinct from
 freshly validated candidates. The display date records the latest session transition.
+
+## Saved insight
+
+A saved insight identifies an original successful session, exact SQL, fingerprint, candidate revision and catalog, semantic and policy versions. Its latest run carries a separate revision, source-bound session, schema, count, truncation flag and execution duration. Rename and refresh advance the artifact version. Hiding a history entry leaves the independently owned artifact accessible.

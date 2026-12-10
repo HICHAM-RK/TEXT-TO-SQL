@@ -1,5 +1,24 @@
 # Stitch UI Implementation Plan
 
+## Settings and workspace states — 2026-12-10
+
+Settings is available at `/#settings` on the Google Stitch redesign branch. It exposes
+the effective server configuration and a browser preference for the existing insight
+library layouts. See the [phase verification report](design-references/stitch/settings-implementation/VERIFICATION.md).
+
+**Deferred to a future release:** the standalone Interactive Demo. Its [approved embedded
+reference](design-references/stitch/screens/landing-page/states/interactive-demo.png) and the
+[landing design source](design-references/stitch/screens/landing-page/source.html) remain archived.
+The landing page keeps its embedded Answer, SQL and Results example. Standalone demo CTAs
+are hidden. A separate route, sample dataset and public AI endpoint are deferred. The final
+comprehensive application audit is a later phase.
+
+## Saved Insights — local implementation, 2026-12-09
+
+Query History checkpoint `4e8736b` precedes this phase. The library and detail routes are
+`/#insights` and `/#insights/:id`. See the [Saved Insights verification report](design-references/stitch/insights-implementation/VERIFICATION.md)
+for persistence boundaries, browser workflows, visual comparisons and release limitations.
+
 ## Query History — local implementation, 2026-12-09
 
 SQL Studio checkpoint `8d34d1b` precedes this phase. The shared workspace opens
@@ -374,7 +393,7 @@ The archive manifest is authoritative for the eight retrieved screens. Route nam
 | Schema Explorer | `node_10090617691751652097` | `/schema` | `#schema` | Active CSV catalog, searchable ERD and field list, approved inferred links, bounded sample review |
 | SQL Studio | `node_5549186182961898147` | `/sql` | Source-bound CodeMirror editor, assistance and reviewed execution at `/#sql` | Session/source context, editor, validate, approval, execute through existing safety use cases; no bypass |
 | Query History | `node_13874227780729681672` | `/history` | Implemented at `/#history` | Shared session projection, filtered keyset pages, historical detail, fresh rerun and confirmed hiding |
-| Saved Insights | `node_10954599661753751864` | `/insights` and `/insights/:id` | No capability | New aggregate/repository/API, library/detail/save/delete, empty and confirmation states |
+| Saved Insights | `node_10954599661753751864` | `/insights` and `/insights/:id` | Implemented at `/#insights` and `/#insights/:id` | Save completed analyses, preserve reviewed provenance, refresh with approval and manage independent artifacts |
 
 ### Route migration rules
 
@@ -739,7 +758,7 @@ Release dependency: history projection/API and retention decision.
 
 ### 7.8 Saved Insights — `/insights`, `/insights/:id`
 
-Current reusable behavior: completed query summary and artifact bindings only.
+Delivery evidence is recorded in the [Saved Insights verification report](design-references/stitch/insights-implementation/VERIFICATION.md).
 
 Tasks:
 

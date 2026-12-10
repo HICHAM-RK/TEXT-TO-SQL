@@ -40,25 +40,26 @@ export function QuestionComposer({
   };
 
   return (
-    <Section variant="transparent" padding={5}>
-      <VStack gap={6} maxWidth="var(--editorial-content)">
-        <VStack gap={2}>
-          <Text type="label">New analysis</Text>
-          <Heading level={2} type="display-3">
-            Ask a question about your data
+    <Section variant="transparent" padding={5} height="100%">
+      <VStack
+        gap={5}
+        width="100%"
+        maxWidth="var(--workspace-composer)"
+        style={{marginInline: 'auto'}}>
+        <VStack gap={2} hAlign="center">
+          <Text type="label" color="secondary">New analysis</Text>
+          <Heading level={1} type="display-3" justify="center" textWrap="balance">
+            What would you like to understand?
           </Heading>
-          <Text color="secondary">
-            {isJoinQuestionBlocked
-              ? 'This collection has no approved relationship, so the customer-segment question will abstain without producing SQL.'
-              : 'The current reviewed workflow supports the revenue question below. Other questions are accepted, but the agent will abstain instead of guessing when it has no approved query.'}
+          <Text color="secondary" justify="center">
+            Ask one reviewed question about your approved CSV catalog.
           </Text>
+          <HStack gap={2} wrap="wrap" hAlign="center">
+            <Token label={`${source.files.length} CSV ${source.files.length === 1 ? 'file' : 'files'}`} />
+            <Token label={`${source.catalog.relations.length} ${source.catalog.relations.length === 1 ? 'relation' : 'relations'}`} />
+            <Token label="Catalog approved" />
+          </HStack>
         </VStack>
-
-        <HStack gap={2} wrap="wrap">
-          <Token label={`${source.files.length} CSV ${source.files.length === 1 ? 'file' : 'files'}`} />
-          <Token label={`${source.catalog.relations.length} ${source.catalog.relations.length === 1 ? 'relation' : 'relations'}`} />
-          <Token label="Catalog approved" />
-        </HStack>
 
         {error != null && (
           <Banner
@@ -76,11 +77,13 @@ export function QuestionComposer({
           />
         )}
 
+        <Heading level={2} justify="center">Ask a question about your data</Heading>
+
         <ChatComposer
           value={question}
           onChange={setQuestion}
           onSubmit={(value) => void submit(value)}
-          placeholder="Ask anything about your data…"
+          placeholder="Ask a reviewed question about your data…"
           density="spacious"
           elevation="none"
           isDisabled={isSubmitting}
@@ -99,28 +102,37 @@ export function QuestionComposer({
           }
         />
 
-        <VStack gap={2}>
-          <Text type="label">
-            {isJoinQuestionBlocked
-              ? 'Question blocked by the current catalog'
-              : 'Supported question for this source'}
-          </Text>
-          <HStack gap={2} wrap="wrap">
-            <Button
-              label={supportedQuestion}
-              variant="secondary"
-              onClick={() => setQuestion(supportedQuestion)}
-              isDisabled={isSubmitting}
-            />
-            <Button
-              label="Prepare reviewed query"
-              variant="primary"
-              onClick={() => void submit(question)}
-              isLoading={isSubmitting}
-              isDisabled={question.trim().length === 0}
-            />
-          </HStack>
-        </VStack>
+        <Section variant="blue" padding={3}>
+          <VStack gap={3}>
+            <VStack gap={0}>
+              <Text type="label" weight="semibold">
+                {isJoinQuestionBlocked
+                  ? 'Question blocked by the current catalog'
+                  : 'Reviewed question for this source'}
+              </Text>
+              <Text type="supporting" color="secondary">
+                {isJoinQuestionBlocked
+                  ? 'This question will safely abstain until the required relationship is approved.'
+                  : 'Questions outside the reviewed workflow abstain instead of guessing.'}
+              </Text>
+            </VStack>
+            <HStack gap={2} wrap="wrap">
+              <Button
+                label={supportedQuestion}
+                variant="secondary"
+                onClick={() => setQuestion(supportedQuestion)}
+                isDisabled={isSubmitting}
+              />
+              <Button
+                label="Prepare reviewed query"
+                variant="primary"
+                onClick={() => void submit(question)}
+                isLoading={isSubmitting}
+                isDisabled={question.trim().length === 0}
+              />
+            </HStack>
+          </VStack>
+        </Section>
       </VStack>
     </Section>
   );

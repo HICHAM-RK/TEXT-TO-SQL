@@ -1,3 +1,4 @@
+import {SaveInsight} from '../insights/InsightForm';
 import {useEffect, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Button} from '@astryxdesign/core/Button';
@@ -254,6 +255,7 @@ export function HistoryDetail({
       )}
       {message && <Text role="status">{message}</Text>}
       <HStack wrap="wrap" gap={2}>
+        {query?.session.state==="succeeded"&&<SaveInsight query={query}/>}
         {item.kind === 'AI Analysis' && (
           <Button
             label="Continue analysis"

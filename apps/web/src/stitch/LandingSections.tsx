@@ -78,7 +78,6 @@ export function StitchFinalCta({mobile}: {mobile: boolean}) {
         <StitchText token="body-lg" centered>Start exploring your database with natural language today.</StitchText>
         <HStack gap={4} wrap="wrap" hAlign="center">
           <StitchAction label="Get started for free" />
-          <StitchAction label="View live demo" secondary />
         </HStack>
       </VStack>
     </StitchSurface>

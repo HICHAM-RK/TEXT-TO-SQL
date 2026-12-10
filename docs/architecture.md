@@ -300,3 +300,11 @@ persist chart selections, unrestricted result sets or an assistant conversation
 transcript. Reopening historical SQL verifies the stored upload digest and original
 catalog, then starts Studio with that exact source. Rerunning submits the historical
 SQL as a new manual draft for validation and one-time approval.
+
+## Saved insight persistence
+
+The insights routes use the reviewed-query service for source verification, execution, rows and CSV export. The insight repository stores workspace-scoped records in application metadata. Memory and PostgreSQL implement the same version-checked write contract. Reapply the idempotent application migration to existing PostgreSQL installations before serving these routes. The library search request carries its text in the body.
+
+### Workspace configuration projection
+
+GET /api/v1/settings reads the same process configuration used by execution, SQL Studio, CSV ingestion and application storage. Its response is an explicit allowlist of limits and capability flags. The browser stores only the preferred library layout.
