@@ -40,6 +40,7 @@ export function ResultsView({
     const hasSucceeded = query.session.state === 'succeeded';
     return (
       <Banner
+        endContent={hasSucceeded && error ? <Button label="Reload first result page" onClick={() => void onPageChange(1)} /> : undefined}
         status={hasFailed || error != null ? 'error' : 'info'}
         title={
           hasFailed
@@ -82,7 +83,7 @@ export function ResultsView({
         <Token
           label={
             summary?.is_truncated
-              ? 'Truncated at the 1,000-row limit'
+              ? `Truncated at ${summary.row_count.toLocaleString()} returned rows`
               : 'Complete bounded result'
           }
         />

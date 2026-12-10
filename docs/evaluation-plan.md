@@ -123,3 +123,7 @@ reads and deletion, confirmed hiding across restarts, retained summaries after r
 cache expiry, and one-time approval for replay. Browser tests exercise missing files,
 failed executions, filters, SQL copying, retrieval errors and mobile layout using
 the same CSV and reviewed-query endpoints as the workspace.
+
+## Saved Insights verification
+
+The API suite covers premature saves, version conflicts, workspace isolation, opt-in retention, chart projection, source deletion and refresh approval. The PostgreSQL contract reopens an artifact after restart. The browser suite uses the sales CSV through Analysis, Studio and History and checks navigation, searches, exports, refresh, responsive widths and accessibility.

@@ -154,3 +154,17 @@ from history. Its reviewed snapshot, approval claims and append-only audit event
 their existing lifecycle. This action does not delete the data source. A rerun starts a
 new reviewed session against the original source and catalog version. Historical row
 previews are available only while the bounded result cache retains them.
+
+### Saved insights
+
+A user can bookmark a successful reviewed session with a title, optional note and
+visualization settings. The bookmark links the original question, SQL and source
+binding to the latest successful snapshot. Raw result tables remain in the existing
+ephemeral result store. A separate opt-in retains up to ten chart labels and numeric
+values. Removing a source or hiding history preserves the saved artifact. Refreshing
+requires verification of the original upload and catalog, fresh SQL validation and
+one explicit execution approval. Failed refreshes preserve the previous snapshot.
+
+### Workspace settings
+
+The workspace shows its active CSV collection, fixed light appearance, effective SQL assistant and execution configuration, and history storage mode. The default Saved Insights layout is a browser-local preference. Runtime limits and validation policy are controlled by the server. Links open Data sources, Query history and Saved insights for their existing management actions.

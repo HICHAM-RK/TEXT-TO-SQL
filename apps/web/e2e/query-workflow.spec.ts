@@ -272,6 +272,23 @@ test('paged results load only the requested bounded page', async ({page}) => {
   expect(runtimeErrors).toEqual([]);
 });
 
+test('a result retrieval failure can recover without another execution', async ({page}) => {
+  await openCsvWorkspace(page, SALES_CSV);
+  const button = (name: string) => page.getByRole('button', {name, exact:true});
+  await button('What is net revenue by region?').click();
+  await button('Ask').click();
+  await page.route('**/results?**', route=>route.abort('connectionrefused'), {times:1});
+  let executions=0;
+  page.on('request', request=>{
+    if(request.method()==='POST' && request.url().endsWith('/executions')) executions++;
+  });
+  await button('Approve and run once').click();
+  await expect(page.getByText('Result rows are unavailable')).toBeVisible();
+  await button('Reload first result page').click();
+  await expect(button('View raw results')).toBeVisible();
+  expect(executions).toBe(1);
+});
+
 test('preparation and execution stay visible while the server responds', async ({page}) => {
   await openCsvWorkspace(page, SALES_CSV);
   for (const stage of [

@@ -28,7 +28,7 @@ export function ProgressSummary({
   if (events.length === 0 && !isExecuting) return null;
   const latest = events.at(-1);
   return (
-    <Section variant="muted" padding={3}>
+    <Section variant="blue" padding={3}>
       <VStack gap={2}>
         <HStack gap={2} vAlign="center" wrap="wrap">
           <StackItem size="fill">
@@ -88,7 +88,7 @@ export function SqlRevisionControl({
 
   const isUnchanged = draft.trim() === candidate.sql.trim();
   return (
-    <Section variant="muted" padding={3}>
+    <Section variant="lilac" padding={3}>
       <VStack gap={3}>
         <TextArea
           label="Revised SQL"
@@ -188,7 +188,7 @@ export function FeedbackPanel({
         />
       </HStack>
       {isCorrecting && (
-        <Section variant="muted" padding={3}>
+        <Section variant="peach" padding={3}>
           <VStack gap={3}>
             <TextArea
               label="Corrected meaning"

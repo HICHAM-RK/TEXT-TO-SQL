@@ -1,3 +1,4 @@
+import {SaveInsight} from './insights/InsightForm';
 import {useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Grid, GridSpan} from '@astryxdesign/core/Grid';
@@ -101,7 +102,8 @@ export function StitchAnalysisWorkspace(props: AnalysisProps) {
         </StitchSurface>
       </GridSpan>
     </Grid>
-    {query.result_summary && <StitchSurface padding={4} style={{background: 'var(--workspace-status-background)', border: 'var(--workspace-status-border)', borderRadius: 'var(--radius-container)'}}><VStack gap={2}><Text weight="medium">Executed within the approved bounds</Text><HStack gap={3} wrap="wrap"><Text type="supporting">{query.result_summary.is_truncated ? 'Truncated at the 1,000-row limit' : 'Complete bounded result'}</Text>{resultPage && <Text type="supporting">Rows available in this process</Text>}</HStack><StitchText token="label-md">{observation ? 'The comparison uses every group returned by the approved SQL. Open the table to inspect the exact values.' : 'Open the result table to inspect the values returned by the approved SQL.'}</StitchText></VStack></StitchSurface>}
+    {succeeded&&<SaveInsight key={query.session.session_id} query={query} chart={{kind:chartAvailable&&resultView==="bar"?"bar":"table",category:0,measure:1,offset:resultPage?.offset??0}}/>}
+    {query.result_summary && <StitchSurface padding={4} style={{background: 'var(--workspace-status-background)', border: 'var(--workspace-status-border)', borderRadius: 'var(--radius-container)'}}><VStack gap={2}><Text weight="medium">Executed within the approved bounds</Text><HStack gap={3} wrap="wrap"><Text type="supporting">{query.result_summary.is_truncated ? `Truncated at ${query.result_summary.row_count.toLocaleString()} returned rows` : 'Complete bounded result'}</Text>{resultPage && <Text type="supporting">Rows available in this process</Text>}</HStack><StitchText token="label-md">{observation ? 'The comparison uses every group returned by the approved SQL. Open the table to inspect the exact values.' : 'Open the result table to inspect the values returned by the approved SQL.'}</StitchText></VStack></StitchSurface>}
     <HStack gap={2} wrap="wrap" vAlign="center">
       {chartAvailable && <Button label="View raw results" variant="secondary" size="sm" onClick={() => setResultView('table')} />}
       {succeeded && resultPage && <Button label="Download safe CSV" variant="secondary" size="sm" icon={<Icon icon={Download} size="sm" />} href={reviewedQueryExportUrl(WORKSPACE_ID, query.session.session_id)} />}

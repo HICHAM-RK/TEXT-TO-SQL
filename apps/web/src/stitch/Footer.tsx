@@ -12,7 +12,7 @@ export function StitchFooter({mobile}: {mobile: boolean}) {
   return <StitchRegion style={{paddingBlock: 'var(--stitch-space-48)', borderTop: 'var(--stitch-border)'}}>
     <Grid style={{gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : '2fr 1fr 1fr 2fr', gap: 'var(--stitch-space-32)'}}>
       <VStack gap={2}><StitchBrand /><StitchText token="label-md">An AI data analyst for your database.</StitchText></VStack>
-      <VStack gap={2} hAlign="start"><Text type="label">Product</Text><StitchAction label="Overview" target="product" secondary compact /><StitchAction label="Features" secondary compact /><StitchAction label="Integrations" target="product" secondary compact /></VStack>
+      <VStack gap={2} hAlign="start"><Text type="label">Product</Text><StitchAction label="Overview" target="product" secondary compact /><StitchAction label="Features" target="features" secondary compact /><StitchAction label="Integrations" target="product" secondary compact /></VStack>
       <VStack gap={2} hAlign="start"><Text type="label">Resources</Text><Button label="Documentation" href={`${repository}#readme`} variant="ghost" style={{padding: 0, height: 'var(--stitch-space-24)', fontSize: 'var(--stitch-footer-size)'}} /><StitchAction label="Examples" secondary compact /><StitchAction label="How it works" target="how-it-works" secondary compact /></VStack>
       <HStack gap={4} wrap="wrap" hAlign={mobile ? 'start' : 'end'} vAlign="start">
         <Button label="GitHub" href={repository} variant="ghost" style={{padding: 0, height: 'var(--stitch-space-24)'}} />

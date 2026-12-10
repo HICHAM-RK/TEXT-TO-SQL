@@ -430,7 +430,12 @@ async function request<Response>(
   path: string,
   init: RequestInit,
 ): Promise<Response> {
-  const response = await fetch(`${API_BASE_URL}${path}`, init);
+  const response = await fetch(`${API_BASE_URL}${path}`, init).catch((error: unknown) => {
+    if (error instanceof TypeError && !init.signal?.aborted) {
+      throw new ApiError(0, 'Could not reach the workspace API. Check the connection and reopen the current view before trying again.');
+    }
+    throw error;
+  });
   if (!response.ok) {
     throw await errorFromResponse(response);
   }
@@ -528,4 +533,143 @@ export async function removeHistory(workspace: string, id: string) {
 }
 export function lookupCatalog(workspace: string, id:string) {
   return request<CsvSourceResponse>(`/sources/${encodeURIComponent(id)}/catalog?${new URLSearchParams({workspace_id:workspace,verify_uploads:"true"})}`,{cache:'no-store'});
+}
+
+export type InsightChart = {
+  kind: 'bar' | 'line' | 'table';
+  category: number;
+  measure: number;
+  offset?: number;
+  sort_column?: number;
+  descending?: boolean;
+};
+export type InsightRecord = {
+  insight_id: string;
+  workspace_id: string;
+  original_session: string;
+  current_session: string;
+  origin: {
+    question: string;
+    sql: string;
+    revision: number;
+    fingerprint: string;
+    catalog_version: string;
+    semantic_version: string;
+    policy_version: string;
+    tables: string[];
+  };
+  run: {revision: number; fingerprint: string; duration_ms: number | null};
+  source_id: string;
+  source_name: string;
+  title: string;
+  description: string;
+  chart: InsightChart;
+  retain_preview: boolean;
+  created_at: string;
+  updated_at: string;
+  refreshed_at: string | null;
+  version: number;
+};
+export type InsightCard = {
+  record: InsightRecord;
+  preview: [string, number][];
+  row_count: number;
+  columns: string[];
+  truncated: boolean;
+};
+export type InsightLibrary = {
+  items: InsightCard[];
+  sources: Record<string, string>;
+  total: number;
+  matched: number;
+  next_cursor: string | null;
+};
+const insightPath = (workspace: string) => '/workspaces/' + encodeURIComponent(workspace) + '/insights';
+export function listInsights(workspace: string, filters: URLSearchParams, signal: AbortSignal) {
+  return request<InsightLibrary>(insightPath(workspace) + '/search', {
+    signal,
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(Object.fromEntries(filters)),
+  });
+}
+export function readInsight(workspace: string, id: string, signal: AbortSignal) {
+  return request<InsightCard>(insightPath(workspace) + '/' + encodeURIComponent(id), {
+    signal,
+    cache: 'no-store',
+  });
+}
+export function saveInsight(
+  workspace: string,
+  body: {
+    insight_id: string;
+    session: string;
+    revision: number;
+    title: string;
+    description: string;
+    chart: InsightChart;
+    retain_preview: boolean;
+  },
+) {
+  return request<InsightCard>(insightPath(workspace), {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+}
+export function changeInsight<T extends 'edit' | 'prepare' | 'refresh'>(
+  record: InsightRecord,
+  action: T,
+  body: Record<string, unknown>,
+  key = crypto.randomUUID(),
+) {
+  return request<T extends 'prepare' ? StudioReview : InsightCard>(
+    insightPath(record.workspace_id) + '/' + encodeURIComponent(record.insight_id) + '/' + action,
+    {
+      method: 'POST',
+      headers: commandHeaders(key),
+      body: JSON.stringify({version: record.version, ...body}),
+    },
+  );
+}
+export async function deleteInsight(record: InsightRecord) {
+  const result = await fetch(
+    API_BASE_URL +
+      insightPath(record.workspace_id) +
+      '/' +
+      encodeURIComponent(record.insight_id) +
+      '?version=' +
+      record.version,
+    {method: 'DELETE'},
+  );
+  if (!result.ok) throw await errorFromResponse(result);
+}
+
+export function insightRows(record: InsightRecord) {
+  return request<QueryResultPage>(
+    insightPath(record.workspace_id) + '/' + record.insight_id + '/rows?version=' + record.version,
+    {cache: 'no-store'},
+  );
+}
+export function insightCsv(record: InsightRecord) {
+  return (
+    API_BASE_URL +
+    insightPath(record.workspace_id) +
+    '/' +
+    record.insight_id +
+    '/export.csv?version=' +
+    record.version
+  );
+}
+
+export interface RuntimeSettings {
+  max_rows: number;
+  timeout_seconds: number;
+  csv_max_file_bytes: number;
+  metadata_storage: 'memory' | 'postgresql';
+  bedrock_configured: boolean;
+}
+
+export function readRuntimeSettings(signal: AbortSignal) {
+  return request<RuntimeSettings>('/settings', {signal, cache: 'no-store'});
 }

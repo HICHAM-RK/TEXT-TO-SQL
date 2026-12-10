@@ -1,4 +1,4 @@
-import type {QueryResultPage} from '../api';
+import type {InsightCard, QueryResultPage} from '../api';
 
 /** Conservative chart projection: exactly one category and one nonnegative measure. */
 export function chartPoints(page: QueryResultPage | null) {
@@ -19,4 +19,15 @@ export function resultObservation(page: QueryResultPage | null, truncated: boole
   if (leaders.length !== 1) return null;
   const measure = page.columns[1].replaceAll('_', ' ');
   return `${leaders[0].label} has the highest ${measure} among the returned groups (${highest.toLocaleString(undefined, {maximumSignificantDigits: 17})}).`;
+}
+
+export function previewMetric(item: InsightCard) {
+  if (!item.preview.length || item.truncated || item.preview.length !== item.row_count) return null;
+  const peak = Math.max(...item.preview.map(([, value]) => value));
+  return (
+    'Peak ' +
+    item.columns[item.record.chart.measure].replaceAll('_', ' ') +
+    ' · ' +
+    peak.toLocaleString(undefined, {maximumSignificantDigits: 17})
+  );
 }

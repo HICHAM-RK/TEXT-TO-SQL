@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import type {CSSProperties} from 'react';
 import {Theme} from '@astryxdesign/core/theme';
 import {StitchSurface} from './components';
@@ -19,6 +20,10 @@ import {StitchInteractiveDemo} from './InteractiveDemo';
 import {StitchHowItWorks, StitchTrust, StitchFinalCta} from './LandingSections';
 
 export function StitchLandingPage() {
+  useEffect(() => {
+    const section = document.getElementById(window.location.hash.slice(1));
+    section?.scrollIntoView({block:'start'});
+  }, []);
   const mobile = useMediaQuery('(max-width: 767px)');
   const compact = useMediaQuery('(max-width: 1023px)');
   return <Theme theme={stitchTheme} mode="light">
@@ -34,7 +39,7 @@ export function StitchLandingPage() {
           <VStack gap={6} hAlign="center" style={{paddingTop: 'var(--stitch-space-64)'}}>
             <StitchHeading level={1} mobile={mobile} centered>Your data.<br /><em>In your own words.</em></StitchHeading>
             <VStack maxWidth="var(--stitch-hero-copy)"><StitchText token="body-lg" centered>Ask questions, explore your database and turn raw data into meaningful insights. No SQL required.</StitchText></VStack>
-            <HStack gap={4} wrap="wrap" hAlign="center"><StitchAction label="Start exploring" /><StitchAction label="View live demo" secondary /></HStack>
+            <HStack gap={4} wrap="wrap" hAlign="center"><StitchAction label="Start exploring" /></HStack>
           </VStack>
           <VStack width="100%" maxWidth="var(--stitch-preview)" style={{position: 'relative', marginInline: 'auto', marginTop: 'var(--stitch-space-56)'}}>
             {!compact && <HeroIllustrations />}
@@ -65,7 +70,7 @@ function StitchCapabilities({mobile}: {mobile: boolean}) {
     {title: 'Explore visually.', body: 'Turn results into clear, interactive charts and tables in seconds.', tone: 'peach', icon: ChartNoAxesColumn},
     {title: 'Understand confidently.', body: 'See the SQL, data sources and reasoning behind every answer.', tone: 'lilac', icon: Sparkles},
   ];
-  return <StitchRegion style={{paddingBlock: 'var(--stitch-space-40)'}}>
+  return <StitchRegion id="features" style={{paddingBlock: 'var(--stitch-space-40)'}}>
     <Grid columns={mobile ? 1 : 3} gap={6}>
     {cards.map((card, index) => <StitchSurface key={card.title} padding={8} style={{background: `var(--stitch-card-${card.tone})`, borderRadius: 'var(--radius-page)', minWidth: 0}}>
       <VStack gap={6} height="100%" vAlign="between">

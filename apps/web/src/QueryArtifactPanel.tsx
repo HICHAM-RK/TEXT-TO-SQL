@@ -137,7 +137,7 @@ export function QueryArtifactPanel({
   }
 
   return (
-    <Card variant="transparent" height="100%" padding={0}>
+    <Card height="100%" padding={0}>
       <VStack height="100%">
         {isCompact ? (
           <Section variant="transparent" padding={3} dividers={['bottom']}>
@@ -168,7 +168,7 @@ export function QueryArtifactPanel({
               )}
               {view === 'sql' && (
                 <VStack gap={4}>
-                  <Section variant="muted" padding={3}>
+                  <Section variant="sage" padding={3}>
                     <HStack gap={2} vAlign="center">
                       <Icon icon={CheckCircleIcon} size="md" color="success" />
                       <StackItem size="fill">
@@ -257,7 +257,7 @@ export function QueryArtifactPanel({
                       <MetadataListItem label="SQL fingerprint">{shortFingerprint(candidate.fingerprint)}</MetadataListItem>
                       <MetadataListItem label="Source">CSV / DuckDB</MetadataListItem>
                       <MetadataListItem label="Catalog">{candidate.catalog_version}</MetadataListItem>
-                      <MetadataListItem label="Execution bounds">10s · 1,000 rows</MetadataListItem>
+                      <MetadataListItem label="Execution bounds">Server-enforced row and time limits</MetadataListItem>
                     </MetadataList>
                   </Banner>
                 </VStack>

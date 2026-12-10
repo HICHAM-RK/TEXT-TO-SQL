@@ -48,6 +48,7 @@ from text_to_sql_api.adapters.postgres_reviewed_queries import (
     PostgresReviewedQueryRepository,
     ReviewedQueryConnectionFactory,
 )
+from text_to_sql_api.adapters.saved_insights import MemoryInsights, PostgresInsights
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
 from text_to_sql_api.application.contracts import QueryLimits
@@ -64,6 +65,7 @@ from text_to_sql_api.application.reviewed_queries import (
     ReviewedQueryRepository,
     ReviewedQueryService,
 )
+from text_to_sql_api.application.saved_insights import InsightRepository, InsightService
 from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import ValidationPolicy
 from text_to_sql_api.telemetry import AllowlistedTelemetry, RequestTelemetryMiddleware
@@ -91,6 +93,7 @@ def create_app(
     progress_event_store: ProgressEventStore
     query_repository: ReviewedQueryRepository
     feedback_repository: FeedbackRepository
+    insights: InsightRepository
     result_store = InMemoryResultStore()
     csv_file_store = LocalCsvFileStore(
         root=current_settings.csv_upload_root,
@@ -103,6 +106,7 @@ def create_app(
         execution_claim_store = InMemoryExecutionClaimStore()
         progress_event_store = InMemoryProgressEventStore()
         query_repository = InMemoryReviewedQueryRepository()
+        insights = MemoryInsights()
         feedback_repository = InMemoryFeedbackRepository()
     else:
         application_pool = AsyncConnectionPool(
@@ -125,6 +129,9 @@ def create_app(
         )
         query_repository = PostgresReviewedQueryRepository(
             connection_factory=cast(ReviewedQueryConnectionFactory, application_pool.connection)
+        )
+        insights = PostgresInsights(
+            cast(ReviewedQueryConnectionFactory, application_pool.connection)
         )
         feedback_repository = PostgresFeedbackRepository(
             connection_factory=cast(FeedbackConnectionFactory, application_pool.connection)
@@ -202,6 +209,7 @@ def create_app(
     application.state.command_claim_store = command_claim_store
     application.state.execution_claim_store = execution_claim_store
     application.state.progress_event_store = progress_event_store
+    application.state.insights = InsightService(insights, current_reviewed_query_service)
     application.state.query_repository = query_repository
     application.state.result_store = result_store
     application.state.feedback_repository = feedback_repository
