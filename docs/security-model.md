@@ -182,7 +182,7 @@ Studio accepts one catalog-bound DuckDB SELECT. The manual planner resolves colu
 and declared equality joins, then delegates to the existing policy validator. Approval
 belongs to the validated revision. The DuckDB connection allows the active collection's
 file paths, disables external access and locks its configuration. The execution adapter
-applies a timeout and row cap independently of any LIMIT in the user's SQL.
+applies a timeout and row cap independently of any LIMIT in the user's SQL. Each CSV connection also has a configurable memory limit (256 MB by default), one worker thread, and no disk spill. Staged previews expose at most five data records, twelve visible columns and 160 characters per cell. They exclude fields marked sensitive. Preview rows are separate from catalog metadata and model inputs.
 
 Local suggestions stay within the application. Users who select Bedrock submit their
 prompt, draft SQL and eligible schema names. Returned rows are excluded from the model

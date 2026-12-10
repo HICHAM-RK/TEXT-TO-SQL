@@ -59,16 +59,24 @@ export function useCsvJourney() {
   const [error, setError] = useState<string | null>(null);
   const commandKeys = useRef(new Map<string, string>());
 
-  const upload = async (file: File) => {
+  const upload = async (files: File[]) => {
+    if (!files.length) return;
     setError(null);
     setPhase('uploading');
+    let staged: CsvSourceResponse | null = null;
+    let index = 0;
     try {
-      const nextSource = await uploadCsv(WORKSPACE_ID, file);
-      setSource(nextSource);
+      for (const file of files) {
+        staged = staged ? await addCsvFile(WORKSPACE_ID, staged.source.source_id,file)
+          : await uploadCsv(WORKSPACE_ID,file);
+        index++;
+      }
+      setSource(staged);
       clearAnalysis();
       setPhase('reviewing');
     } catch (cause) {
-      fail(cause);
+      if(staged){setSource(staged);clearAnalysis();}
+      fail(new Error(`${files[index].name}: ${messageFrom(cause)}. ${index} of ${files.length} files staged for review.`));
     }
   };
 
@@ -138,6 +146,7 @@ export function useCsvJourney() {
         WORKSPACE_ID,
         source.source.source_id,
         file,
+        source.catalog.version,
       );
       setSource(nextSource);
       clearAnalysis();
@@ -352,6 +361,14 @@ export function useCsvJourney() {
     }
   }
 
+  function selectCollection(next: CsvSourceResponse | null) {
+    clearAnalysis();
+    commandKeys.current.clear();
+    setSource(next);
+    setError(null);
+    setPhase(next ? (next.source.status === 'active' ? 'ready' : 'reviewing') : 'idle');
+  }
+
   async function restoreHistoricalQuery(source: CsvSourceResponse, historical: ReviewedQueryResponse) {
     clearAnalysis();
     commandKeys.current.clear();
@@ -367,6 +384,7 @@ export function useCsvJourney() {
 
   return {
     restoreHistoricalQuery,
+    selectCollection,
     activateCatalog,
     addFile,
     approveAndExecute,

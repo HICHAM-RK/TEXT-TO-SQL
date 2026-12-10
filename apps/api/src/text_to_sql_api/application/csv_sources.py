@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Protocol
 
 from text_to_sql_api.application.contracts import StoredCsvFile
+from text_to_sql_api.application.csv_format import import_sample
 from text_to_sql_api.application.ports import AuditStore, CsvFileStore
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
@@ -82,6 +83,7 @@ class CsvSourceSnapshot:
     catalog: DataCatalog
     files: tuple[CsvSourceFile, ...]
     relationship_proposals: tuple[CsvRelationshipProposal, ...]
+    legacy_inference: bool = False
 
     @property
     def upload(self) -> StoredCsvFile:
@@ -96,6 +98,12 @@ class CsvSourceFile:
 
     relation_name: str
     upload: StoredCsvFile
+
+    original_upload_id: str | None = None
+
+    @property
+    def table_id(self) -> str:
+        return self.original_upload_id or self.upload.upload_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,12 +153,14 @@ class CsvSourceService:
         adapter_factory: CsvAdapterFactory,
         source_id_factory: Callable[[], str],
         catalog_version_factory: Callable[[], str],
+        legacy_adapter_factory: CsvAdapterFactory | None = None,
         repository: CsvSourceRepository | None = None,
         audit_store: AuditStore | None = None,
         audit_event_id_factory: Callable[[], str] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._file_store = file_store
+        self._legacy_adapter_factory = legacy_adapter_factory or adapter_factory
         self._adapter_factory = adapter_factory
         self._source_id_factory = source_id_factory
         self._catalog_version_factory = catalog_version_factory
@@ -159,6 +169,7 @@ class CsvSourceService:
         self._audit_event_id_factory = audit_event_id_factory
         self._clock = clock
         self._entries: dict[str, _CsvSourceEntry] = {}
+        self._retired_adapters: list[DataSourcePort] = []
 
     async def restore(self) -> None:
         """Rebuild managed adapters from durable metadata and owned CSV files."""
@@ -176,7 +187,12 @@ class CsvSourceService:
                     raise RuntimeError("Stored CSV Data Source metadata is invalid")
                 for source_file in snapshot.files:
                     await asyncio.to_thread(_verify_restored_upload, source_file.upload)
-                adapter = self._adapter_factory(
+                factory = (
+                    self._legacy_adapter_factory
+                    if snapshot.legacy_inference
+                    else self._adapter_factory
+                )
+                adapter = factory(
                     source_id=source.source_id,
                     catalog_version=snapshot.catalog.version,
                     tables={
@@ -209,10 +225,19 @@ class CsvSourceService:
     async def close(self) -> None:
         """Release every managed source adapter owned by this service."""
 
-        entries = tuple(self._entries.values())
+        adapters = [entry.adapter for entry in self._entries.values()]
+        adapters.extend(self._retired_adapters)
         self._entries.clear()
-        for entry in entries:
-            await entry.adapter.close()
+        self._retired_adapters.clear()
+        failures: list[Exception] = []
+        for adapter in adapters:
+            try:
+                await adapter.close()
+            except Exception as error:
+                self._retired_adapters.append(adapter)
+                failures.append(error)
+        if failures:
+            raise ExceptionGroup("CSV adapters could not be closed", failures)
 
     async def upload_csv(
         self,
@@ -295,6 +320,7 @@ class CsvSourceService:
         content_type: str | None,
         content_length: int | None,
         content: BinaryIO,
+        expected_version: str | None = None,
     ) -> CsvSourceSnapshot:
         """Add one file to a reviewing CSV collection and re-introspect it."""
 
@@ -311,6 +337,7 @@ class CsvSourceService:
                 content_type=content_type,
                 content_length=content_length,
                 content=content,
+                expected_version=expected_version,
             )
 
     async def _add_csv_file_locked(
@@ -322,12 +349,15 @@ class CsvSourceService:
         content_type: str | None,
         content_length: int | None,
         content: BinaryIO,
+        expected_version: str | None = None,
     ) -> CsvSourceSnapshot:
         """Add a file while holding the source mutation lock."""
 
         if entry.is_deleting:
             raise ValueError("CSV Data Source is being deleted")
-        if entry.snapshot.source.status is not SourceStatus.REVIEWING:
+        if expected_version is not None and expected_version != entry.snapshot.catalog.version:
+            raise ValueError("The collection changed. Reopen its current catalog.")
+        if expected_version is None and entry.snapshot.source.status is not SourceStatus.REVIEWING:
             raise ValueError("CSV files can only be added while the source is reviewing")
 
         relation_name = _relation_name_from(submitted_filename)
@@ -345,49 +375,130 @@ class CsvSourceService:
             content_length=content_length,
             content=content,
         )
+        if any(f.upload.sha256_hex == upload.sha256_hex for f in entry.snapshot.files):
+            await self._file_store.delete(workspace_id=workspace_id, upload_id=upload.upload_id)
+            raise ValueError("This file is already in the collection under another name")
         files = (*entry.snapshot.files, CsvSourceFile(relation_name, upload))
+        try:
+            return await self._publish_files(entry, files, catalog_version)
+        except Exception:
+            if not any(f.upload.upload_id == upload.upload_id for f in entry.snapshot.files):
+                await self._file_store.delete(workspace_id=workspace_id, upload_id=upload.upload_id)
+            raise
+
+    async def _publish_files(
+        self, entry: _CsvSourceEntry, files: tuple[CsvSourceFile, ...], version: str
+    ) -> CsvSourceSnapshot:
+        """Publish only a fully introspected candidate under the caller's mutation lock."""
+        old = entry.snapshot
+        if not version or version == old.catalog.version:
+            raise ValueError("Catalog revision requires a new version")
         adapter = self._adapter_factory(
-            source_id=entry.snapshot.source.source_id,
-            catalog_version=catalog_version,
+            source_id=old.source.source_id,
+            catalog_version=version,
             tables={file.relation_name: file.upload.path for file in files},
-            sensitive_fields=entry.snapshot.catalog.sensitive_fields,
+            sensitive_fields=old.catalog.sensitive_fields,
         )
         try:
             catalog = await adapter.introspect()
-            if (
-                catalog.source_id != entry.snapshot.source.source_id
-                or catalog.version != catalog_version
-            ):
+            if catalog.source_id != old.source.source_id or catalog.version != version:
                 raise ValueError("CSV adapter returned a mismatched Data Catalog")
-        except Exception:
-            await adapter.close()
-            await self._file_store.delete(
-                workspace_id=workspace_id,
-                upload_id=upload.upload_id,
+            updated = CsvSourceSnapshot(
+                source=old.source.for_catalog_review(),
+                catalog=catalog,
+                files=files,
+                relationship_proposals=_propose_relationships(catalog),
             )
-            raise
-
-        proposals = _propose_relationships(catalog)
-        updated = CsvSourceSnapshot(
-            source=entry.snapshot.source,
-            catalog=catalog,
-            files=files,
-            relationship_proposals=proposals,
-        )
-        try:
             record = await self._save_record(entry=entry, snapshot=updated)
         except Exception:
             await adapter.close()
-            await self._file_store.delete(
-                workspace_id=workspace_id,
-                upload_id=upload.upload_id,
-            )
             raise
-        await entry.adapter.close()
+        previous = entry.adapter
         entry.adapter = adapter
         entry.snapshot = updated
         entry.version = record.version
-        return entry.snapshot
+        try:
+            await previous.close()
+        except Exception:
+            # Publication is durable. Retry resource cleanup when the service closes.
+            self._retired_adapters.append(previous)
+        return updated
+
+    async def change_table(
+        self,
+        *,
+        workspace_id: str,
+        source_id: str,
+        table_id: str,
+        version: str,
+        name: str | None = None,
+        replace_file: tuple[str, str | None, int, BinaryIO] | None = None,
+    ) -> CsvSourceSnapshot:
+        """Rename, replace, or remove a table from the exact selected collection revision."""
+        entry = self._entries.get(source_id)
+        if entry is None or entry.snapshot.source.workspace_id != workspace_id:
+            raise LookupError("CSV collection unavailable")
+        async with entry.mutation_lock:
+            old = entry.snapshot
+            if entry.is_deleting or self._entries.get(source_id) is not entry:
+                raise LookupError("CSV collection unavailable")
+            if old.catalog.version != version:
+                raise ValueError("Collection changed. Reopen its current catalog before editing.")
+            table = next((f for f in old.files if f.table_id == table_id), None)
+            if table is None:
+                raise LookupError("CSV table unavailable")
+            if old.catalog.sensitive_fields:
+                raise ValueError(
+                    "Table edits require a fresh review of configured sensitive fields"
+                )
+            next_file: CsvSourceFile | None = None
+            if name is not None:
+                if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name):
+                    raise ValueError(
+                        "Use lowercase letters, digits and underscores for SQL table names"
+                    )
+                if any(f.relation_name == name and f != table for f in old.files):
+                    raise ValueError("A table already uses this SQL name")
+                if name == table.relation_name:
+                    return old
+                next_file = replace(table, relation_name=name)
+            elif replace_file is not None:
+                filename, mime, length, content = replace_file
+                upload = await self._file_store.save(
+                    workspace_id=workspace_id,
+                    submitted_filename=filename,
+                    content_type=mime,
+                    content_length=length,
+                    content=content,
+                )
+                if any(f.upload.sha256_hex == upload.sha256_hex for f in old.files):
+                    await self._file_store.delete(
+                        workspace_id=workspace_id, upload_id=upload.upload_id
+                    )
+                    raise ValueError("Identical CSV data already exists in this collection")
+                next_file = CsvSourceFile(table.relation_name, upload, table.table_id)
+            elif len(old.files) == 1:
+                raise ValueError("Delete the collection to remove its last table")
+            files = tuple(
+                next_file if f == table else f
+                for f in old.files
+                if f != table or next_file is not None
+            )
+            try:
+                result = await self._publish_files(
+                    entry, tuple(f for f in files if f is not None), self._catalog_version_factory()
+                )
+            except Exception:
+                if replace_file is not None and next_file and next_file not in entry.snapshot.files:
+                    await self._file_store.delete(
+                        workspace_id=workspace_id, upload_id=next_file.upload.upload_id
+                    )
+                raise
+            if name is None:
+                await self._file_store.delete(
+                    workspace_id=workspace_id, upload_id=table.upload.upload_id
+                )
+            return result
 
     async def review_catalog(
         self,
@@ -440,6 +551,7 @@ class CsvSourceService:
                 catalog=approved_catalog,
                 files=entry.snapshot.files,
                 relationship_proposals=entry.snapshot.relationship_proposals,
+                legacy_inference=entry.snapshot.legacy_inference,
             )
             record = await self._save_record(entry=entry, snapshot=reviewed)
             entry.snapshot = reviewed
@@ -455,6 +567,42 @@ class CsvSourceService:
         if entry.is_deleting or entry.snapshot.source.status is not SourceStatus.ACTIVE:
             raise InactiveSourceError("CSV Data Source is not active")
         return ActiveCsvSource(snapshot=entry.snapshot, adapter=entry.adapter)
+
+    async def preview_import(
+        self, workspace: str, source_id: str, upload_id: str, version: str
+    ) -> tuple[tuple[str, ...], ...]:
+        entry = self._entries.get(source_id)
+        if not entry or entry.snapshot.source.workspace_id != workspace:
+            raise LookupError("CSV collection unavailable")
+        async with entry.mutation_lock:
+            snapshot = entry.snapshot
+            if (
+                entry.is_deleting
+                or snapshot.catalog.version != version
+                or snapshot.source.status != SourceStatus.REVIEWING
+            ):
+                raise ValueError("Reopen the current import review to preview this file")
+            for file in snapshot.files:
+                if file.upload.upload_id == upload_id:
+                    excluded = frozenset(
+                        index
+                        for relation in snapshot.catalog.relations
+                        if relation.name == file.relation_name
+                        for index, field in enumerate(relation.fields)
+                        if f"{relation.name}.{field.name}" in snapshot.catalog.sensitive_fields
+                    )
+                    return await asyncio.to_thread(
+                        import_sample, file.upload.path, file.upload.delimiter or ",", excluded
+                    )
+            raise LookupError("File unavailable in this collection")
+
+    def collections(self, workspace_id: str) -> tuple[CsvSourceSnapshot, ...]:
+        """Return structural metadata for collections owned by this workspace."""
+        return tuple(
+            entry.snapshot
+            for entry in self._entries.values()
+            if entry.snapshot.source.workspace_id == workspace_id and not entry.is_deleting
+        )
 
     async def read_catalog(
         self, *, workspace_id: str, source_id: str, verify_uploads: bool = False

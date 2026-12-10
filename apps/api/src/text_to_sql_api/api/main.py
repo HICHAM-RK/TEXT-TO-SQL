@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, cast
 from uuid import uuid4
 
@@ -98,6 +99,7 @@ def create_app(
     csv_file_store = LocalCsvFileStore(
         root=current_settings.csv_upload_root,
         max_file_bytes=current_settings.csv_max_file_bytes,
+        max_rows=current_settings.csv_max_rows,
     )
     csv_source_repository: CsvSourceRepository | None = None
     if current_settings.app_database_dsn is None:
@@ -142,7 +144,14 @@ def create_app(
         )
     current_csv_source_service = csv_source_service or CsvSourceService(
         file_store=csv_file_store,
-        adapter_factory=CsvDuckDBAdapter,
+        adapter_factory=partial(
+            CsvDuckDBAdapter, memory_limit_mb=current_settings.duckdb_memory_limit_mb
+        ),
+        legacy_adapter_factory=partial(
+            CsvDuckDBAdapter,
+            memory_limit_mb=current_settings.duckdb_memory_limit_mb,
+            legacy_inference=True,
+        ),
         source_id_factory=lambda: uuid4().hex,
         catalog_version_factory=lambda: f"catalog-{uuid4().hex}",
         repository=csv_source_repository,

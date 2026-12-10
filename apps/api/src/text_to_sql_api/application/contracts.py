@@ -214,6 +214,9 @@ class StoredCsvFile:
     path: Path
     size_bytes: int
     sha256_hex: str
+    row_count: int | None = None
+    delimiter: str | None = None
+    input_encoding: str = "utf-8"
 
 
 @dataclass(frozen=True, slots=True)

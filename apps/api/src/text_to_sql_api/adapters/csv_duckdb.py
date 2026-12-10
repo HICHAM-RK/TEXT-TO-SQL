@@ -23,6 +23,7 @@ from text_to_sql_api.application.contracts import (
     SourceCapabilities,
     ValidatedQuery,
 )
+from text_to_sql_api.application.csv_format import csv_delimiter
 from text_to_sql_api.domain import (
     ApprovalStatus,
     CatalogField,
@@ -46,6 +47,8 @@ class CsvDuckDBAdapter:
         catalog_version: str,
         tables: Mapping[str, Path],
         sensitive_fields: frozenset[str],
+        memory_limit_mb: int = 256,
+        legacy_inference: bool = False,
     ) -> None:
         if not source_id:
             raise ValueError("source_id must not be empty")
@@ -60,6 +63,10 @@ class CsvDuckDBAdapter:
                 raise ValueError(f"Untrusted table name: {table_name!r}")
             normalized_tables[table_name] = Path(path)
 
+        if memory_limit_mb < 1:
+            raise ValueError("DuckDB memory limit must be positive")
+        self._legacy_inference = legacy_inference
+        self._memory_limit_mb = memory_limit_mb
         self._source_id = source_id
         self._catalog_version = catalog_version
         self._tables = normalized_tables
@@ -153,19 +160,46 @@ class CsvDuckDBAdapter:
 
     def _get_connection(self) -> duckdb.DuckDBPyConnection:
         if self._connection is None:
-            connection = duckdb.connect(database=":memory:")
-            for table_name, csv_path in self._tables.items():
-                if not csv_path.is_file():
-                    connection.close()
-                    raise FileNotFoundError("A configured CSV file is unavailable")
-                if csv_path.suffix.casefold() != ".csv":
-                    connection.close()
-                    raise ValueError("CSV sources must use a .csv extension")
-                connection.read_csv(str(csv_path), header=True).to_view(table_name)
-            # Restrict external reads to the files backing this source's views.
-            connection.execute("SET allowed_paths = ?", [[str(p) for p in self._tables.values()]])
-            connection.execute("SET enable_external_access = false")
-            connection.execute("SET lock_configuration = true")
+            connection = duckdb.connect(
+                database=":memory:",
+                config={
+                    "memory_limit": f"{self._memory_limit_mb}MB",
+                    "threads": 1,
+                    "max_temp_directory_size": "0B",
+                },
+            )
+            try:
+                for table_name, csv_path in self._tables.items():
+                    if not csv_path.is_file():
+                        raise FileNotFoundError("A configured CSV file is unavailable")
+                    if csv_path.suffix.casefold() != ".csv":
+                        raise ValueError("CSV sources must use a .csv extension")
+                    if self._legacy_inference:
+                        connection.read_csv(str(csv_path), header=True).to_view(table_name)
+                        continue
+                    connection.read_csv(
+                        str(csv_path),
+                        header=True,
+                        delimiter=csv_delimiter(csv_path),
+                        date_format="%Y-%m-%d",
+                        timestamp_format="%Y-%m-%d %H:%M:%S",
+                        sample_size=-1,
+                        ignore_errors=False,
+                    ).to_view(table_name)
+                # Restrict external reads to the files backing this source's views.
+                connection.execute(
+                    "SET allowed_paths = ?", [[str(p) for p in self._tables.values()]]
+                )
+                connection.execute("SET enable_external_access = false")
+                connection.execute("SET lock_configuration = true")
+            except duckdb.Error:
+                connection.close()
+                raise ValueError(
+                    "CSV inspection failed. Check column formats or split large files and retry."
+                ) from None
+            except Exception:
+                connection.close()
+                raise
             self._connection = connection
         return self._connection
 

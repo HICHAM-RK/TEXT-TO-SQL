@@ -18,9 +18,14 @@ def read_statement(sql: str) -> exp.Select:
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
         raise ValueError("Only one read-only SELECT is supported.")
     statement = statements[0]
+    ctes = list(statement.find_all(exp.CTE))
+    if any(clause.args.get("recursive") for clause in statement.find_all(exp.With)):
+        raise ValueError("Recursive common table expressions are unavailable.")
+    if any(not isinstance(cte.this, exp.Select) for cte in ctes):
+        raise ValueError("Each common table expression must contain a SELECT.")
     if (
-        statement.find(exp.Into, exp.Lock, exp.With, exp.Subquery)
-        or len(list(statement.find_all(exp.Select))) != 1
+        statement.find(exp.Into, exp.Lock, exp.Subquery)
+        or len(list(statement.find_all(exp.Select))) != 1 + len(ctes)
         or any(node.comments for node in statement.walk())
     ):
         raise ValueError("Use a single SELECT without comments, nested queries or writes.")
@@ -30,15 +35,26 @@ def read_statement(sql: str) -> exp.Select:
 def manual_artifact(sql: str, catalog: DataCatalog) -> ReviewedArtifact:
     statement = read_statement(sql)
     tables = list(statement.find_all(exp.Table))
+    cte_names = {cte.alias.casefold() for cte in statement.find_all(exp.CTE)}
+    if cte_names:
+        # Keep each query scope unambiguous for the shared field and join validator.
+        catalog_names = {name.casefold() for name in catalog.relation_names}
+        table_aliases = [table.alias_or_name.casefold() for table in tables]
+        if catalog_names & cte_names or len(table_aliases) != len(set(table_aliases)):
+            raise ValueError("Use distinct names for catalog tables, aliases and CTEs.")
+        for cte in statement.find_all(exp.CTE):
+            references = [t for t in tables if t.name.casefold() == cte.alias.casefold()]
+            if len(references) != 1 or references[0].find_ancestor(exp.CTE) is cte:
+                raise ValueError("Each common table expression must be referenced once.")
     if not tables or any(
         not isinstance(t.this, exp.Identifier)
         or t.db
         or t.catalog
-        or t.name not in catalog.relation_names
+        or (t.name not in catalog.relation_names and t.name.casefold() not in cte_names)
         for t in tables
     ):
         raise ValueError("Select from tables in the approved catalog only.")
-    names = tuple(t.name for t in tables)
+    names = tuple(t.name for t in tables if t.name in catalog.relation_names)
     if len(set(names)) != len(names):
         raise ValueError("Self joins are unavailable.")
     for join in statement.find_all(exp.Join):
@@ -56,7 +72,7 @@ def manual_artifact(sql: str, catalog: DataCatalog) -> ReviewedArtifact:
         )
     except (SqlglotError, ValueError, RecursionError):
         raise ValueError("Check column names and aliases against the schema.") from None
-    aliases = {t.alias_or_name: t.name for t in resolved.find_all(exp.Table)}
+    aliases = {t.alias_or_name: t.name for t in resolved.find_all(exp.Table) if t.name in names}
     fields = tuple(
         sorted(
             {

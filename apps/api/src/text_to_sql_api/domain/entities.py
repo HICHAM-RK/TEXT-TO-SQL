@@ -81,6 +81,15 @@ class DataSource:
             ),
         )
 
+    def for_catalog_review(self) -> DataSource:
+        """A changed CSV catalog must be reviewed before another execution."""
+        if self.kind != DataSourceKind.CSV or self.status not in (
+            SourceStatus.ACTIVE,
+            SourceStatus.REVIEWING,
+        ):
+            raise InvalidTransitionError("Source cannot accept a catalog revision")
+        return replace(self, status=SourceStatus.REVIEWING, active_catalog_version=None)
+
     def activate(self, *, catalog_version: str) -> DataSource:
         """Activate a reviewed source against one explicit catalog version."""
 

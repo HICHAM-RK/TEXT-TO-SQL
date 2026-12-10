@@ -171,6 +171,10 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
         "files": [
             {
                 "relation_name": "uploaded_data",
+                "table_id": "upload-1",
+                "row_count": 2,
+                "delimiter": ",",
+                "input_encoding": "utf-8",
                 "upload_id": "upload-1",
                 "original_name": "sales.csv",
                 "size_bytes": 46,

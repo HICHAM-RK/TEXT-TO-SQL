@@ -55,7 +55,7 @@ The user supplies a connection with read-only access to approved business schema
 
 ### CSV
 
-The user may upload one or more CSV files to a workspace. The default configurable limit is 100 MB per file. The product infers columns and types, previews approved samples locally, and asks the user to confirm relationships before it may join files. Uploads persist until the user explicitly deletes them.
+Users can upload one or several CSVs to a collection, inspect a bounded sample (five data rows and twelve columns), and approve the inferred catalog. UTF-8 and BOM-marked UTF-16 are supported, with comma, semicolon, tab or pipe delimiters. Defaults are 100 MiB and one million data rows per file. Data Sources lists collections in the current workspace. Adding, renaming, replacing or removing a table creates a new catalog for review and clears relationship approvals. Replacement retains the logical table ID. The user must delete the collection to remove its last table. Historical analyses retain their original catalog version.
 
 Complete rows remain local. Only structural metadata, summaries, semantic definitions, and explicitly approved samples may become retrieval evidence.
 
@@ -144,7 +144,7 @@ The release report must state the case count, dataset/version, model/provider ve
 Open a source-bound manual draft or copy SQL from AI Analysis. Studio starts a fresh reviewed
 session for each validation, preserving the original analysis. Review the current candidate
 before one bounded execution. Tabs and explicit saves are local to the active source in this
-browser session. Suggestions require explicit application, validation and approval.
+browser session. Suggestions require explicit application, validation and approval. Read-only SQL can filter and sort rows, aggregate over a window, or reference a nonrecursive SELECT common table expression once. All underlying source tables and fields must belong to the approved catalog.
 
 ### Query History retention
 
