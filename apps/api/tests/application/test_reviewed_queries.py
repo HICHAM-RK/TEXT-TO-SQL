@@ -317,7 +317,7 @@ async def test_sql_edit_invalidates_approval_and_revalidates_the_new_revision(
         blocked = await query_service.revise_sql(
             session_id="session-edit",
             workspace_id="workspace-1",
-            sql="DELETE FROM uploaded_data",
+            sql="DELETE FROM sales",
         )
 
         assert blocked.session.state is QuerySessionState.BLOCKED
@@ -474,7 +474,7 @@ async def test_reviewed_join_requires_an_approved_catalog_relationship(
         assert prepared.plan is not None
         assert prepared.plan.relationship_ids == (proposal_id,)
         assert prepared.candidate is not None
-        assert "JOIN customers" in prepared.candidate.sql
+        assert 'JOIN "customers"' in prepared.candidate.sql
         await query_service.approve(
             session_id="session-join",
             workspace_id="workspace-1",

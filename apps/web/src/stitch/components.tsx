@@ -7,8 +7,8 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {ArrowUpRight} from 'lucide-react';
 import {stitchTokens} from './tokens';
 
-export function StitchBrand() {
-  return <HStack gap={2} vAlign="center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true" style={{width: 'var(--stitch-space-20)', height: 'var(--stitch-space-20)', flexShrink: 0}}><circle cx="12" cy="12" r="9.5" /><path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" strokeLinecap="round" strokeLinejoin="round" /></svg><Text weight="medium">Text-to-SQL</Text></HStack>;
+export function StitchBrand({iconOnly = false}: {iconOnly?: boolean}) {
+  return <HStack gap={2} vAlign="center" hAlign={iconOnly ? 'center' : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true" style={{width: 'var(--stitch-space-20)', height: 'var(--stitch-space-20)', flexShrink: 0}}><circle cx="12" cy="12" r="9.5" /><path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" strokeLinecap="round" strokeLinejoin="round" /></svg>{!iconOnly && <Text weight="medium">Text-to-SQL</Text>}</HStack>;
 }
 
 export function StitchWindowDots() {

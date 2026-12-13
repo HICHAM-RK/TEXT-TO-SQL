@@ -145,7 +145,7 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
             "version": "catalog-v1",
             "relations": [
                 {
-                    "name": "uploaded_data",
+                    "name": "sales",
                     "fields": [
                         {
                             "name": "region",
@@ -170,7 +170,7 @@ async def test_upload_csv_returns_only_reviewable_catalog_metadata(tmp_path: Pat
         },
         "files": [
             {
-                "relation_name": "uploaded_data",
+                "relation_name": "sales",
                 "table_id": "upload-1",
                 "row_count": 2,
                 "delimiter": ",",
@@ -382,7 +382,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
     assert second.json()["source"]["status"] == "reviewing"
     assert second.json()["catalog"]["version"] == "catalog-v2"
     assert [item["relation_name"] for item in second.json()["files"]] == [
-        "uploaded_data",
+        "orders",
         "customers",
     ]
     assert second.json()["catalog"]["relationship_count"] == 0
@@ -391,7 +391,7 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
             "proposal_id": proposal_id,
             "left_relation": "customers",
             "left_field": "customer_id",
-            "right_relation": "uploaded_data",
+            "right_relation": "orders",
             "right_field": "customer_id",
             "manual": False,
             "evidence": {

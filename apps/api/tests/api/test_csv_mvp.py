@@ -28,14 +28,20 @@ async def test_four_table_import_review_revision_and_known_join(
     ):
         collections = "workspaces/data-team/sources"
 
-        async def send(url: str, path: Path) -> httpx.Response:
+        async def send(url: str, path: Path, filename: str | None = None) -> httpx.Response:
             return await client.post(
                 url,
                 content=await asyncio.to_thread(path.read_bytes),
-                headers={"Content-Type": "text/csv", "X-Filename": path.name},
+                headers={"Content-Type": "text/csv", "X-Filename": filename or path.name},
             )
 
-        customers = (await send(collections + "/csv", FIXTURES / "related/customers.csv")).json()
+        customers = (
+            await send(
+                collections + "/csv", FIXTURES / "related/customers.csv", "Customer List.csv"
+            )
+        ).json()
+        assert customers["files"][0]["original_name"] == "Customer List.csv"
+        assert customers["files"][0]["relation_name"] == "customer_list"
         source_id = customers["source"]["source_id"]
         base = collections + "/" + source_id
         by_source = "sources/" + source_id
@@ -279,7 +285,7 @@ async def test_large_csv_filtered_window_and_cte_return_known_results(tmp_path: 
         binding = {"workspace_id": "scale", "catalog_version": source["catalog"]["version"]}
         assert (await client.post(base + "/catalog/review", json=binding)).is_success
         sql = """WITH recent AS (
-            SELECT entry_id, amount FROM uploaded_data WHERE entry_id >= 49996
+            SELECT entry_id, amount FROM ledger WHERE entry_id >= 49996
         ) SELECT entry_id, SUM(amount) OVER (ORDER BY entry_id) AS running_total
           FROM recent ORDER BY entry_id"""
         review = await client.post(
@@ -353,6 +359,57 @@ async def test_active_append_and_competing_revisions(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("filename", "table"), [("products.csv", "products"), ("select.csv", "select")]
+)
+async def test_first_csv_uses_filename_in_approved_sql(
+    tmp_path: Path, filename: str, table: str
+) -> None:
+    app = create_app(Settings(environment="test", csv_upload_root=tmp_path))
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/"
+        ) as client,
+    ):
+        upload = await client.post(
+            "workspaces/team/sources/csv",
+            content=b"product,unit_price\nPen,2.50\nNotebook,6.00\n",
+            headers={"Content-Type": "text/csv", "X-Filename": filename},
+        )
+        assert upload.status_code == 201
+        source = upload.json()
+        assert source["files"][0]["original_name"] == filename
+        assert source["files"][0]["relation_name"] == table
+        source_id = source["source"]["source_id"]
+        binding = {"workspace_id": "team", "catalog_version": source["catalog"]["version"]}
+        assert (await client.post(f"sources/{source_id}/catalog/review", json=binding)).is_success
+        prepared = await client.post(
+            "query-sessions",
+            json={
+                "workspace_id": "team",
+                "source_id": source_id,
+                "question": "What is the average unit price?",
+            },
+            headers={"Idempotency-Key": uuid4().hex},
+        )
+        analysis = prepared.json()
+        assert analysis["session"]["state"] == "awaiting_approval", analysis
+        assert f'FROM "{table}"' in analysis["candidate"]["sql"]
+        session = "query-sessions/" + analysis["session"]["session_id"]
+        for action in ("approvals", "executions"):
+            assert (
+                await client.post(
+                    f"{session}/{action}",
+                    json={"workspace_id": "team"},
+                    headers={"Idempotency-Key": uuid4().hex},
+                )
+            ).is_success
+        result = await client.get(session + "/results", params={"workspace_id": "team"})
+        assert result.json()["rows"] == [[4.25]]
+
+
+@pytest.mark.anyio
 async def test_manual_relationship_rejection_and_disjoint_keys(tmp_path: Path) -> None:
     app = create_app(Settings(environment="test", csv_upload_root=tmp_path))
     async with (
@@ -376,7 +433,7 @@ async def test_manual_relationship_rejection_and_disjoint_keys(tmp_path: Path) -
         assert catalog["relationship_proposals"] == []
         command = {
             "catalog_version": catalog["catalog"]["version"],
-            "fields": ["uploaded_data", "buyer", "accounts", "account"],
+            "fields": ["orders", "buyer", "accounts", "account"],
         }
         assert (
             await client.post(base.replace("/review/", "/other/") + "/relationships", json=command)
@@ -419,7 +476,7 @@ async def test_opt_in_model_query_uses_schema_only_and_needs_approval(
         if task.task_name == "result_interpretation":
             return ModelResponse('{"column":0,"observation":"range"}', ModelUsage(4, 3))
         return ModelResponse(
-            content='{"decision":"query","sql":"SELECT COUNT(*) AS n FROM uploaded_data"}',
+            content='{"decision":"query","sql":"SELECT COUNT(*) AS n FROM records"}',
             usage=ModelUsage(0, 0),
         )
 
@@ -548,12 +605,13 @@ async def test_difficult_fixtures_expose_ambiguity_and_missing_values(tmp_path: 
         await upload(base + "/csv-files", "customers.csv")
         snapshot = await upload(base + "/csv-files", "unrelated.csv")
         links = snapshot["relationship_proposals"]
-        assert {link["right_field"] for link in links} == {
+        assert {link["left_field"] for link in links} == {
             "customer_id",
             "billing_customer_id",
             "shipping_customer_id",
         }
-        assert all(link["left_relation"] == "customers" for link in links)
+        pairs = {(link["left_relation"], link["right_relation"]) for link in links}
+        assert pairs == {("ambiguous_orders", "customers")}
         assert not snapshot["catalog"]["relationship_ids"]
         workspace = {"workspace_id": "difficult"}
         version = snapshot["catalog"]["version"]

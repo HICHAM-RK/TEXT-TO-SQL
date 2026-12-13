@@ -37,7 +37,7 @@ The authorized Stitch AI Analysis presentation may render a local, deterministic
 
 ## Source onboarding
 
-The new analysis workspace includes CSV import. Inspect CSV opens Data sources once at least one file is staged, where the collection and its inferred catalog can be reviewed and approved. If a batch partially succeeds, Data sources shows the staged files and the failure. If no file is staged, the workspace shows the error and keeps the file picker available.
+The new analysis workspace includes CSV import. Inspect CSV opens Data sources once at least one file is staged, where the collection and its inferred catalog can be reviewed and approved. The catalog card shows an Awaiting review status. If a batch partially succeeds, Data sources shows the staged files and the failure. If no file is staged, the workspace shows the error and keeps the file picker available.
 
 The current Data Sources screen manages one CSV collection per browser session. Add source opens CSV inspection. Review catalog allows additional files and relationship approval before activation. Inspect catalog reopens the approved file details. Explore schema opens the interactive map. Deleting the collection requires confirmation and removes its files and derived state. The database cards describe future integrations. The following provider requirements describe the release target.
 
@@ -46,10 +46,15 @@ The current Data Sources screen manages one CSV collection per browser session. 
 The current `#schema` workspace opens on a draggable schema map. Table view provides
 an expandable collection and field list. Search matches table or column names across
 both views. The inspector shows inferred types, nullability, the source file and catalog
-version. Links represent CSV proposals explicitly approved by the user. Key status and
-cardinality remain unknown for CSV. The inspector supports copying identifiers and drafting
+version. Links represent CSV proposals explicitly approved by the user. The map and
+inspector show observed cardinality from bounded non-null key counts when shared keys
+are present. CSV files have no declared key constraints. The inspector supports copying identifiers and drafting
 a question. A separate sample review can show up to three rows and four eligible columns
 after validation and explicit approval. Closing the inspector clears its preview.
+Selecting an approved relationship opens a side panel with both qualified columns,
+the observed cardinality and the shared distinct key count. Manage relationships lists
+approved and proposed mappings with separate actions to add or reject a mapping. Both
+actions open a new catalog review before the edited mappings can be used in a query.
 
 ### PostgreSQL
 
@@ -59,7 +64,9 @@ In Schema Explorer, selecting a column shows the number of records examined, nul
 
 ### CSV
 
-Users can upload one or several CSVs to a collection, inspect a bounded sample (five data rows and twelve columns), and approve the inferred catalog. UTF-8 and BOM-marked UTF-16 are supported, with comma, semicolon, tab or pipe delimiters. Defaults are 100 MiB and one million data rows per file. Data Sources lists collections in the current workspace. Adding, renaming, replacing or removing a table creates a new catalog for review and clears relationship approvals. Replacement retains the logical table ID. The user must delete the collection to remove its last table. Historical analyses retain their original catalog version.
+For new CSV collections, every imported table takes its SQL name from the filename without the extension. The app preserves the original filename for display and normalizes the SQL name to lowercase letters, digits and underscores. Existing catalogs retain their recorded names so historical SQL stays bound to its original catalog.
+
+Users can select one or several CSVs, add more files or remove individual selections before inspection, then inspect a bounded sample (five data rows and twelve columns) and approve the inferred catalog. UTF-8 and BOM-marked UTF-16 are supported, with comma, semicolon, tab or pipe delimiters. Defaults are 100 MiB and one million data rows per file. Data Sources lists collections in the current workspace. Adding, renaming, replacing or removing a table creates a new catalog for review and clears relationship approvals. Replacement retains the logical table ID. The user must delete the collection to remove its last table. Historical analyses retain their original catalog version.
 
 Complete rows remain local. Only structural metadata, summaries, semantic definitions, and explicitly approved samples may become retrieval evidence.
 

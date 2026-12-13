@@ -8,10 +8,6 @@ import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {
   PanelLeft,
   PanelRight,
-  CodeXml,
-  Sparkles,
-  ShieldCheck,
-  ChartColumn,
   Play,
   Copy,
   Plus,
@@ -73,13 +69,6 @@ function openBook(source: CsvSourceResponse, imported: ReviewedQueryResponse | n
   };
   return {tabs: [...existing.tabs, tab], active: id};
 }
-const traits = [
-  ['Write and edit SQL', CodeXml, 'blue'],
-  ['Get AI help and suggestions', Sparkles, 'lilac'],
-  ['Validate and run queries', ShieldCheck, 'sage'],
-  ['Explore results and charts', ChartColumn, 'peach'],
-] as const;
-
 export default function SqlStudio({
   source,
   imported,
@@ -244,27 +233,6 @@ function StudioBody({
             />
           </HStack>
         </HStack>
-        {!compact && (
-          <HStack gap={2}>
-            {traits.map(([label, icon, color]) => (
-              <HStack
-                key={label}
-                gap={2}
-                vAlign="center"
-                style={{
-                  ...surface,
-                  flex: 1,
-                  background:
-                    color === 'lilac' ? 'var(--studio-lilac)' : `var(--workspace-card-${color})`,
-                  padding: 'var(--spacing-2)',
-                }}
-              >
-                <Icon icon={icon} size="sm" />
-                <Text type="supporting">{label}</Text>
-              </HStack>
-            ))}
-          </HStack>
-        )}
       </VStack>
       <HStack
         ref={host}

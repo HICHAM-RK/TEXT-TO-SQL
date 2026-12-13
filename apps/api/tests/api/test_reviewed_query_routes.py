@@ -117,7 +117,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                 "/api/v1/query-sessions/session-1/sql-candidates",
                 json={
                     "workspace_id": "workspace-1",
-                    "sql": "DELETE FROM uploaded_data",
+                    "sql": "DELETE FROM sales",
                 },
                 headers={"Idempotency-Key": "revise-session-1-blocked"},
             )
@@ -230,9 +230,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                     "workspace_id": "workspace-1",
                     "rating": "needs_correction",
                     "corrected_meaning": "Use recognized revenue after refunds",
-                    "corrected_sql": (
-                        "SELECT region, SUM(net_revenue) FROM uploaded_data GROUP BY region"
-                    ),
+                    "corrected_sql": ("SELECT region, SUM(net_revenue) FROM sales GROUP BY region"),
                 },
                 headers={"Idempotency-Key": "feedback-session-1"},
             )
@@ -242,9 +240,7 @@ async def test_reviewed_query_http_flow_requires_and_consumes_approval(tmp_path:
                     "workspace_id": "workspace-1",
                     "rating": "needs_correction",
                     "corrected_meaning": "Use recognized revenue after refunds",
-                    "corrected_sql": (
-                        "SELECT region, SUM(net_revenue) FROM uploaded_data GROUP BY region"
-                    ),
+                    "corrected_sql": ("SELECT region, SUM(net_revenue) FROM sales GROUP BY region"),
                 },
                 headers={"Idempotency-Key": "feedback-session-1"},
             )
@@ -400,7 +396,7 @@ async def test_table_preview_is_fixed_scoped_and_approval_bound(tmp_path: Path) 
             source + "/catalog/review",
             json={"workspace_id": "local", "catalog_version": data["catalog"]["version"]},
         )
-        command = {"workspace_id": "local", "relation": "uploaded_data"}
+        command = {"workspace_id": "local", "relation": "orders"}
         url = source + "/catalog/preview"
         foreign = await client.post(
             url, json={**command, "workspace_id": "other"}, headers={"Idempotency-Key": "other"}
@@ -408,7 +404,7 @@ async def test_table_preview_is_fixed_scoped_and_approval_bound(tmp_path: Path) 
         assert foreign.status_code == 404
         invalid = await client.post(
             url,
-            json={**command, "relation": "uploaded_data; DROP TABLE x"},
+            json={**command, "relation": "orders; DROP TABLE x"},
             headers={"Idempotency-Key": "unknown"},
         )
         assert invalid.json()["session"]["state"] == "abstained"
@@ -420,7 +416,7 @@ async def test_table_preview_is_fixed_scoped_and_approval_bound(tmp_path: Path) 
         session = "query-sessions/" + prepared.json()["session"]["session_id"]
         change = await client.post(
             session + "/sql-candidates",
-            json={"workspace_id": "local", "sql": "SELECT region FROM uploaded_data"},
+            json={"workspace_id": "local", "sql": "SELECT region FROM orders"},
             headers={"Idempotency-Key": "edit"},
         )
         assert change.status_code == 409

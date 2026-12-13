@@ -117,6 +117,31 @@ const csvWorkspaceAssertions = new Map([
     "await expect(page.getByRole('button', {name: 'Inspect CSV'})).toBeVisible();",
   ]],
 ]);
+const csvFilenameAssertions = new Map([
+  ['apps/api/tests/api/test_saved_insights.py', [['uploaded_data', 'sales']]],
+  ['apps/api/tests/api/test_studio.py', [['uploaded_data', 'sales']]],
+  ['apps/api/tests/application/test_csv_sources.py', [
+    ['{"uploaded_data"}', '{"sales"}'],
+    ['{"uploaded_data", "customers"}', '{"orders", "customers"}'],
+    ['proposal.right_relation == "uploaded_data"', 'proposal.right_relation == "orders"'],
+  ]],
+  ['apps/api/tests/api/test_csv_mvp.py', [
+    ['assert {link["right_field"] for link in links} == {', 'assert {link["left_field"] for link in links} == {'],
+    ['assert all(link["left_relation"] == "customers" for link in links)',
+      'assert pairs == {("ambiguous_orders", "customers")}'],
+  ]],
+  ['apps/api/tests/application/test_reviewed_queries.py', [
+    ['assert "JOIN customers" in prepared.candidate.sql', `assert 'JOIN "customers"' in prepared.candidate.sql`],
+  ]],
+  ['apps/web/e2e/query-workflow.spec.ts', [
+    ['Copy uploaded_data', 'Copy orders'],
+    ['/uploaded_data/', '/sales/'],
+    ["toContainText('uploaded_data')", "toContainText('sales')"],
+    ['JOIN customers AS customer', 'JOIN "customers" AS customer'],
+  ]],
+]);
+const allowCsvFilenameMigration = new Date() < new Date('2027-01-04T00:00:00Z')
+  && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV filename assertion migration (reviewed 2026-12-13, owner Codex, expires 2027-01-03)');
 for (const { file, text } of removed) {
   if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
     // Narrow, expiring UI-role migration documented in CONSTRAINTS.md.
@@ -133,7 +158,12 @@ for (const { file, text } of removed) {
       && new Date() < new Date('2026-12-27T00:00:00Z')
       && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner Codex, expires 2026-12-26)')
       && csvReplacements.every(replacement => added.some(line => line.file === file && line.text.trim() === replacement));
-    if (approvedMigration || approvedCsvMigration) continue;
+    const approvedCsvFilenameMigration = allowCsvFilenameMigration
+      && csvFilenameAssertions.get(file)?.some(([before, after]) =>
+        text.includes(before)
+          && added.some(line => line.file === file
+            && line.text.trim() === text.trim().replace(before, after)));
+    if (approvedMigration || approvedCsvMigration || approvedCsvFilenameMigration) continue;
     flag("assertion-removed", file, text);
   }
 }

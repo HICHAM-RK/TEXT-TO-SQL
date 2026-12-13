@@ -36,7 +36,7 @@ async def test_insight_retention_and_refresh_boundaries(tmp_path: Path) -> None:
         sid = (
             await post(
                 source + "/studio/validate",
-                {**binding, "sql": "SELECT region, amount FROM uploaded_data ORDER BY amount DESC"},
+                {**binding, "sql": "SELECT region, amount FROM sales ORDER BY amount DESC"},
             )
         ).json()["query"]["session"]["session_id"]
 
@@ -66,7 +66,7 @@ async def test_insight_retention_and_refresh_boundaries(tmp_path: Path) -> None:
         )
         assert ordered.json()["preview"] == [["North", 12]]
         assert ordered.json()["record"]["points"] == [["North", 12]]
-        assert saved["record"]["origin"]["tables"] == ["uploaded_data"]
+        assert saved["record"]["origin"]["tables"] == ["sales"]
         assert (await post(library, body)).json()["record"]["created_at"] == saved["record"][
             "created_at"
         ]
@@ -94,7 +94,7 @@ async def test_insight_retention_and_refresh_boundaries(tmp_path: Path) -> None:
         assert refreshed.json()["record"]["refreshed_at"]
         revised = await post(
             f"query-sessions/{sid}/sql-candidates",
-            {"workspace_id": "local", "sql": "SELECT region FROM uploaded_data"},
+            {"workspace_id": "local", "sql": "SELECT region FROM sales"},
         )
         assert revised.is_success
         other = library + "/" + ordered.json()["record"]["insight_id"]

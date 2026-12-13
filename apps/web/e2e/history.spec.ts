@@ -73,7 +73,7 @@ test('history follows real analysis and manual sessions through rerun, failure a
     await btn('Open in SQL Studio').click();
     const editor = page.getByRole('textbox', {name: 'SQL editor'});
     await expect(editor).toContainText('SUM');
-    const sql = 'SELECT region FROM uploaded_data ORDER BY region';
+    const sql = 'SELECT region FROM sales ORDER BY region';
     await editor.fill(sql);
     await btn('Run query').click();
     await btn('Approve and run once').click();
@@ -175,7 +175,7 @@ test('history paginates filtered sources in stable execution order', async ({pag
     for (let n = 1; n <= 6; n++) {
       const draft = await request.post(api + '/sources/' + id + '/studio/validate', {
         headers: {'Idempotency-Key': crypto.randomUUID()},
-        data: {...binding, sql: 'SELECT region FROM uploaded_data LIMIT ' + n},
+        data: {...binding, sql: 'SELECT region FROM history_paging LIMIT ' + n},
       });
       expect(draft.ok()).toBe(true);
     }
