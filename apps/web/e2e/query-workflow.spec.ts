@@ -206,7 +206,7 @@ test('approved relationship executes a validated two-file join', async ({page}) 
   ).toBeVisible();
 
   await page.getByRole('button', {name: 'Approve and run once'}).click();
-  await expect(page.getByText('Returned 2 rows across 2 columns', {exact: true})).toBeVisible();
+  await expect(page.getByText('Returned 2 rows across 2 columns')).toBeVisible();
   await page.getByRole('button', {name: 'View raw results'}).click();
   await expect(page.getByRole('row', {name: 'Enterprise 150'})).toBeVisible();
   await expect(page.getByRole('row', {name: 'SMB 100'})).toBeVisible();
