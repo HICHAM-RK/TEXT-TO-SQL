@@ -257,6 +257,7 @@ class CsvSourceService:
     ) -> CsvSourceSnapshot:
         """Persist and introspect one CSV into a reviewing Data Source."""
 
+        relation_name = _relation_name_from(submitted_filename)
         source_id = self._source_id_factory()
         catalog_version = self._catalog_version_factory()
         if not source_id or source_id in self._entries:
@@ -274,7 +275,7 @@ class CsvSourceService:
         adapter = self._adapter_factory(
             source_id=source_id,
             catalog_version=catalog_version,
-            tables={"uploaded_data": upload.path},
+            tables={relation_name: upload.path},
             sensitive_fields=frozenset(),
         )
         try:
@@ -298,7 +299,7 @@ class CsvSourceService:
         snapshot = CsvSourceSnapshot(
             source=source,
             catalog=catalog,
-            files=(CsvSourceFile(relation_name="uploaded_data", upload=upload),),
+            files=(CsvSourceFile(relation_name=relation_name, upload=upload),),
             relationship_proposals=(),
         )
         try:

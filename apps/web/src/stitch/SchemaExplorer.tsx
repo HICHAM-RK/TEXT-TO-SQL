@@ -1,5 +1,5 @@
-import {RelationshipEditor} from './RelationshipEditor';
-import {useEffect, useMemo, useState} from 'react';
+import {RelationshipEditor, RelationshipFacts} from './RelationshipEditor';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
@@ -20,9 +20,38 @@ import {
 import {ApiError, readCatalog, readColumnProfile, type ColumnProfile, type CsvSourceResponse} from '../api';
 import {TablePreview} from './TablePreview';
 import {mono, surface} from './schemaStyles';
-import {SchemaMap, type Relation, type Link} from './SchemaMap';
+import {SchemaMap, type Relation} from './SchemaMap';
+import {observedCardinality, type Link} from './relationshipDetails';
 
 type Props = {onReview:(source:CsvSourceResponse)=>void; source: CsvSourceResponse | null; onAsk: (name: string) => void};
+
+function RelationshipInspector({link, close}: {link: Link; close: () => void}) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => closeButton.current?.focus(), []);
+  return (
+    <VStack role="complementary" aria-label="Relationship details" gap={4}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          close();
+        }
+      }}
+      style={{height: '100%', overflowY: 'auto', background: 'var(--color-background-surface)',
+        borderLeft: 'var(--stitch-border)', padding: 'var(--spacing-4)'}}>
+      <HStack gap={2} hAlign="between" vAlign="center"
+        style={{borderBottom: 'var(--stitch-border)', paddingBottom: 'var(--spacing-3)'}}>
+        <Heading level={2}>Relationship details</Heading>
+        <Button ref={closeButton} variant="ghost" size="sm" label="Close relationship details"
+          isIconOnly icon={<Icon icon={X} size="sm" />} onClick={close} />
+      </HStack>
+      <Text type="label">{link.manual ? 'Approved manual mapping' : 'Approved inferred mapping'}</Text>
+      <RelationshipFacts link={link} />
+      <Text type="supporting">
+        Counts come from up to 50,000 rows per table and exclude null keys.
+      </Text>
+    </VStack>
+  );
+}
 
 function Inspector({
   table,
@@ -138,7 +167,7 @@ function Inspector({
           ))}
         </VStack>
         <Text type="supporting">
-          Types inferred by DuckDB. Primary keys, foreign keys and cardinality are unknown.
+          Types inferred by DuckDB. CSV files have no declared keys. Relationship cardinality is observed from up to 50,000 rows per table.
         </Text>
         {file && <VStack gap={2}>
           <label htmlFor="profile-field">Column statistics</label>
@@ -158,6 +187,7 @@ function Inspector({
         {related.map((l) => {
           const left = l.left_relation === table.name;
           const name = left ? l.right_relation : l.left_relation;
+          const cardinality = observedCardinality(l, !left);
           return (
             <VStack key={l.proposal_id} gap={1}>
               <HStack>
@@ -166,6 +196,9 @@ function Inspector({
               <Text type="supporting">
                 {l.manual ? "Approved manual mapping" : "Approved inference"} · {left ? l.left_field : l.right_field} ↔{' '}
                 {left ? l.right_field : l.left_field}
+              </Text>
+              <Text type="supporting">
+                {cardinality ? `Observed from this table: ${cardinality}` : 'Cardinality unknown'}
               </Text>
             </VStack>
           );
@@ -252,6 +285,8 @@ export function SchemaExplorer({source, onAsk, onReview}: Props) {
   const [filter, setFilter] = useState('');
   const [map, setMap] = useState(true);
   const [selection, select] = useState<string>();
+  const [linkSelection, setLinkSelection] = useState<string>();
+  const edgeTrigger = useRef<SVGElement | null>(null);
   const active = source?.source.status === 'active';
   useEffect(() => {
     if (!active || !source) return;
@@ -302,13 +337,20 @@ export function SchemaExplorer({source, onAsk, onReview}: Props) {
   );
   const selected =
     selection === undefined && !compact ? tables[0] : tables.find((t) => t.name === selection);
+  const selectedLink = map ? visible.find((link) => link.proposal_id === linkSelection) : undefined;
+  const closeLink = () => {
+    setLinkSelection(undefined);
+    requestAnimationFrame(() => edgeTrigger.current?.focus());
+  };
   const loading = active && !failure && !catalog;
   const refresh = () => {
+    setLinkSelection(undefined);
     setFailure('');
     setCatalog(null);
     setReload((r) => r + 1);
   };
   const inspect = (name: string) => {
+    setLinkSelection(undefined);
     if (name && !tables.some((t) => t.name === name)) setFilter('');
     select(name);
   };
@@ -363,6 +405,7 @@ export function SchemaExplorer({source, onAsk, onReview}: Props) {
             onChange={(value) => {
               setFilter(value);
               select(undefined);
+              setLinkSelection(undefined);
             }}
           />
           <Button
@@ -395,7 +438,10 @@ export function SchemaExplorer({source, onAsk, onReview}: Props) {
               variant={map ? 'ghost' : 'secondary'}
               aria-pressed={!map}
               icon={<Icon icon={Table2} size="sm" />}
-              onClick={() => setMap(false)}
+              onClick={() => {
+                setMap(false);
+                setLinkSelection(undefined);
+              }}
             />
           </HStack>
         </HStack>
@@ -416,21 +462,26 @@ export function SchemaExplorer({source, onAsk, onReview}: Props) {
             position: 'relative',
           }}
         >
-          <VStack style={{flex: 1, minWidth: 0, height: '100%', visibility: compact && selected ? 'hidden' : 'visible'}}>
+          <VStack style={{flex: 1, minWidth: 0, height: '100%', visibility: compact && (selectedLink || selected) ? 'hidden' : 'visible'}}>
             {map ? (
               <SchemaMap
                 key={search}
                 tables={tables}
                 links={visible}
-                selected={selected?.name}
+                selected={selectedLink ? undefined : selected?.name}
                 inspect={inspect}
+                selectedLink={selectedLink?.proposal_id}
+                inspectLink={(id, trigger) => {
+                  edgeTrigger.current = trigger;
+                  setLinkSelection(id);
+                }}
                 search={search}
               />
             ) : (
               <TableTree tables={tables} inspect={inspect} />
             )}
           </VStack>
-          {selected && catalog && (
+          {(selectedLink || selected) && catalog && (
             <VStack
               style={{
                 width: compact ? '100%' : 'var(--schema-inspector)',
@@ -440,14 +491,15 @@ export function SchemaExplorer({source, onAsk, onReview}: Props) {
                 zIndex: compact ? 6 : undefined,
               }}
             >
-              <Inspector
+              {selectedLink ? <RelationshipInspector key={selectedLink.proposal_id} link={selectedLink} close={closeLink} />
+                : selected && <Inspector
                 key={JSON.stringify([catalog.source.source_id,catalog.catalog.version,selected.name])}
                 table={selected}
                 source={catalog}
                 links={links}
                 inspect={inspect}
                 onAsk={onAsk}
-              />
+              />}
             </VStack>
           )}
         </HStack>

@@ -26,6 +26,7 @@ from text_to_sql_api.application.csv_exports import render_safe_csv
 from text_to_sql_api.application.csv_questions import (
     ClarifyQuestion,
     aggregate_question,
+    quote_identifier,
     regroup_question,
 )
 from text_to_sql_api.application.csv_questions import ReviewedArtifact as ReviewedArtifact
@@ -74,12 +75,6 @@ PREVIEW_PREFIX = "Preview up to 3 rows from "
 PREVIEW_OWNER = "csv-table-preview"
 REVIEWED_QUESTION = "What is net revenue by region?"
 REVIEWED_JOIN_QUESTION = "What is net revenue by customer segment?"
-REVIEWED_SQL = """SELECT
-  region,
-  SUM(net_revenue) AS net_revenue
-FROM uploaded_data
-GROUP BY region
-ORDER BY region"""
 REVIEWED_SEMANTIC_VERSION = "stage2-reviewed-query-v1"
 REVIEWED_POLICY_VERSION = "stage2-reviewed-read-v1"
 
@@ -1605,7 +1600,7 @@ def reviewed_artifact(
         sql = f"""SELECT
   region,
   SUM(net_revenue) AS net_revenue
-FROM {relation_name}
+FROM {quote_identifier(relation_name)}
 GROUP BY region
 ORDER BY region"""
         return ReviewedArtifact(
@@ -1641,8 +1636,8 @@ ORDER BY region"""
             sql = f"""SELECT
   customer.segment,
   SUM(revenue.net_revenue) AS net_revenue
-FROM {revenue_relation} AS revenue
-JOIN {segment_relation} AS customer
+FROM {quote_identifier(revenue_relation)} AS revenue
+JOIN {quote_identifier(segment_relation)} AS customer
   ON revenue.customer_id = customer.customer_id
 GROUP BY customer.segment
 ORDER BY customer.segment"""
@@ -1702,7 +1697,6 @@ __all__ = [
     "REVIEWED_POLICY_VERSION",
     "REVIEWED_QUESTION",
     "REVIEWED_SEMANTIC_VERSION",
-    "REVIEWED_SQL",
     "ReviewedArtifact",
     "reviewed_artifact",
     "ReviewedQueryService",

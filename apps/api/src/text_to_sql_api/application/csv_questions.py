@@ -21,7 +21,7 @@ class ClarifyQuestion(ValueError):
     """The user can resolve an ambiguous name or join in the reviewed catalog."""
 
 
-def _quote(name: str) -> str:
+def quote_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
@@ -144,7 +144,7 @@ def aggregate_question(question: str, snapshot: CsvSourceSnapshot) -> ReviewedAr
             )
         ):
             raise ClarifyQuestion("Choose a numeric measure, or ask for a count of the field.")
-        expression = f"{_quote(start)}.{_quote(field)}"
+        expression = f"{quote_identifier(start)}.{quote_identifier(field)}"
         fields.append(f"{start}.{field}")
         alias = f"{function.lower()}_{field}"
     tables = [start]
@@ -170,9 +170,9 @@ def aggregate_question(question: str, snapshot: CsvSourceSnapshot) -> ReviewedAr
                 "This join could count a measure more than once. "
                 "Review the grain of the matching table in SQL Studio."
             )
-        left = f"{_quote(edge.left_relation)}.{_quote(edge.left_fields[0])}"
-        right = f"{_quote(edge.right_relation)}.{_quote(edge.right_fields[0])}"
-        joins.append(f"LEFT JOIN {_quote(dest)} ON {left} = {right}")
+        left = f"{quote_identifier(edge.left_relation)}.{quote_identifier(edge.left_fields[0])}"
+        right = f"{quote_identifier(edge.right_relation)}.{quote_identifier(edge.right_fields[0])}"
+        joins.append(f"LEFT JOIN {quote_identifier(dest)} ON {left} = {right}")
         fields.extend(
             (
                 f"{edge.left_relation}.{edge.left_fields[0]}",
@@ -180,11 +180,11 @@ def aggregate_question(question: str, snapshot: CsvSourceSnapshot) -> ReviewedAr
             )
         )
         tables.append(dest)
-    dimension = f"{_quote(group[0])}.{_quote(group[1])}" if group else ""
+    dimension = f"{quote_identifier(group[0])}.{quote_identifier(group[1])}" if group else ""
     if group:
         fields.append(f"{group[0]}.{group[1]}")
-    value = f"{function}({expression}) AS {_quote(alias)}"
-    sql = f"SELECT {dimension + ', ' if group else ''}{value}\nFROM {_quote(start)}"
+    value = f"{function}({expression}) AS {quote_identifier(alias)}"
+    sql = f"SELECT {dimension + ', ' if group else ''}{value}\nFROM {quote_identifier(start)}"
     if joins:
         sql += "\n" + "\n".join(joins)
     if group:

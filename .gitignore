@@ -37,3 +37,6 @@ logs/
 
 # Local infrastructure
 .docker/
+
+# Local Graphify index and extraction caches
+/graphify-out/

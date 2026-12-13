@@ -59,7 +59,7 @@ async def test_upload_csv_returns_a_reviewing_source_and_structural_catalog() ->
     assert snapshot.source.status is SourceStatus.REVIEWING
     assert snapshot.catalog.source_id == "source-1"
     assert snapshot.catalog.version == "catalog-v1"
-    assert snapshot.catalog.relation_names == frozenset({"uploaded_data"})
+    assert snapshot.catalog.relation_names == frozenset({"sales"})
     assert snapshot.upload.original_name == "sales.csv"
     assert file_store.saved_workspace_ids == ["workspace-1"]
 
@@ -248,16 +248,16 @@ async def test_add_csv_file_proposes_then_approves_one_exact_relationship(
 
     assert reviewing.catalog.version == "catalog-v2"
     assert tuple(file.relation_name for file in reviewing.files) == (
-        "uploaded_data",
+        "orders",
         "customers",
     )
-    assert reviewing.catalog.relation_names == frozenset({"uploaded_data", "customers"})
+    assert reviewing.catalog.relation_names == frozenset({"orders", "customers"})
     assert reviewing.catalog.relationships == ()
     assert len(reviewing.relationship_proposals) == 1
     proposal = reviewing.relationship_proposals[0]
     assert proposal.left_relation == "customers"
     assert proposal.left_field == "customer_id"
-    assert proposal.right_relation == "uploaded_data"
+    assert proposal.right_relation == "orders"
     assert proposal.right_field == "customer_id"
 
     active = await service.review_catalog(
@@ -613,7 +613,7 @@ class StubCsvDataSource:
             version="catalog-v1",
             relations=(
                 CatalogRelation(
-                    name="uploaded_data",
+                    name="sales",
                     fields=(CatalogField("region", "VARCHAR", False),),
                     primary_key=(),
                 ),

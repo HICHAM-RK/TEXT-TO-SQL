@@ -37,3 +37,14 @@ Read `CONSTRAINTS.md` before writing code. Preserve its floor and thresholds; ro
 ## Definition of done
 
 A task is complete only when its implementation-plan acceptance criteria are met, relevant tests pass, safety invariants remain covered, documentation is consistent, and no new lint/type/build failures are introduced. UI work must additionally pass the Astryx checks documented by the nearest frontend instructions.
+
+## Local code navigation
+
+For cross-module architecture or impact questions, start with a scoped lookup such as
+`graphify def ReviewedQueryService`, `graphify callers NAME` or `graphify query "topic" --budget 800`.
+Inspect the cited source to verify findings, especially runtime wiring and route prefixes.
+For simple edits use the owning file directly. Keep the full graph and report out of session context.
+
+After structural changes, refresh the local runtime-source index from the repository root with
+`PYTHONHASHSEED=0 ~/.local/share/uv/tools/graphifyy/bin/python scripts/build_code_graph.py`
+(or the Python interpreter belonging to your Graphify installation), then run `graphify export html`.

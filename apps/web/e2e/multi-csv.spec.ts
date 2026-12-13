@@ -7,7 +7,7 @@ const fixture = (name: string) =>
 test('batch CSV import, preview, switch collection and revise a stable table', async ({
   page,
   request,
-}) => {
+}, info) => {
   const button = (name: string) =>
     page.getByRole('button', {name, exact: true});
   await page.goto('/#ask');
@@ -16,7 +16,12 @@ test('batch CSV import, preview, switch collection and revise a stable table', a
     .setInputFiles([
       fixture('related/customers.csv'),
       fixture('related/orders.csv'),
+      fixture('difficult/invalid.csv'),
     ]);
+  await button('Remove invalid.csv').click();
+  const selectedFiles = page.getByRole('list', {name: 'Selected CSV files'});
+  await expect(selectedFiles.getByRole('listitem')).toHaveCount(2);
+  await expect(selectedFiles).not.toContainText('invalid.csv');
   const created = page.waitForRequest(
     (r) =>
       r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/csv-files'),
@@ -28,6 +33,8 @@ test('batch CSV import, preview, switch collection and revise a stable table', a
     await expect(page.getByRole('heading', {name: 'Data sources', exact: true})).toBeVisible();
     await expect(page.getByRole('main').getByText('customers.csv, orders.csv', {exact: true})).toBeVisible();
     await expect(page.getByText('2 related CSV files')).toBeVisible();
+    await expect(page.getByText('Awaiting review', {exact: true})).toBeVisible();
+    await expect(page.getByText('CSV inspected—review required', {exact: true})).toHaveCount(0);
     await page
       .getByLabel('Preview staged CSV')
       .selectOption({label: 'customers.csv'});
@@ -44,11 +51,22 @@ test('batch CSV import, preview, switch collection and revise a stable table', a
     await page.reload();
     await selector.selectOption(id);
     await button('Manage relationships').click();
-    await page.getByLabel('First column').selectOption({label:'uploaded_data.customer_id'});
-    await page.getByLabel('Matching column').selectOption({label:'orders.order_id'});
+    const mappings = page.getByRole('list', {name:'Relationship mappings'});
+    await expect(mappings).toContainText('Proposed');
+    await button('Add mapping').click();
+    const firstColumn = page.getByLabel('First column');
+    const matchingColumn = page.getByLabel('Matching column');
+    await expect(firstColumn).toBeFocused();
+    await expect(matchingColumn).toBeDisabled();
+    await expect(firstColumn).toHaveCSS('border-top-style', 'solid');
+    await expect(matchingColumn).toHaveCSS('border-top-style', 'solid');
+    await firstColumn.selectOption({label:'customers.customer_id'});
+    await expect(matchingColumn).toBeEnabled();
+    await page.screenshot({animations: 'disabled', path: info.outputPath('mapping-fields.png')});
+    await matchingColumn.selectOption({label:'orders.order_id'});
     await button('Propose mapping').click();
     await expect(page.getByRole('dialog')).toContainText('CSV source');
-    const manual = page.getByRole('checkbox', {name:'orders.order_id ↔ uploaded_data.customer_id'});
+    const manual = page.getByRole('checkbox', {name:'customers.customer_id ↔ orders.order_id'});
     await manual.check();
     await button('Approve catalog and relationships').click();
     await expect(button('Use approved catalog')).toBeVisible();
@@ -80,7 +98,8 @@ test('batch CSV import, preview, switch collection and revise a stable table', a
     }
     await page.keyboard.press('Escape');
     await button('Manage relationships').click();
-    await button('Reject orders.order_id ↔ uploaded_data.customer_id').click();
+    await expect(mappings.getByRole('listitem').filter({hasText:'orders.order_id'})).toContainText('Approved');
+    await button('Reject customers.customer_id ↔ orders.order_id').click();
     await expect(page.getByRole('dialog')).toContainText('CSV source');
     await expect(manual).toHaveCount(0);
     await page.keyboard.press('Escape');
