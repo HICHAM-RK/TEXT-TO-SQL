@@ -571,7 +571,10 @@ test('schema map shows approved CSV relationships and supports navigation', asyn
   await expect(page.getByText(/Approved inference · customer_id/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('.react-flow')).toHaveCSS('width', '912px');
-  await expect(page.locator('.react-flow')).toHaveCSS('height', '868px');
+  await expect.poll(() => page.locator('.react-flow').evaluate(map => {
+    const bounds = map.getBoundingClientRect();
+    return Math.max(Math.abs(bounds.bottom - window.innerHeight), window.innerHeight * 0.75 - bounds.height);
+  })).toBeLessThanOrEqual(1);
   await page.screenshot({path: info.outputPath('schema-map.png')});
   await assertNoAccessibilityViolations(page);
   const button = (name: string) => page.getByRole('button', {name, exact: true});

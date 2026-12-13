@@ -208,6 +208,7 @@ test('save reviewed CSV analyses, manage the library and refresh with approval',
       if (width === 375) await shot('mobile');
     }
     await button('Refresh data').click();
+    await expect(button('Approve refresh once')).toBeEnabled();
     const files = (await readdir(uploads)).filter((f) => !before.has(f));
     expect(files).toHaveLength(1);
     await rm(uploads + '/' + files[0]);
