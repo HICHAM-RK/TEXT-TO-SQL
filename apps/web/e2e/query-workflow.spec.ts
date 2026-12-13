@@ -71,7 +71,7 @@ test('golden journey preserves validation, approval, execution, and feedback bou
   await page.getByRole('button', {name: 'Edit SQL'}).click();
   const sqlEditor = page.getByRole('textbox', {name: 'Revised SQL'});
   await sqlEditor.fill(
-    'SELECT region, SUM(net_revenue) AS net_revenue FROM uploaded_data GROUP BY region ORDER BY region DESC',
+    'SELECT region, SUM(net_revenue) AS net_revenue FROM sales GROUP BY region ORDER BY region DESC',
   );
   await page.getByRole('button', {name: 'Save and revalidate'}).click();
   await expect(page.getByText('Candidate v2')).toBeVisible();
@@ -187,7 +187,7 @@ test('approved relationship executes a validated two-file join', async ({page}) 
   await inspectOrdersAndCustomers(page);
   await page
     .getByRole('checkbox', {
-      name: 'customers.customer_id ↔ uploaded_data.customer_id',
+      name: 'customers.customer_id ↔ orders.customer_id',
     })
     .check();
   await page
@@ -200,7 +200,7 @@ test('approved relationship executes a validated two-file join', async ({page}) 
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
 
   await expect(page.getByText('Deterministic validation passed')).toBeVisible();
-  await expect(page.getByText('JOIN customers AS customer')).toBeVisible();
+  await expect(page.getByText('JOIN "customers" AS customer')).toBeVisible();
   await expect(
     page.getByText('ON revenue.customer_id = customer.customer_id'),
   ).toBeVisible();
@@ -323,7 +323,7 @@ test('empty result page explains the completed query without inventing a chart',
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.getByRole('button', {name: 'Edit SQL'}).click();
   await page.getByRole('textbox', {name: 'Revised SQL'}).fill(
-    "SELECT region, SUM(net_revenue) AS net_revenue FROM uploaded_data WHERE region = 'No matching region' GROUP BY region",
+    "SELECT region, SUM(net_revenue) AS net_revenue FROM sales WHERE region = 'No matching region' GROUP BY region",
   );
   await page.getByRole('button', {name: 'Save and revalidate'}).click();
   await expect(page.getByText('Candidate v2')).toBeVisible();
@@ -338,7 +338,7 @@ test('a rejected revision removes approval and offers a fresh analysis', async (
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.getByRole('button', {name: 'Edit SQL'}).click();
-  await page.getByRole('textbox', {name: 'Revised SQL'}).fill('SELECT missing_column FROM uploaded_data');
+  await page.getByRole('textbox', {name: 'Revised SQL'}).fill('SELECT missing_column FROM sales');
   await page.getByRole('button', {name: 'Save and revalidate'}).click();
   await expect(page.getByRole('heading', {name: 'The analysis was blocked'})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Approve and run once'})).toHaveCount(0);
@@ -562,12 +562,38 @@ test('schema map shows approved CSV relationships and supports navigation', asyn
   const errors = captureRuntimeErrors(page);
   await page.setViewportSize({width: 1440, height: 1024});
   await inspectOrdersAndCustomers(page);
-  await page.getByRole('checkbox', {name: 'customers.customer_id ↔ uploaded_data.customer_id'}).check();
+  await page.getByRole('checkbox', {name: 'customers.customer_id ↔ orders.customer_id'}).check();
   await page.getByRole('button', {name: 'Approve catalog and relationships'}).click();
   await page.getByRole('link', {name: 'Schema explorer'}).click();
   const nodes = page.locator('.react-flow__node');
   await expect(nodes).toHaveCount(2);
   await expect(page.locator('.react-flow__edge-path')).toHaveCount(1);
+  await expect(page.getByRole('group', {name: /Observed cardinality/})).toBeVisible();
+  const relationship = page.getByRole('group', {name: /Observed cardinality/});
+  const relationshipDetails = page.getByRole('complementary', {name: 'Relationship details'});
+  const edgePoint = await page.locator('.react-flow__edge-path').evaluate((edge) => {
+    if (!(edge instanceof SVGPathElement)) throw new Error('Expected a relationship path');
+    const point = edge.getPointAtLength(edge.getTotalLength() / 4).matrixTransform(edge.getScreenCTM()!);
+    return {x: point.x, y: point.y};
+  });
+  await page.mouse.click(edgePoint.x, edgePoint.y);
+  await expect(relationshipDetails).toContainText('customers.customer_id');
+  await expect(relationshipDetails).toContainText('orders.customer_id');
+  await expect(relationshipDetails).toContainText('Observed cardinality 1:*');
+  await expect(relationshipDetails).toContainText('3 shared distinct keys');
+  await page.screenshot({path: info.outputPath('relationship-details.png')});
+  await assertNoAccessibilityViolations(page);
+  await page.getByRole('button', {name: 'Close relationship details'}).click();
+  await expect(relationship).toBeFocused();
+  await relationship.press('Enter');
+  await expect(relationshipDetails).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(relationshipDetails).toHaveCount(0);
+  await page.getByRole('button', {name: 'Manage relationships'}).click();
+  await expect(page.getByRole('list', {name: 'Relationship mappings'})).toContainText('Approved');
+  await page.screenshot({animations: 'disabled', path: info.outputPath('relationship-manager.png')});
+  await assertNoAccessibilityViolations(page);
+  await page.keyboard.press('Escape');
   await expect(page.getByText(/Approved inference · customer_id/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('.react-flow')).toHaveCSS('width', '912px');
@@ -623,6 +649,11 @@ test('schema map shows approved CSV relationships and supports navigation', asyn
   await assertNoAccessibilityViolations(page);
   await button('Close details').click();
   await assertNoAccessibilityViolations(page);
+  await relationship.press('Space');
+  await expect(relationshipDetails).toBeVisible();
+  await expect.poll(() => globalOverflow(page)).toBeLessThanOrEqual(1);
+  await button('Close relationship details').click();
+  await expect(relationship).toBeFocused();
   expect(errors).toEqual([]);
   await page.setViewportSize({width: 1440, height: 1024});
   await page.getByRole('link', {name: 'Data sources'}).click();
@@ -642,7 +673,7 @@ test('schema handles disconnected, unapproved and unrelated sources', async ({pa
   const search = page.getByRole('textbox', {name: 'Search tables or columns'});
   await search.fill('NET_REVENUE');
   await expect(page.locator('.react-flow__node')).toHaveCount(1);
-  await expect(page.getByRole('button', {name: 'Copy uploaded_data'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Copy orders'})).toBeVisible();
   await search.fill('nothing_matches');
   await expect(page.getByText('No matching tables or columns.')).toBeVisible();
   await page.getByRole('button', {name: 'Clear search', exact: true}).click();
@@ -700,7 +731,7 @@ test('schema single table previews only approved results and opens a draft', asy
   await expect(page.getByText('Copied region')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('region');
   await page.getByRole('button', {name: 'Ask a question about this table'}).click();
-  await expect(page.getByRole('textbox', {name: 'Ask a question about your data'})).toHaveValue(/uploaded_data/);
+  await expect(page.getByRole('textbox', {name: 'Ask a question about your data'})).toHaveValue(/sales/);
   await page.getByRole('button', {name: 'What is net revenue by region?'}).click();
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.getByRole('button', {name: 'Approve and run once'}).click();
@@ -728,14 +759,23 @@ test('SQL Studio reviews and executes manual SQL, charts returned data and contr
   await page.getByRole('link',{name:'SQL Studio',exact:true}).click();
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   const editor=page.getByRole('textbox',{name:'SQL editor'});
+  const navigation=page.getByRole('navigation',{name:'Application navigation'});
+  const expandedWidth=(await navigation.boundingBox())!.width;
+  await button('Collapse sidebar').click();
+  await expect(button('Expand sidebar')).toHaveAttribute('aria-expanded','false');
+  await expect.poll(async () => (await navigation.boundingBox())!.width).toBeLessThan(expandedWidth);
+  await expect(navigation.getByRole('link',{name:'SQL Studio',exact:true})).toBeVisible();
+  await button('Expand sidebar').click();
+  await expect(button('Collapse sidebar')).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByText('Write and edit SQL',{exact:true})).toHaveCount(0);
   await expect(button('Run query')).toBeDisabled();
-  await button('Insert table uploaded_data').click();
-  await expect(editor).toContainText('uploaded_data');
+  await button('Insert table sales').click();
+  await expect(editor).toContainText('sales');
   await editor.fill('SELECT reg');
   await editor.press('Control+Space');
   await expect(page.getByRole('option',{name:/region/i}).first()).toBeVisible();
   await editor.press('Escape');
-  await editor.fill('select region, sum(net_revenue) as revenue from uploaded_data group by region order by revenue desc');
+  await editor.fill('select region, sum(net_revenue) as revenue from sales group by region order by revenue desc');
   await button('Format').click();
   await expect(editor).toContainText('SELECT');
   await button('Save').click();
@@ -804,11 +844,11 @@ test('SQL Studio imports analysis and recovers from rejected queries, empty resu
   await expect(page.getByText(/From AI Analysis · What is net revenue/)).toBeVisible();
   const editor=page.getByRole('textbox',{name:'SQL editor'});
   await expect(editor).toContainText('SUM');
-  await editor.fill('DELETE FROM uploaded_data');
+  await editor.fill('DELETE FROM sales');
   await button('Run query').click();
   await expect(page.getByRole('alert').filter({hasText:'read-only SELECT'})).toBeVisible();
   await expect(button('Approve and run once')).toHaveCount(0);
-  await editor.fill('SELECT region FROM uploaded_data WHERE region = \'absent\'');
+  await editor.fill('SELECT region FROM sales WHERE region = \'absent\'');
   await button('Run query').click();
   await button('Approve and run once').click();
   await expect(page.getByText('No rows matched this query.')).toBeVisible();
@@ -835,7 +875,7 @@ test('SQL Studio exposes progress, paging, copy and execution failures',async({p
   await page.getByRole('link',{name:'SQL Studio',exact:true}).click();
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   const editor=page.getByRole('textbox',{name:'SQL editor'});
-  const sql='SELECT region, net_revenue FROM uploaded_data ORDER BY region';
+  const sql='SELECT region, net_revenue FROM large_sales ORDER BY region';
   await editor.fill(sql);
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
   await button('Copy SQL').click();

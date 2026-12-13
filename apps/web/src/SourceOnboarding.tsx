@@ -23,8 +23,10 @@ import {
   TableRow,
 } from '@astryxdesign/core/Table';
 import {Heading, Text} from '@astryxdesign/core/Text';
+import {Icon} from '@astryxdesign/core/Icon';
 import {Token} from '@astryxdesign/core/Token';
 import {useAnnounce} from '@astryxdesign/core/hooks';
+import {Trash2} from 'lucide-react';
 
 import {readImportSample, type CsvSourceResponse} from './api';
 import type {JourneyPhase} from './useCsvJourney';
@@ -122,15 +124,18 @@ export function SourceOnboarding({
               <FileInput
                 label="Revenue data CSV"
                 description="Choose CSV files for the same collection. Each file becomes a table."
-                placeholder="Choose or drop CSV files"
+                placeholder={files.length ? 'Add more CSV files' : 'Choose or drop CSV files'}
                 isMultiple
                 accept=".csv,text/csv"
                 mode="dropzone"
                 isRequired
                 isLoading={isUploading}
-                value={files}
+                isDisabled={isUploading}
+                value={null}
                 onChange={(nextFile) => {
-                  setFiles(Array.isArray(nextFile) ? nextFile : nextFile ? [nextFile] : []);
+                  if (nextFile == null) return;
+                  const picked = Array.isArray(nextFile) ? nextFile : [nextFile];
+                  setFiles((current) => [...current, ...picked]);
                   setSelectionError(null);
                 }}
                 status={
@@ -139,6 +144,27 @@ export function SourceOnboarding({
                     : {type: 'error', message: selectionError}
                 }
               />
+              {files.length > 0 && (
+                <VStack role="list" aria-label="Selected CSV files" gap={1}>
+                  {files.map((file, index) => (
+                    <HStack role="listitem" key={`${file.name}-${index}`} gap={2} hAlign="between" vAlign="center">
+                      <Text style={{overflowWrap: 'anywhere'}}>{file.name}</Text>
+                      <Button
+                        label={`Remove ${file.name}`}
+                        tooltip={`Remove ${file.name}`}
+                        icon={<Icon icon={Trash2} size="sm" />}
+                        isIconOnly
+                        isDisabled={isUploading}
+                        variant="ghost"
+                        onClick={() => {
+                          setFiles((current) => current.filter((_, position) => position !== index));
+                          announce(`${file.name} removed from the selection.`);
+                        }}
+                      />
+                    </HStack>
+                  ))}
+                </VStack>
+              )}
               <HStack hAlign="end">
                 <Button
                   label="Inspect CSV"
@@ -233,15 +259,13 @@ function CatalogReview({
 
   return (
     <VStack gap={4}>
-      <Banner
-        status={isActive ? 'success' : 'info'}
-        title={isActive ? 'Catalog approved' : 'CSV inspected—review required'}
-        description={
-          isActive
-            ? 'This exact catalog and its approved relationships can ground the reviewed query.'
-            : 'Check every inferred field. Relationship suggestions stay unapproved until you select them.'
-        }
-      />
+      {isActive && (
+        <Banner
+          status="success"
+          title="Catalog approved"
+          description="This exact catalog and its approved relationships can ground the reviewed query."
+        />
+      )}
 
       {!isActive && <ImportPreview source={source}/>}
       <Card padding={0}>

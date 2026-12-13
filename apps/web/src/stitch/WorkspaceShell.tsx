@@ -16,6 +16,8 @@ import {
   Settings,
   Plus,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   ChevronRight,
 } from 'lucide-react';
 import {WorkspaceSourceSelector} from './SourceSelector';
@@ -60,6 +62,8 @@ export function StitchWorkspaceShell({
 }) {
   const compact = useMediaQuery('(max-width: 767px)');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const rail = !compact && sidebarCollapsed;
   const menuToggle = useRef<HTMLButtonElement>(null);
   const closeMenu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -101,9 +105,9 @@ export function StitchWorkspaceShell({
             aria-label="Application navigation"
             gap={6}
             style={{
-              width: 'var(--workspace-sidebar-width)',
+              width: rail ? 'var(--stitch-space-56)' : 'var(--workspace-sidebar-width)',
               flexShrink: 0,
-              padding: 'var(--spacing-4)',
+              padding: rail ? 'var(--spacing-2)' : 'var(--spacing-4)',
               borderRight: 'var(--stitch-border)',
               background: 'var(--color-background-muted)',
               position: compact ? 'fixed' : 'relative',
@@ -117,10 +121,12 @@ export function StitchWorkspaceShell({
               href="#home"
               style={{color: 'inherit', textDecoration: 'none'}}
             >
-              <StitchBrand />
+              <StitchBrand iconOnly={rail} />
             </a>
             <Button
               label="New analysis"
+              isIconOnly={rail}
+              tooltip={rail ? 'New analysis' : undefined}
               variant="secondary"
               icon={<Icon icon={Plus} size="sm" />}
               onClick={() => {
@@ -133,12 +139,14 @@ export function StitchWorkspaceShell({
                 <Button
                   key={item.label}
                   label={item.label}
+                  isIconOnly={rail}
+                  tooltip={rail ? item.label : undefined}
                   href={item.href}
                   aria-current={item.label === current ? 'page' : undefined}
                   onClick={() => setMenuOpen(false)}
                   variant={item.label === current ? 'secondary' : 'ghost'}
                   icon={<Icon icon={item.icon} size="sm" />}
-                  style={{justifyContent: 'flex-start'}}
+                  style={{justifyContent: rail ? 'center' : 'flex-start'}}
                 />
               ))}
             </VStack>
@@ -151,6 +159,8 @@ export function StitchWorkspaceShell({
             >
               <Button
                 label="Settings"
+                isIconOnly={rail}
+                tooltip={rail ? 'Settings' : undefined}
                 href="#settings"
                 variant={settings ? 'secondary' : 'ghost'}
                 aria-current={settings ? 'page' : undefined}
@@ -187,6 +197,15 @@ export function StitchWorkspaceShell({
               />
             ) : (
               <HStack gap={2} vAlign="center">
+                <Button
+                  label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+                  tooltip={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+                  aria-expanded={!rail}
+                  isIconOnly
+                  variant="ghost"
+                  icon={<Icon icon={rail ? PanelLeftOpen : PanelLeftClose} size="sm" />}
+                  onClick={() => setSidebarCollapsed((current) => !current)}
+                />
                 <Text type="supporting">Workspace</Text>
                 <Icon icon={ChevronRight} size="sm" />
                 <Text type="supporting">

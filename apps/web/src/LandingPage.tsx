@@ -396,7 +396,7 @@ function MiniSql() {
   return (
     <CodeBlock
       language="sql"
-      code={'SELECT region,\n  SUM(net_revenue)\nFROM uploaded_data\nGROUP BY region;'}
+      code={'SELECT region,\n  SUM(net_revenue)\nFROM sales\nGROUP BY region;'}
       hasLineNumbers
     />
   );
@@ -462,7 +462,7 @@ function DemoContent({view}: {view: DemoView}) {
       <CodeBlock
         title="reviewed_revenue_by_region.sql"
         language="sql"
-        code={'SELECT region,\n  SUM(net_revenue) AS net_revenue\nFROM uploaded_data\nGROUP BY region\nORDER BY region DESC\nLIMIT 1000;'}
+        code={'SELECT region,\n  SUM(net_revenue) AS net_revenue\nFROM sales\nGROUP BY region\nORDER BY region DESC\nLIMIT 1000;'}
         hasLineNumbers
       />
     );
@@ -553,7 +553,7 @@ function TrustSection({isStacked}: {isStacked: boolean}) {
       <CodeBlock
         title="reviewed_query.sql"
         language="sql"
-        code={'SELECT region,\n  SUM(net_revenue)\nFROM uploaded_data\nGROUP BY region\nLIMIT 1000;'}
+        code={'SELECT region,\n  SUM(net_revenue)\nFROM sales\nGROUP BY region\nLIMIT 1000;'}
         hasLineNumbers
         hasCopyButton
       />

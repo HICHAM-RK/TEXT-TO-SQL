@@ -44,18 +44,8 @@ async def analyze(
     source_id = source["source"]["source_id"]
     scoped = f"{sources}/{source_id}"
     target = f"sources/{source_id}"
-    if len(files) > 1:
-        source = checked(
-            await client.post(
-                f"{scoped}/tables/{source['files'][0]['table_id']}/rename",
-                json={
-                    "name": "customers",
-                    "catalog_version": source["catalog"]["version"],
-                },
-            )
-        )
-        for file in files[1:]:
-            source = await upload(file, f"{scoped}/csv-files")
+    for file in files[1:]:
+        source = await upload(file, f"{scoped}/csv-files")
     binding = {
         "workspace_id": workspace,
         "catalog_version": source["catalog"]["version"],
@@ -165,7 +155,7 @@ async def analyze(
             {
                 **binding,
                 "action": "fix",
-                "sql": "SELEC region, SUM(revenue) FROM uploaded_data GROUP BY region",
+                "sql": f'SELEC region, SUM(revenue) FROM "{source["files"][0]["relation_name"]}" GROUP BY region',
                 "prompt": "Correct the SELECT spelling and retain the same calculation.",
                 "use_model": True,
             },

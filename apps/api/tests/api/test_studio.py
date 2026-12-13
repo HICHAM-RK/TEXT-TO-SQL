@@ -40,20 +40,20 @@ async def test_manual_review_is_source_bound_and_reads_only_after_approval(tmp_p
                 headers={"Idempotency-Key": uuid4().hex},
             )
 
-        sql = "SELECT region, amount FROM uploaded_data ORDER BY amount"
+        sql = "SELECT region, amount FROM sales ORDER BY amount"
         assert (await validate(sql, "foreign")).status_code == 404
         assert (await validate(sql, version="stale")).status_code == 409
         for rejected in (
-            "DROP TABLE uploaded_data",
-            "UPDATE uploaded_data SET amount=0",
-            "DELETE FROM uploaded_data",
-            "ALTER TABLE uploaded_data ADD x INT",
-            "INSERT INTO uploaded_data VALUES ('a',0)",
+            "DROP TABLE sales",
+            "UPDATE sales SET amount=0",
+            "DELETE FROM sales",
+            "ALTER TABLE sales ADD x INT",
+            "INSERT INTO sales VALUES ('a',0)",
             sql + "; " + sql,
             "SELECT region FROM unapproved",
             "SELECT region FROM",
-            "SELECT * FROM uploaded_data",
-            "SELECT random() FROM uploaded_data",
+            "SELECT * FROM sales",
+            "SELECT random() FROM sales",
         ):
             response = await validate(rejected)
             if response.status_code == 200:
@@ -66,7 +66,7 @@ async def test_manual_review_is_source_bound_and_reads_only_after_approval(tmp_p
         assert body["max_rows"] == 2
         query = body["query"]
         assert query["candidate"]["sql"] == sql
-        assert query["plan"]["relation_names"] == ["uploaded_data"]
+        assert query["plan"]["relation_names"] == ["sales"]
         assert query["validation"]["disposition"] == "passed"
         assert "North" not in review.text
         session = "query-sessions/" + query["session"]["session_id"]
@@ -100,7 +100,7 @@ async def test_studio_assistant_uses_structural_context_and_only_returns_proposa
     async def complete(self: object, task: ModelTask) -> ModelResponse:
         tasks.append(task)
         return ModelResponse(
-            content='{"sql":"SELECT region FROM uploaded_data LIMIT 3","explanation":"Limited."}',
+            content='{"sql":"SELECT region FROM sales LIMIT 3","explanation":"Limited."}',
             usage=ModelUsage(1, 1),
         )
 
@@ -134,14 +134,14 @@ async def test_studio_assistant_uses_structural_context_and_only_returns_proposa
                 },
             )
 
-        sql = "SELECT region FROM uploaded_data"
+        sql = "SELECT region FROM sales"
         assert (await ask("explain", "", sql)).json()["sql"] == ""
         assert "LIMIT 3" in (await ask("modify", "Limit to 3 rows", sql)).json()["sql"]
         assert "WHERE" in (await ask("modify", "Filter region = West", sql)).json()["sql"]
-        assert "SELECT" in (await ask("fix", "", "SELEC region FROM uploaded_data")).json()["sql"]
+        assert "SELECT" in (await ask("fix", "", "SELEC region FROM sales")).json()["sql"]
         assert (await ask("optimize", "", sql)).json()["explanation"]
         assert (await ask("generate", "unsupported", "")).status_code == 422
         assert (await ask("modify", "Limit to 3 rows", sql, True)).json()["sql"].endswith("LIMIT 3")
         assert len(tasks) == 1
         assert "PrivateValue" not in str(tasks)
-        assert "uploaded_data" in tasks[0].evidence.references[0].excerpt
+        assert "sales" in tasks[0].evidence.references[0].excerpt

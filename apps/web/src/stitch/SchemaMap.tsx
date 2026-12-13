@@ -8,6 +8,7 @@ import {
   ReactFlow,
   useReactFlow,
   useViewport,
+  type Edge,
   type Node,
   type NodeProps,
 } from '@xyflow/react';
@@ -29,10 +30,10 @@ import {
 } from 'lucide-react';
 import type {CsvSourceResponse} from '../api';
 import {mono, surface} from './schemaStyles';
+import {observedCardinality, type Link} from './relationshipDetails';
 import {stitchTokens} from './tokens';
 
 export type Relation = CsvSourceResponse['catalog']['relations'][number];
-export type Link = CsvSourceResponse['relationship_proposals'][number];
 const floating = {...surface, boxShadow: 'var(--schema-shadow)', padding: 'var(--spacing-1)'};
 const tones = ['blue', 'sage', 'peach'];
 type TableNode = Node<
@@ -210,25 +211,41 @@ export function SchemaMap({
   links,
   selected,
   inspect,
+  selectedLink,
+  inspectLink,
   search,
 }: {
   tables: Relation[];
   links: Link[];
   selected?: string;
   inspect: (name: string) => void;
+  selectedLink?: string;
+  inspectLink: (id: string, trigger: SVGElement) => void;
   search: string;
 }) {
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [revision, setRevision] = useState(0);
   const [geometry, setGeometry] = useState<TableNode[]>([]);
   const positions = useMemo(() => place(tables, links, collapsed), [tables, links, collapsed]);
-  const edges = links.map((l) => {
-    const active = selected === l.left_relation || selected === l.right_relation;
+  const edges: Edge[] = links.map((l) => {
+    const active = selectedLink === l.proposal_id || selected === l.left_relation || selected === l.right_relation;
+    const cardinality = observedCardinality(l);
     return {
       id: l.proposal_id,
       source: l.left_relation,
       target: l.right_relation,
-      ariaLabel: `${l.manual ? "Approved manual mapping" : "Approved inference"}: ${l.left_relation}.${l.left_field} to ${l.right_relation}.${l.right_field}`,
+      label: cardinality ?? '?',
+      labelStyle: {fill: 'var(--color-text-primary)'},
+      labelBgStyle: {fill: 'var(--color-background-surface)'},
+      ariaLabel: `${l.manual ? "Approved manual mapping" : "Approved inference"}: ${l.left_relation}.${l.left_field} to ${l.right_relation}.${l.right_field}. ${cardinality ? `Observed cardinality ${cardinality.replaceAll('*', 'many').replace(':', ' to ')}` : 'Cardinality unknown'}`,
+      domAttributes: {
+        onKeyDown: (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          event.stopPropagation();
+          inspectLink(l.proposal_id, event.currentTarget);
+        },
+      },
       style: {
         stroke: active ? stitchTokens.colors['chart-1'] : stitchTokens.colors['border-control'],
         strokeWidth: 1.6,
@@ -273,6 +290,9 @@ export function SchemaMap({
       minZoom={0.03}
       fitView
       fitViewOptions={{maxZoom: 1, padding: '8%'}}
+      onEdgeClick={(event, edge) => {
+        if (event.currentTarget instanceof SVGElement) inspectLink(edge.id, event.currentTarget);
+      }}
       onNodeClick={(event, node) => {
         if (!(event.target instanceof Element && event.target.closest('button'))) inspect(node.id);
       }}
