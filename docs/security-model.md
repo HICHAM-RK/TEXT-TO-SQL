@@ -202,3 +202,9 @@ The default record contains the reviewed SQL and execution metadata. An explicit
 ### Settings visibility
 
 The read-only settings response includes the configured row, timeout and upload limits, the metadata storage mode and whether the SQL Studio model is configured. It excludes credentials, connection strings, model identifiers and filesystem paths. Workspace preferences cannot change validation, approval or execution policy.
+
+### Local AI provider credentials
+
+AI Providers settings are limited to a loopback installation. The server rejects provider operations in production and rejects browser origins outside its loopback allowlist. Run the local API directly on loopback. Keep it off reverse proxies and shared hosts. Dialog credentials reside in API process memory and are discarded on restart. A local operator may separately configure an initial provider via environment variables. Provider information returned by the API excludes credentials. Configuration validation uses a generic error to prevent reflecting malformed secrets.
+
+Inference contacts the explicitly selected provider's official endpoint, or a loopback Ollama endpoint. HTTP proxies from environment variables are disabled for these calls. The transport validates typed output locally. It retries only connection establishment and uses one overall deadline. SQL suggestions still require deterministic validation and explicit execution approval.

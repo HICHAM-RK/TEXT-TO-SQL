@@ -1,3 +1,4 @@
+import {InsightPlot} from '../insights/InsightChart';
 import {SaveInsight} from '../insights/InsightForm';
 import {useEffect, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
@@ -66,7 +67,27 @@ export function HistoryDetail({
         setQuery(q);
         if (q.session.state === 'succeeded') {
           try {
-            const result = await getReviewedQueryResultPage(WORKSPACE_ID, item.session_id, 0, 10);
+            const chart = q.presentation;
+            const sort = chart?.sort_column ?? -1;
+            const offset = chart?.offset ?? 0;
+            const result = await getReviewedQueryResultPage(WORKSPACE_ID, item.session_id, sort >= 0 ? 0 : offset, sort >= 0 ? 200 : 10);
+            if (sort >= 0) {
+              let next = result;
+              const all = [...result.rows];
+              while (active && next.has_more) {
+                next = await getReviewedQueryResultPage(WORKSPACE_ID,item.session_id,all.length,200);
+                all.push(...next.rows);
+              }
+              all.sort((a,b)=>{
+                const x=a[sort], y=b[sort];
+                const cmp=x===y?0:x===null?-1:y===null?1:typeof x==='number' && typeof y==='number'? x-y : String(x).localeCompare(String(y),undefined,{numeric:true});
+                return chart?.descending ? -cmp : cmp;
+              });
+              result.rows=all.slice(offset,offset+10);
+              result.offset=offset;
+              result.returned_count=result.rows.length;
+              result.has_more=offset+result.rows.length<all.length;
+            }
             if (active) setRows(result);
           } catch {
             if (active)
@@ -234,7 +255,14 @@ export function HistoryDetail({
                 ))}
               </tbody>
             </table>
-            <ResultChart page={rows} />
+            {query?.presentation ? query.presentation.kind !== 'table' && <InsightPlot full item={{
+              record:{chart:query.presentation}, columns:rows.columns,row_count:rows.total_row_count,
+              preview:rows.rows.flatMap(row=>{
+                const key=row[query.presentation!.category],raw=row[query.presentation!.measure];
+                const value=typeof raw==='number'?raw:typeof raw==='string' && /^-?\d+(\.\d+)?$/.test(raw)?Number(raw):NaN;
+                return key!=null && Number.isFinite(value)?[[String(key),value] as [string,number]]:[];
+              })
+            }}/> : <ResultChart page={rows} />}
           </VStack>
         </details>
       )}

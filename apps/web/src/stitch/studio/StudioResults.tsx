@@ -295,7 +295,7 @@ export function StudioResults({
         {q?.session.state === 'succeeded' && !data && (
           <Button label="Reload results" onClick={onRetry} />
         )}
-        {q?.session.state==="succeeded"&&<SaveInsight key={q.session.session_id} query={q} chart={{kind:chart?(type==="Line"?"line":"bar"):"table",category:x,measure:y??1,offset:page*10,sort_column:sort.column,descending:sort.direction<0}}/>}
+        {q?.session.state==="succeeded"&&<SaveInsight historyView={view} key={q.session.session_id} query={q} chart={{kind:chart?(type==="Line"?"line":"bar"):"table",category:x,measure:y??1,offset:page*10,sort_column:sort.column,descending:sort.direction<0}}/>}
         {q?.result_summary && (
           <Text type="supporting">
             {q.result_summary.row_count} rows returned

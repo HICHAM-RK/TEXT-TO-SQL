@@ -1,3 +1,5 @@
+import {AiInterpretation} from './AiInterpretation';
+import {useAiProvider} from './useAiProvider';
 import {SaveInsight} from './insights/InsightForm';
 import {useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
@@ -23,7 +25,7 @@ import {ResultChart} from './ResultChart';
 import {chartPoints, resultObservation} from './chart-data';
 
 type AnalysisProps = ComponentProps<typeof QueryArtifactPanel> & {
-  onAsk: (question: string) => Promise<void>;
+  onAsk: (question: string, useModel?: boolean) => Promise<void>;
   workflow: ReactNode;
   suggestedQuestion: string;
 };
@@ -37,6 +39,8 @@ const panelStyle = {
 export function StitchAnalysisWorkspace(props: AnalysisProps) {
   const {query, isExecuting, error, onRun, resultPage, resultError, onResultPageChange, onAsk} = props;
   const [question, setQuestion] = useState('');
+  const provider = useAiProvider();
+  const [useModel, setUseModel] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const [resultView, setResultView] = useState('bar');
   const [processingOpen, setProcessingOpen] = useState(!query.candidate);
@@ -44,7 +48,9 @@ export function StitchAnalysisWorkspace(props: AnalysisProps) {
   const [fontSize, metrics] = stitchTokens.fontSize[compact ? 'headline-md-mobile' : 'headline-md'];
   const canApprove = query.session.state === 'awaiting_approval' && query.validation?.disposition === 'passed' && query.candidate != null;
   const succeeded = query.session.state === 'succeeded';
-  const chartAvailable = succeeded && chartPoints(resultPage).length > 0;
+  const chartAvailable = succeeded && resultPage != null
+    && resultPage.rows.length === resultPage.total_row_count
+    && chartPoints(resultPage).length > 0;
   const observation = succeeded && query.result_summary ? resultObservation(resultPage, query.result_summary.is_truncated) : null;
   const showTable = !chartAvailable || resultView === 'table';
   const busy = isExecuting || props.isSubmittingRevision;
@@ -68,7 +74,15 @@ export function StitchAnalysisWorkspace(props: AnalysisProps) {
     <VStack gap={2} style={succeeded && !compact ? {minHeight: 'calc(var(--stitch-space-64) + var(--stitch-space-32))'} : undefined}>
       <Heading level={1} style={{fontSize, ...metrics, fontFamily: 'var(--font-family-heading)', margin: 0}}>{headline}</Heading>
       {query.result_summary && <StitchText>{query.result_summary.display_summary}</StitchText>}
-      {!query.candidate && <StitchText>The current question cannot be answered by the reviewed workflow; no SQL was produced or executed. Try the reviewed example or start a new analysis.</StitchText>}
+      {provider && succeeded && query.result_summary && !query.result_summary.is_truncated
+        && query.result_summary.row_count > 0 && query.result_summary.row_count <= 200
+        && <AiInterpretation key={`${query.session.session_id}:${query.session.candidate_revision}`} query={query}/>}
+      {query.resolved_question && <StitchText>{query.resolved_question}</StitchText>}
+      {query.session.state === "needs_clarification" && <StitchText>{props.progressEvents.at(-1)?.displayMessage}</StitchText>}
+      {provider === null && query.session.state === 'abstained' && <Banner status="info"
+        title="Connect an AI provider to start analyzing your data."
+        description={<a href="#settings">Open Settings → AI Providers</a>} />}
+      {!query.candidate && query.session.state !== "needs_clarification" && <StitchText>The current question cannot be answered by the reviewed workflow; no SQL was produced or executed. Try the reviewed example or start a new analysis.</StitchText>}
       {props.isSubmittingRevision && <Text role="status">Preparing and validating the query. Existing results below belong to the previous completed request until preparation finishes.</Text>}
     </VStack>
     {error && <Banner status="error" title="The request could not be completed" description={error} />}
@@ -117,9 +131,10 @@ export function StitchAnalysisWorkspace(props: AnalysisProps) {
       <HStack gap={2} wrap="wrap"><Text type="supporting">New analysis:</Text><Button label={props.suggestedQuestion} size="sm" variant="secondary" isDisabled={busy} onClick={() => {setQuestion(props.suggestedQuestion); input.current?.focus();}} style={{borderRadius: 'var(--radius-full)', whiteSpace: 'normal', height: 'auto', padding: 'var(--spacing-2) var(--spacing-3)'}} /></HStack>
       <HStack gap={2} vAlign="center" style={{...panelStyle, borderRadius: 'var(--radius-full)', padding: 'var(--spacing-2) var(--spacing-3)', boxShadow: 'var(--stitch-shadow-inset)'}}>
         <TextArea ref={input} label="New question about this source" isLabelHidden value={question} onChange={setQuestion} placeholder="Ask a new question about your data…" rows={1} isDisabled={busy} width="100%" controlStyle={{border: 0, background: 'transparent', boxShadow: 'none'}} />
-        <Button label="Ask" isIconOnly icon={<Icon icon={ArrowUp} size="sm" />} isLoading={props.isSubmittingRevision} isDisabled={!question.trim() || busy} onClick={() => void onAsk(question.trim())} style={{borderRadius: 'var(--radius-full)', flexShrink: 0}} />
+        <Button label="Ask" isIconOnly icon={<Icon icon={ArrowUp} size="sm" />} isLoading={props.isSubmittingRevision} isDisabled={!question.trim() || busy} onClick={() => void onAsk(question.trim(), Boolean(provider) && useModel)} style={{borderRadius: 'var(--radius-full)', flexShrink: 0}} />
       </HStack>
-      <StitchText token="label-sm">Each question starts a new analysis; conversation context is not carried forward.</StitchText>
+      {provider && <label><input type="checkbox" checked={useModel} disabled={busy} onChange={event=>setUseModel(event.target.checked)} /> Use {provider.provider} for questions beyond local tools. Share the question and approved schema.</label>}
+      <StitchText token="label-sm">After an aggregate runs, ask “Now by” followed by another column to regroup the same measure. Each query requires approval.</StitchText>
     </VStack>
   </VStack>;
 }

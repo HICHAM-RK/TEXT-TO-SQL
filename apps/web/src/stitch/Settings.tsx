@@ -1,3 +1,4 @@
+import {AiProviders} from './AiProviders';
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 import {useEffect, useState, type ReactNode} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
@@ -111,17 +112,7 @@ export default function WorkspaceSettings({sourceName}: {sourceName: string}) {
         </VStack>
       ) : (
         <>
-          <Group title="SQL assistant">
-            <Text>
-              {config.bedrock_configured
-                ? 'Amazon Bedrock is configured for SQL Studio.'
-                : 'SQL Studio uses local tools. Amazon Bedrock is unconfigured.'}
-            </Text>
-            <Text type="supporting">
-              The server controls model configuration. Review each suggested SQL edit before applying it.
-            </Text>
-            <Button label="Open SQL Studio" href="#sql" style={{alignSelf:'start'}} />
-          </Group>
+          <AiProviders />
           <Group title="Execution and validation">
             <Text>
               Up to {config.max_rows.toLocaleString()} rows per execution · {config.timeout_seconds}{' '}

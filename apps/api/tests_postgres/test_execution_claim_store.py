@@ -868,6 +868,22 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
                 headers={"Idempotency-Key": "restart-execution"},
             )
 
+            chart = {
+                "kind": "line",
+                "category": 0,
+                "measure": 1,
+                "offset": 0,
+                "sort_column": 1,
+                "descending": True,
+            }
+            view_path = f"/api/v1/workspaces/workspace-restart/history/{session_id}/presentation"
+            assert (
+                await client.put(view_path, params={"revision": 99}, json=chart)
+            ).status_code == 409
+            assert (
+                await client.put(view_path, params={"revision": 1}, json=chart)
+            ).status_code == 204
+
             insight_path = "/api/v1/workspaces/workspace-restart/insights"
             ident = "14c130cf-901e-4e31-ac2c-98fbc7c1560e"
             saved = await client.post(
@@ -936,6 +952,7 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
         original = await client.get(
             f"/api/v1/query-sessions/{session_id}", params={"workspace_id": "workspace-restart"}
         )
+        assert original.json()["presentation"] == chart
         assert original.json()["result_summary"]["row_count"] == 2
 
 

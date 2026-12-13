@@ -79,14 +79,49 @@ test('save reviewed CSV analyses, manage the library and refresh with approval',
     };
     await save('Regional revenue');
     const original = page.url();
-    source = (
-      await (
-        await request.get(
-          'http://127.0.0.1:8011/api/v1/workspaces/local-workspace/insights/' +
-            original.split('/').pop(),
-        )
-      ).json()
-    ).record.source_id;
+    const api = 'http://127.0.0.1:8011/api/v1';
+    const insightPath = `/workspaces/local-workspace/insights/${original.split('/').pop()}`;
+    const read = async (path: string) => {
+      const response = await request.get(api + path);
+      expect(response.ok()).toBeTruthy();
+      return response.json();
+    };
+    const savedInsight = await read(insightPath);
+    source = savedInsight.record.source_id;
+    const catalogPath = `/sources/${source}/catalog?workspace_id=local-workspace`;
+    const historyPath = `/workspaces/local-workspace/history?source=${source}`;
+    const [catalog, history] = await Promise.all([read(catalogPath), read(historyPath)]);
+    expect(catalog.files).toHaveLength(1);
+    expect(history.items).toHaveLength(1);
+
+    const profilesPath = api + '/settings/ai-providers';
+    try {
+      const ollama = await request.put(profilesPath, {
+        data: {provider: 'ollama', model: 'test-local-model'},
+      });
+      expect(ollama.ok()).toBeTruthy();
+      const openai = await request.put(profilesPath, {
+        data: {provider: 'openai', model: 'test-cloud-model', api_key: 'fixture-only'},
+      });
+      expect(openai.ok()).toBeTruthy();
+      await page.goto('/#settings');
+      const providers = page.getByRole('region', {name: 'AI Providers'});
+      await expect(providers.getByText('Ollama · test-local-model')).toBeVisible();
+      await button('Set OpenAI as default').click();
+      await expect(providers.getByText('OpenAI · test-cloud-model')).toBeVisible();
+      const [currentCatalog, currentHistory, currentInsight] = await Promise.all([
+        read(catalogPath), read(historyPath), read(insightPath),
+      ]);
+      expect(currentCatalog).toEqual(catalog);
+      expect(currentHistory).toEqual(history);
+      expect(currentInsight.record).toEqual(savedInsight.record);
+    } finally {
+      await Promise.all([
+        request.delete(profilesPath + '/openai'),
+        request.delete(profilesPath + '/ollama'),
+      ]);
+    }
+    await page.goto(original);
     await expect(page.getByRole('table', {name: 'Saved results'})).toContainText('North');
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await button('Copy SQL').click();

@@ -37,6 +37,8 @@ The authorized Stitch AI Analysis presentation may render a local, deterministic
 
 ## Source onboarding
 
+The new analysis workspace includes CSV import. Inspect CSV opens Data sources once at least one file is staged, where the collection and its inferred catalog can be reviewed and approved. If a batch partially succeeds, Data sources shows the staged files and the failure. If no file is staged, the workspace shows the error and keeps the file picker available.
+
 The current Data Sources screen manages one CSV collection per browser session. Add source opens CSV inspection. Review catalog allows additional files and relationship approval before activation. Inspect catalog reopens the approved file details. Explore schema opens the interactive map. Deleting the collection requires confirmation and removes its files and derived state. The database cards describe future integrations. The following provider requirements describe the release target.
 
 ### Schema Explorer
@@ -52,6 +54,8 @@ after validation and explicit approval. Closing the inspector clears its preview
 ### PostgreSQL
 
 The user supplies a connection with read-only access to approved business schemas. The product introspects metadata, proposes sensitive-column classifications and semantic definitions, and requires review before the source becomes queryable. Application metadata and retrieval indexes use separate application-owned storage and credentials.
+
+In Schema Explorer, selecting a column shows the number of records examined, nulls and distinct non-null values in up to 50,000 rows. File metadata gives the total table row count. The import review compares compatible candidate columns by name, observed uniqueness and shared key values. It compares up to 64 pairs per catalog revision. Measured overlap can support a review decision but does not establish a foreign key. Users can propose a pair of same-type fields manually or reject a mapping. Either change creates a new catalog version requiring approval; editing source tables recomputes suggestions.
 
 ### CSV
 
@@ -168,3 +172,15 @@ one explicit execution approval. Failed refreshes preserve the previous snapshot
 ### Workspace settings
 
 The workspace shows its active CSV collection, fixed light appearance, effective SQL assistant and execution configuration, and history storage mode. The default Saved Insights layout is a browser-local preference. Runtime limits and validation policy are controlled by the server. Links open Data sources, Query history and Saved insights for their existing management actions.
+
+### Catalog-grounded CSV questions
+
+For an approved source, AI Analysis accepts explicit sums, averages, minimums, maximums and counts, optionally grouped by a named field. Qualify an ambiguous field with its table name. Cross-table aggregates follow confirmed relationships and check the matching table's observed uniqueness to avoid multiplying measures. After a successful analysis, “Now by product?” requests a new grouping of the preceding measure and opens a fresh approval. Query history retains the original follow-up and its resolved question in the session.
+
+When an AI provider is configured, the workspace and follow-up composers offer optional model assistance for questions outside the local planner. That option sends the question, eligible catalog fields and confirmed relationships through the selected provider. The model can ask for clarification or abstain. A proposed SELECT goes through the same review and bounded execution workflow as other candidates. Settings shows the default provider and model, usage where reported, and actions for adding, testing and disconnecting a local provider. AI Analysis, SQL Studio, and provider probes use the same validated model interface. AWS Bedrock activation is deferred.
+
+“Save view to history” in AI Analysis and SQL Studio stores the selected presentation against the completed query revision. History restores the table or chart, selected axes, sort order and page offset when result rows are available. The PostgreSQL session retains the presentation after transient result rows expire.
+
+For a complete result of up to 200 rows with a numeric measure, **Get AI interpretation** shares the user question and numeric column summaries with the active provider. The model selects a range, minimum or maximum. The application renders the observation from computed values and keeps category labels and result rows local.
+
+Users choose a provider from its row in Settings, then choose a model in that provider's configuration dialog. Loading models uses the selected provider.

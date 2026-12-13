@@ -12,9 +12,14 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Protocol
 
-from text_to_sql_api.application.contracts import StoredCsvFile
+from text_to_sql_api.application.contracts import ColumnProfile, RelationshipEvidence, StoredCsvFile
 from text_to_sql_api.application.csv_format import import_sample
-from text_to_sql_api.application.ports import AuditStore, CsvFileStore
+from text_to_sql_api.application.ports import (
+    AuditStore,
+    ColumnProfiler,
+    CsvFileStore,
+    RelationshipProfiler,
+)
 from text_to_sql_api.application.ports import DataSource as DataSourcePort
 from text_to_sql_api.domain import (
     AuditActorType,
@@ -115,6 +120,8 @@ class CsvRelationshipProposal:
     left_field: str
     right_relation: str
     right_field: str
+    evidence: RelationshipEvidence | None = None
+    manual: bool = False
 
     def approve(self) -> CatalogRelationship:
         return CatalogRelationship(
@@ -387,7 +394,11 @@ class CsvSourceService:
             raise
 
     async def _publish_files(
-        self, entry: _CsvSourceEntry, files: tuple[CsvSourceFile, ...], version: str
+        self,
+        entry: _CsvSourceEntry,
+        files: tuple[CsvSourceFile, ...],
+        version: str,
+        proposals: tuple[CsvRelationshipProposal, ...] | None = None,
     ) -> CsvSourceSnapshot:
         """Publish only a fully introspected candidate under the caller's mutation lock."""
         old = entry.snapshot
@@ -407,7 +418,9 @@ class CsvSourceService:
                 source=old.source.for_catalog_review(),
                 catalog=catalog,
                 files=files,
-                relationship_proposals=_propose_relationships(catalog),
+                relationship_proposals=proposals
+                if proposals is not None
+                else await _propose_relationships(catalog, adapter),
             )
             record = await self._save_record(entry=entry, snapshot=updated)
         except Exception:
@@ -500,6 +513,66 @@ class CsvSourceService:
                 )
             return result
 
+    async def edit_relationship(
+        self,
+        workspace: str,
+        source_id: str,
+        version: str,
+        *,
+        reject: str | None,
+        fields: tuple[str, str, str, str] | None,
+    ) -> CsvSourceSnapshot:
+        entry = self._entries.get(source_id)
+        if entry is None or entry.snapshot.source.workspace_id != workspace:
+            raise LookupError("CSV collection unavailable")
+        async with entry.mutation_lock:
+            current = entry.snapshot
+            if entry.is_deleting or self._entries.get(source_id) is not entry:
+                raise LookupError("CSV collection unavailable")
+            if current.catalog.version != version:
+                raise ValueError("Collection changed. Reopen the current catalog.")
+            proposals = current.relationship_proposals
+            if reject is not None:
+                if fields or reject not in {p.proposal_id for p in proposals}:
+                    raise ValueError("Choose one existing relationship to reject")
+                proposals = tuple(p for p in proposals if p.proposal_id != reject)
+            else:
+                if fields is None:
+                    raise ValueError("Choose two fields for this relationship")
+                left, left_field, right, right_field = fields
+                if left == right:
+                    raise ValueError("Choose fields from two different tables")
+                by_field = {
+                    (r.name, f.name): f.data_type
+                    for r in current.catalog.relations
+                    for f in r.fields
+                    if f"{r.name}.{f.name}" not in current.catalog.sensitive_fields
+                }
+                if (
+                    (left, left_field) not in by_field
+                    or (right, right_field) not in by_field
+                    or by_field[left, left_field] != by_field[right, right_field]
+                ):
+                    raise ValueError("Choose available fields with matching types")
+                if left > right:
+                    left, left_field, right, right_field = right, right_field, left, left_field
+                mapping = f"{left}.{left_field}->{right}.{right_field}"
+                proposal_id = f"rel-{sha256(mapping.encode()).hexdigest()[:16]}"
+                if any(p.proposal_id == proposal_id for p in proposals):
+                    raise ValueError("This mapping already exists; review the existing proposal")
+                if not isinstance(entry.adapter, RelationshipProfiler):
+                    raise ValueError("Relationship profiling unavailable")
+                evidence = await entry.adapter.compare_columns(left, left_field, right, right_field)
+                proposals = (
+                    *proposals,
+                    CsvRelationshipProposal(
+                        proposal_id, left, left_field, right, right_field, evidence, manual=True
+                    ),
+                )
+            return await self._publish_files(
+                entry, current.files, self._catalog_version_factory(), proposals
+            )
+
     async def review_catalog(
         self,
         *,
@@ -567,6 +640,28 @@ class CsvSourceService:
         if entry.is_deleting or entry.snapshot.source.status is not SourceStatus.ACTIVE:
             raise InactiveSourceError("CSV Data Source is not active")
         return ActiveCsvSource(snapshot=entry.snapshot, adapter=entry.adapter)
+
+    async def profile_column(
+        self, workspace: str, source_id: str, version: str, table_id: str, field: str
+    ) -> ColumnProfile:
+        entry = self._entries.get(source_id)
+        if entry is None or entry.snapshot.source.workspace_id != workspace:
+            raise LookupError("CSV collection unavailable")
+        async with entry.mutation_lock:
+            active = self.resolve_active(workspace_id=workspace, source_id=source_id)
+            catalog = entry.snapshot.catalog
+            if version != catalog.version:
+                raise ValueError("Review the current catalog before profiling")
+            table = next((f for f in entry.snapshot.files if f.table_id == table_id), None)
+            if table is None:
+                raise LookupError("CSV table unavailable")
+            key = f"{table.relation_name}.{field}"
+            relation = next(r for r in catalog.relations if r.name == table.relation_name)
+            if field not in {f.name for f in relation.fields} or key in catalog.sensitive_fields:
+                raise LookupError("CSV field unavailable")
+            if not isinstance(active.adapter, ColumnProfiler):
+                raise ValueError("This source does not support column counts")
+            return await active.adapter.profile_column(table.relation_name, field)
 
     async def preview_import(
         self, workspace: str, source_id: str, upload_id: str, version: str
@@ -720,27 +815,65 @@ def _relation_name_from(submitted_filename: str) -> str:
     return normalized[:63]
 
 
-def _propose_relationships(
-    catalog: DataCatalog,
+def _key_names(table: str, column: str) -> set[str]:
+    name = column.casefold()
+    names = {name}
+    if name == "id":
+        names.add(f"{table.casefold().removesuffix('s')}_id")
+    if name.endswith("_id") and name.count("_") > 1:
+        names.add("_".join(name.split("_")[-2:]))
+    return names
+
+
+async def _propose_relationships(
+    catalog: DataCatalog, adapter: DataSourcePort
 ) -> tuple[CsvRelationshipProposal, ...]:
+    if not isinstance(adapter, RelationshipProfiler):
+        return ()
     proposals: list[CsvRelationshipProposal] = []
+    comparisons = 0
     relations = sorted(catalog.relations, key=lambda relation: relation.name)
     for index, left in enumerate(relations):
-        left_fields = {field.name for field in left.fields}
         for right in relations[index + 1 :]:
-            right_fields = {field.name for field in right.fields}
-            for field_name in sorted(left_fields.intersection(right_fields)):
-                mapping = f"{left.name}.{field_name}->{right.name}.{field_name}"
-                proposal_id = f"rel-{sha256(mapping.encode()).hexdigest()[:16]}"
-                proposals.append(
-                    CsvRelationshipProposal(
-                        proposal_id=proposal_id,
-                        left_relation=left.name,
-                        left_field=field_name,
-                        right_relation=right.name,
-                        right_field=field_name,
-                    )
+            by_key: dict[str, set[str]] = {}
+            right_fields = {f.name: f for f in right.fields}
+            for peer in right.fields:
+                for key in _key_names(right.name, peer.name):
+                    by_key.setdefault(key, set()).add(peer.name)
+            for field in sorted(left.fields, key=lambda f: f.name):
+                matches = set().union(
+                    *(by_key.get(k, set()) for k in _key_names(left.name, field.name))
                 )
+                for peer_name in sorted(matches):
+                    peer = right_fields[peer_name]
+                    if peer.data_type != field.data_type:
+                        continue
+                    left_key = f"{left.name}.{field.name}"
+                    right_key = f"{right.name}.{peer.name}"
+                    if {left_key, right_key} & catalog.sensitive_fields:
+                        continue
+                    if comparisons >= 64:
+                        return tuple(proposals)
+                    comparisons += 1
+                    evidence = await adapter.compare_columns(
+                        left.name, field.name, right.name, peer.name
+                    )
+                    if not evidence.shared_distinct or (
+                        evidence.left_distinct < evidence.left_non_null
+                        and evidence.right_distinct < evidence.right_non_null
+                    ):
+                        continue
+                    mapping = f"{left_key}->{right_key}"
+                    proposals.append(
+                        CsvRelationshipProposal(
+                            proposal_id=f"rel-{sha256(mapping.encode()).hexdigest()[:16]}",
+                            left_relation=left.name,
+                            left_field=field.name,
+                            right_relation=right.name,
+                            right_field=peer.name,
+                            evidence=evidence,
+                        )
+                    )
     return tuple(proposals)
 
 

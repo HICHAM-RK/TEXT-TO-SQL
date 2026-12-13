@@ -9,6 +9,7 @@ from typing import BinaryIO, Literal, cast
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from text_to_sql_api.application.contracts import ColumnProfile, RelationshipEvidence
 from text_to_sql_api.application.csv_sources import CsvSourceService, CsvSourceSnapshot
 from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import InactiveSourceError
@@ -65,6 +66,8 @@ class RelationshipProposalResponse(BaseModel):
     left_field: str
     right_relation: str
     right_field: str
+    evidence: RelationshipEvidence | None = None
+    manual: bool = False
 
 
 class CsvSourceResponse(BaseModel):
@@ -89,6 +92,32 @@ class SourceDeletionResponse(BaseModel):
     source_id: str
     status: str
     audit_event_id: str
+
+
+class RelationshipEdit(BaseModel):
+    catalog_version: str
+    reject: str | None = None
+    fields: tuple[str, str, str, str] | None = None
+
+
+@router.post("/workspaces/{workspace_id}/sources/{source_id}/relationships")
+async def edit_relationship(
+    workspace_id: str, source_id: str, command: RelationshipEdit, request: Request
+) -> CsvSourceResponse:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        updated = await service.edit_relationship(
+            workspace_id,
+            source_id,
+            command.catalog_version,
+            reject=command.reject,
+            fields=command.fields,
+        )
+        return _response_from(updated)
+    except LookupError:
+        raise HTTPException(404, "CSV collection unavailable") from None
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
 
 
 class TableEdit(BaseModel):
@@ -156,6 +185,19 @@ async def preview_import(
         raise HTTPException(404, "CSV import file unavailable") from None
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/workspaces/{workspace_id}/sources/{source_id}/tables/{table_id}/profile")
+async def column_profile(
+    workspace_id: str, source_id: str, table_id: str, version: str, field: str, request: Request
+) -> ColumnProfile:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        return await service.profile_column(workspace_id, source_id, version, table_id, field)
+    except LookupError:
+        raise HTTPException(404, "CSV field unavailable in this collection") from None
+    except (ValueError, InactiveSourceError) as error:
+        raise HTTPException(409, str(error)) from None
 
 
 @router.get("/workspaces/{workspace_id}/sources", response_model=list[CsvSourceResponse])
@@ -417,6 +459,8 @@ def _response_from(snapshot: CsvSourceSnapshot) -> CsvSourceResponse:
                 left_field=proposal.left_field,
                 right_relation=proposal.right_relation,
                 right_field=proposal.right_field,
+                evidence=proposal.evidence,
+                manual=proposal.manual,
             )
             for proposal in snapshot.relationship_proposals
         ],

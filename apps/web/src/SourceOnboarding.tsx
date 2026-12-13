@@ -36,9 +36,10 @@ interface SourceOnboardingProps {
   source: CsvSourceResponse | null;
   phase: JourneyPhase;
   error: string | null;
-  onUpload: (files: File[]) => Promise<void>;
+  onUpload: (files: File[]) => Promise<boolean>;
   onAddFile: (file: File) => Promise<void>;
   onActivate: (approvedRelationshipIds: string[]) => Promise<void>;
+  onInspectComplete?: () => void;
 }
 
 export function SourceOnboarding({
@@ -49,6 +50,7 @@ export function SourceOnboarding({
   onUpload,
   onAddFile,
   onActivate,
+  onInspectComplete,
 }: SourceOnboardingProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [selectionError, setSelectionError] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function SourceOnboarding({
     }
     setSelectionError(null);
     announce('Uploading and inspecting the CSV.');
-    await onUpload(files);
+    if (await onUpload(files)) onInspectComplete?.();
   };
 
   const activateCatalog = async (approvedRelationshipIds: string[]) => {
@@ -350,7 +352,7 @@ function CatalogReview({
             {source.relationship_proposals.length > 0 && (
               <CheckboxList
                 label="Approve relationships"
-                description="Shared field names are suggestions only. Select only mappings you have verified; unchecked files cannot be joined."
+                description="Each suggestion compares up to 50,000 rows per table. Confirm that the fields represent the same business key before joining."
                 value={selectedRelationships}
                 onChange={setSelectedRelationships}
                 hasDividers
@@ -360,7 +362,9 @@ function CatalogReview({
                     key={proposal.proposal_id}
                     value={proposal.proposal_id}
                     label={`${proposal.left_relation}.${proposal.left_field} ↔ ${proposal.right_relation}.${proposal.right_field}`}
-                    description="Required before these relations may be joined."
+                    description={proposal.evidence
+                      ? `${proposal.evidence.shared_distinct} shared keys. Left: ${proposal.evidence.left_distinct} distinct in ${proposal.evidence.left_non_null} non-null rows. Right: ${proposal.evidence.right_distinct} distinct in ${proposal.evidence.right_non_null} non-null rows.`
+                      : 'Legacy suggestion. Verify the mapping before approval.'}
                   />
                 ))}
               </CheckboxList>

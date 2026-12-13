@@ -35,3 +35,5 @@ Performance and accessibility budgets become enforced when Stage 7 provides a ru
 ## Exceptions
 
 Workspace Home assertion migration (reviewed 2026-12-04; owner: Codex, Workspace Home redesign; expires: 2026-12-18): the legacy duplicate-heading visibility assertion may be replaced by the same-named textbox visibility assertion in `apps/web/e2e/query-workflow.spec.ts`. Stitch's composer uses an accessible input label rather than a second heading. The checker requires the exact replacement in the same diff; all other assertion removals remain failures. This exception removes no behavioral, safety, accessibility or execution coverage. Remove the exception after the migration is in the comparison baseline.
+
+CSV workspace assertion migration (reviewed 2026-12-12, owner Codex, expires 2026-12-26). The first and last pagination range assertions now cover 20-row pages. The workspace entry assertion now checks both the redesigned heading and the CSV inspection action. The floor guard requires these exact replacements. Remove the exception after the migration reaches the comparison baseline.

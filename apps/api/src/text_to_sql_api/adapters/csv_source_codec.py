@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from text_to_sql_api.application.contracts import StoredCsvFile
+from text_to_sql_api.application.contracts import RelationshipEvidence, StoredCsvFile
 from text_to_sql_api.application.csv_sources import (
     CsvRelationshipProposal,
     CsvSourceFile,
@@ -92,6 +92,8 @@ class _ProposalPayload(_Payload):
     left_field: str
     right_relation: str
     right_field: str
+    evidence: RelationshipEvidence | None = None
+    manual: bool = False
 
 
 class _SnapshotPayload(_Payload):
@@ -172,6 +174,8 @@ def encode_csv_source_snapshot(snapshot: CsvSourceSnapshot) -> dict[str, Any]:
                 left_field=proposal.left_field,
                 right_relation=proposal.right_relation,
                 right_field=proposal.right_field,
+                evidence=proposal.evidence,
+                manual=proposal.manual,
             )
             for proposal in snapshot.relationship_proposals
         ],
@@ -251,7 +255,9 @@ def decode_csv_source_snapshot(
             for source_file in stored.files
         )
         proposals = tuple(
-            CsvRelationshipProposal(**proposal.model_dump())
+            CsvRelationshipProposal(
+                **proposal.model_dump(exclude={"evidence"}), evidence=proposal.evidence
+            )
             for proposal in stored.relationship_proposals
         )
         snapshot = CsvSourceSnapshot(

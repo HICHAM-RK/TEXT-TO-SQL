@@ -5,7 +5,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {TextArea} from '@astryxdesign/core/TextArea';
-import {saveInsight, type InsightChart, type ReviewedQueryResponse} from '../../api';
+import {saveHistoryPresentation, saveInsight, type InsightChart, type ReviewedQueryResponse} from '../../api';
 
 type Values = {title: string; description: string; retain: boolean};
 export function InsightForm({
@@ -84,13 +84,17 @@ export function InsightForm({
 }
 export function SaveInsight({
   query,
+  historyView,
   chart = {kind: 'bar', category: 0, measure: 1},
 }: {
   query: ReviewedQueryResponse;
   chart?: InsightChart;
+  historyView?: string;
 }) {
   const [draft, setDraft] = useState(''),
     [saved, setSaved] = useState('');
+  const [savingView,setSavingView] = useState(false);
+  const [viewNotice,setViewNotice] = useState('');
   if (query.session.state !== 'succeeded' || !query.result_summary) return null;
   const name = /^SQL Studio · /.test(query.question)
     ? 'Query on ' + (query.plan?.relation_names.join(', ') || 'CSV')
@@ -98,6 +102,13 @@ export function SaveInsight({
   return (
     <HStack gap={2} vAlign="center">
       <Button size="sm" label="Save insight" onClick={() => setDraft(crypto.randomUUID())} />
+      <Button size="sm" label="Save view to history" isDisabled={savingView} onClick={async()=>{
+        setSavingView(true);
+        try {await saveHistoryPresentation(query,historyView && historyView !== "Visualization" ? {...chart,kind:"table"} : chart); setViewNotice('History view saved.');}
+        catch(error){setViewNotice(error instanceof Error ? error.message : 'Could not save this view.');}
+        finally{setSavingView(false);}
+      }}/>
+      {viewNotice && <Text role="status">{viewNotice}</Text>}
       {saved && (
         <Text role="status">
           Insight saved. <a href={'#insights/' + saved}>View saved insight</a>

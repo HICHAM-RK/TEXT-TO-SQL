@@ -308,3 +308,40 @@ The insights routes use the reviewed-query service for source verification, exec
 ### Workspace configuration projection
 
 GET /api/v1/settings reads the same process configuration used by execution, SQL Studio, CSV ingestion and application storage. Its response is an explicit allowlist of limits and capability flags. The browser stores only the preferred library layout.
+
+### CSV column and relationship profiles
+
+DuckDB computes column counts and distinct key overlap inside its restricted source connection. Only aggregate counts leave the adapter. Relationship comparison groups each side before joining the two sets of keys and examines at most 50,000 source records per side. The source service excludes sensitive fields, requires matching types, skips pairs without shared keys or without a unique side in the observed records, and bounds automatic comparisons per revision. Manual mappings retain their origin and observed counts. Only mappings explicitly selected in the catalog review can ground a query plan.
+
+### Configurable AI providers
+
+```mermaid
+flowchart LR
+  Settings[AI Providers settings] --> Registry[Local provider registry]
+  Analysis[CSV Analysis] --> Port[ModelProvider]
+  Studio[SQL Studio] --> Port
+  Port --> Registry --> HTTP[HTTPX provider transport]
+  HTTP --> Provider[Selected model API]
+  Provider --> Typed[Typed response validation]
+  Typed --> SQL[Catalog grounding and SQL validation]
+  SQL --> Approval[User approval]
+  Approval --> Execution[Bounded DuckDB execution]
+```
+
+OpenAI, Groq, OpenRouter, Mistral and DeepSeek use their chat-compatible endpoints. Anthropic, Gemini and Ollama use native message payloads. Gemini calls `generateContent` with JSON response mode and validates the result locally. The adapter tracks normalized usage when reported by the provider. The backend treats catalog entries as untrusted evidence. Model suggestions remain separate from execution and use the same deterministic query validator.
+
+Anthropic discovery follows the Models API's `last_id` cursor while additional pages are available. Discovery for Anthropic and Gemini shares one deadline and rejects repeated or malformed cursors, so a failed listing cannot be presented as complete.
+
+Gemini discovery uses the native Models API to list models that advertise `generateContent`. It reads cursor pages within the configured request deadline and sends the key in a header. Discovery cannot establish that a specific model will satisfy the structured output contract. Users can run the connection test to verify that capability before sending application data.
+
+OpenRouter discovery uses its public catalog filtered for text output and response-format support. It sends no API key. Configuration requires a concrete model ID, excludes router aliases and presets, and disables provider fallback on inference calls.
+
+The connection test reports input and output tokens when the provider supplies usage. The test does not activate or save a profile. Its result is cleared when the credential, endpoint or model changes.
+
+For local startup, set `TEXT_TO_SQL_AI_PROVIDER` and `TEXT_TO_SQL_AI_MODEL`. Supply `TEXT_TO_SQL_AI_API_KEY` through the process environment for cloud providers. Ollama uses `TEXT_TO_SQL_AI_OLLAMA_ENDPOINT` with a default of `http://127.0.0.1:11434`. Use a chat model that can return a typed response. Provider discovery may list models without this capability. Use the connection test for the exact configured model.
+
+To accept a potentially billable smoke test, run `uv run --project apps/api python scripts/check_ai_provider.py --accept-provider-cost` from the repository root with the selected provider configured. It sends a synthetic boolean probe without application data. Independently run a single-CSV and confirmed multi-table analysis in the UI for each live model used for release. No live calls are part of the automated regression suite.
+
+For the live CSV acceptance workflow, use `uv run --project apps/api python scripts/check_ai_workflow.py --accept-provider-cost`. It loads synthetic fixtures into a temporary workspace, verifies exact one-file and four-file totals after approval, and checks structured interpretation and SQL Studio explanation. It validates the Studio correction and verifies its exact totals after a separate approval. Select `--case single` or `--case related` to run a narrower check. The script can send up to five provider requests. It uses no existing uploads or metadata database.
+
+To use the default profile already saved in the running local API on port 8000, add `--local-profile PROVIDER MODEL` with the exact provider ID and model ID. This mode checks the default profile before running, creates a dedicated workspace for the synthetic fixtures, and removes those sources afterward. Keep the default profile selected for the run. The reported token changes use the server's shared profile counters.
