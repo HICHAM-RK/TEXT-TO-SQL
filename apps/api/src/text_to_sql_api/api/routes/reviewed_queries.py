@@ -11,20 +11,27 @@ from decimal import Decimal
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from starlette.responses import StreamingResponse
 
+from text_to_sql_api.adapters.http_models import ProviderError
+from text_to_sql_api.api.local_ai import require_local_ai
 from text_to_sql_api.application.contracts import MAX_RESULT_PAGE_SIZE, ProgressEvent
 from text_to_sql_api.application.errors import (
     ConcurrentSessionUpdateError,
     IdempotencyConflictError,
     IdempotencyInProgressError,
 )
+from text_to_sql_api.application.ports import ModelProvider
+from text_to_sql_api.application.result_interpretation import interpret_result
 from text_to_sql_api.application.reviewed_queries import (
+    PREVIEW_PREFIX,
     ReviewedQueryService,
     ReviewedQuerySnapshot,
 )
+from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import DomainError
+from text_to_sql_api.domain.saved_insight import InsightChart
 
 router = APIRouter(tags=["query-sessions"])
 
@@ -39,6 +46,13 @@ class StartReviewedQueryRequest(BaseModel):
     workspace_id: str
     source_id: str
     question: str
+    parent_session_id: str | None = None
+    use_model: bool = False
+
+
+class PreviewRequest(BaseModel):
+    workspace_id: str
+    relation: str
 
 
 class WorkspaceCommand(BaseModel):
@@ -129,6 +143,9 @@ class ResultPageResponse(BaseModel):
 
 
 class ReviewedQueryResponse(BaseModel):
+    resolved_question: str | None = None
+    presentation: InsightChart | None = None
+    parent_session_id: str | None = None
     question: str
     session: QuerySessionResponse
     evidence: EvidenceResponse | None
@@ -138,6 +155,25 @@ class ReviewedQueryResponse(BaseModel):
     approval: ApprovalResponse | None
     result: ResultResponse | None
     result_summary: ResultSummaryResponse | None
+
+
+@router.post("/sources/{source_id}/catalog/preview", status_code=status.HTTP_201_CREATED)
+async def prepare_preview(
+    source_id: str,
+    command: PreviewRequest,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+) -> ReviewedQueryResponse:
+    """Prepare a fixed preview for separate approval and bounded execution."""
+    return await start_reviewed_query(
+        StartReviewedQueryRequest(
+            workspace_id=command.workspace_id,
+            source_id=source_id,
+            question=PREVIEW_PREFIX + command.relation,
+        ),
+        request,
+        idempotency_key,
+    )
 
 
 @router.post(
@@ -152,12 +188,16 @@ async def start_reviewed_query(
 ) -> ReviewedQueryResponse:
     """Prepare the reviewed query or return a visible abstention."""
 
+    if command.use_model:
+        require_local_ai(request, cast(Settings, request.app.state.settings))
     service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
     try:
         snapshot = await service.start(
             workspace_id=command.workspace_id,
             source_id=command.source_id,
             question=command.question,
+            parent_session_id=command.parent_session_id,
+            use_model=command.use_model,
             idempotency_key=idempotency_key,
         )
     except LookupError:
@@ -426,6 +466,51 @@ async def get_reviewed_query_result_page(
     )
 
 
+class InterpretationRequest(BaseModel):
+    workspace_id: str
+    revision: int
+
+
+@router.post("/query-sessions/{session_id}/interpretation")
+async def interpretation(
+    session_id: str, command: InterpretationRequest, request: Request
+) -> dict[str, str]:
+    require_local_ai(request, cast(Settings, request.app.state.settings))
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    provider = cast(ModelProvider, request.app.state.ai_providers)
+    try:
+        snapshot = await service.get(session_id=session_id, workspace_id=command.workspace_id)
+        if (
+            snapshot.session.candidate_revision != command.revision
+            or snapshot.result_summary is None
+            or snapshot.result_summary.is_truncated
+        ):
+            raise ValueError("Interpretation requires a complete result from this query revision.")
+        page = await service.result_page(
+            session_id=session_id,
+            workspace_id=command.workspace_id,
+            offset=0,
+            limit=MAX_RESULT_PAGE_SIZE,
+        )
+        observation = await interpret_result(
+            provider, snapshot.resolved_question or snapshot.question, page
+        )
+        latest = await service.get(session_id=session_id, workspace_id=command.workspace_id)
+        if latest.session.candidate_revision != command.revision:
+            raise ValueError("The query changed. Reopen its current result.")
+    except LookupError:
+        raise _not_found() from None
+    except DomainError as error:
+        raise _conflict(error) from None
+    except ProviderError as error:
+        raise HTTPException(502, str(error)) from None
+    except ValueError as error:
+        if isinstance(error, ValidationError):
+            raise HTTPException(502, "The model returned an invalid observation.") from None
+        raise HTTPException(409, str(error)) from None
+    return {"observation": observation}
+
+
 def _not_found() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
@@ -479,6 +564,9 @@ def _response_from(snapshot: ReviewedQuerySnapshot) -> ReviewedQueryResponse:
     result_summary = snapshot.result_summary
     return ReviewedQueryResponse(
         question=snapshot.question,
+        parent_session_id=snapshot.parent_session_id,
+        resolved_question=snapshot.resolved_question,
+        presentation=snapshot.presentation,
         session=QuerySessionResponse(
             session_id=snapshot.session.session_id,
             workspace_id=snapshot.session.workspace_id,

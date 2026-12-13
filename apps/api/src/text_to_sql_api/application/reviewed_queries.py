@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
@@ -23,6 +23,12 @@ from text_to_sql_api.application.contracts import (
     QueryResultPage,
 )
 from text_to_sql_api.application.csv_exports import render_safe_csv
+from text_to_sql_api.application.csv_questions import (
+    ClarifyQuestion,
+    aggregate_question,
+    regroup_question,
+)
+from text_to_sql_api.application.csv_questions import ReviewedArtifact as ReviewedArtifact
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
 from text_to_sql_api.application.errors import (
     ConcurrentSessionUpdateError,
@@ -62,7 +68,10 @@ from text_to_sql_api.domain import (
     authorize_execution,
     validate_query_plan,
 )
+from text_to_sql_api.domain.saved_insight import InsightChart
 
+PREVIEW_PREFIX = "Preview up to 3 rows from "
+PREVIEW_OWNER = "csv-table-preview"
 REVIEWED_QUESTION = "What is net revenue by region?"
 REVIEWED_JOIN_QUESTION = "What is net revenue by customer segment?"
 REVIEWED_SQL = """SELECT
@@ -94,6 +103,10 @@ class ReviewedQuerySnapshot:
     validation: ValidationReport | None
     result: QueryResult | None
     result_summary: QueryResultSummary | None = None
+    parent_session_id: str | None = None
+    requested_model_assistance: bool = False
+    resolved_question: str | None = None
+    presentation: InsightChart | None = None
 
 
 @dataclass(slots=True)
@@ -137,16 +150,6 @@ class ReviewedQueryRepository(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class _ReviewedArtifact:
-    sql: str
-    owner_id: str
-    catalog_excerpt: str
-    relation_names: tuple[str, ...]
-    relationship_ids: tuple[str, ...]
-    selected_fields: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
 class _ExecutionOutcome:
     snapshot: ReviewedQuerySnapshot
     execution_id: str
@@ -170,8 +173,11 @@ class ReviewedQueryService:
         session_id_factory: Callable[[], str],
         clock: Callable[[], datetime],
         limits: QueryLimits,
+        model_planner: Callable[[str, ActiveCsvSource], Awaitable[ReviewedArtifact | None]]
+        | None = None,
         command_claim_store: CommandClaimStore | None = None,
     ) -> None:
+        self._model_planner = model_planner
         self._csv_sources = csv_sources
         self._validator_factory = validator_factory
         self._audit_store = audit_store
@@ -303,7 +309,12 @@ class ReviewedQueryService:
                         command_kind="start",
                         workspace_id=claim.workspace_id,
                         session_id=None,
-                        payload=(snapshot.source_id, snapshot.question),
+                        payload=_start_payload(
+                            snapshot.source_id,
+                            snapshot.question,
+                            snapshot.parent_session_id,
+                            snapshot.requested_model_assistance,
+                        ),
                     )
                 elif claim.command_kind == "revise_sql" and snapshot.candidate is not None:
                     applied_fingerprint = _command_request_fingerprint(
@@ -372,6 +383,9 @@ class ReviewedQueryService:
         workspace_id: str,
         source_id: str,
         question: str,
+        manual: ReviewedArtifact | None = None,
+        parent_session_id: str | None = None,
+        use_model: bool = False,
         idempotency_key: str | None = None,
     ) -> ReviewedQuerySnapshot:
         """Prepare the reviewed query or abstain from every unsupported question."""
@@ -384,13 +398,16 @@ class ReviewedQueryService:
                 workspace_id=workspace_id,
                 source_id=source_id,
                 question=question,
+                manual=manual,
+                parent_session_id=parent_session_id,
+                use_model=use_model,
                 session_id=session_id,
             )
         fingerprint = _command_request_fingerprint(
             command_kind="start",
             workspace_id=workspace_id,
             session_id=None,
-            payload=(source_id, question),
+            payload=_start_payload(source_id, question, parent_session_id, use_model),
         )
         decision, key_hash = await self._claim_command(
             workspace_id=workspace_id,
@@ -406,6 +423,9 @@ class ReviewedQueryService:
                 workspace_id=workspace_id,
                 source_id=source_id,
                 question=question,
+                manual=manual,
+                parent_session_id=parent_session_id,
+                use_model=use_model,
                 session_id=session_id,
             )
         except (DomainError, ConcurrentSessionUpdateError, LookupError, ValueError) as error:
@@ -429,6 +449,9 @@ class ReviewedQueryService:
         workspace_id: str,
         source_id: str,
         question: str,
+        manual: ReviewedArtifact | None = None,
+        parent_session_id: str | None = None,
+        use_model: bool = False,
         session_id: str,
     ) -> ReviewedQuerySnapshot:
         """Apply one start command after its idempotency claim is acquired."""
@@ -452,19 +475,58 @@ class ReviewedQueryService:
             status=ProgressStatus.STARTED,
             display_message="Understanding the question",
         )
-        artifact = _reviewed_artifact(question, active_source)
+        clarification = None
+        resolved = None
+        try:
+            if parent_session_id:
+                previous = await self.get(workspace_id=workspace_id, session_id=parent_session_id)
+                if previous.source_id != source_id:
+                    raise LookupError("Previous analysis is unavailable in this collection")
+                if (
+                    previous.candidate is None
+                    or previous.session.candidate_revision != 1
+                    or previous.session.state != QuerySessionState.SUCCEEDED
+                    or previous.candidate.binding.catalog_version
+                    != active_source.snapshot.catalog.version
+                ):
+                    raise ClarifyQuestion(
+                        "The previous query or catalog changed. Ask a standalone question."
+                    )
+                resolved = regroup_question(
+                    previous.resolved_question or previous.question, question
+                )
+                if resolved is None:
+                    raise ClarifyQuestion("Specify the new grouping, for example: Now by region.")
+            artifact = manual or reviewed_artifact(resolved or question, active_source)
+            if artifact is None and use_model:
+                if self._model_planner is None:
+                    raise ClarifyQuestion(
+                        "Model assistance is unconfigured. Try a catalog aggregate."
+                    )
+                artifact = await self._model_planner(resolved or question, active_source)
+        except ClarifyQuestion as error:
+            artifact = None
+            clarification = str(error)
         if artifact is None:
-            session = session.transition_to(QuerySessionState.ABSTAINED)
+            session = session.transition_to(
+                QuerySessionState.NEEDS_CLARIFICATION
+                if clarification
+                else QuerySessionState.ABSTAINED
+            )
             await self._append_progress(
                 workspace_id=workspace_id,
                 session_id=session_id,
                 stage=ProgressStage.UNDERSTAND,
                 status=ProgressStatus.BLOCKED,
-                display_message="The question is unsupported or needs clarification",
+                display_message=clarification
+                or "The question is unsupported or needs clarification",
             )
             snapshot = ReviewedQuerySnapshot(
                 source_id=source_id,
                 question=question,
+                parent_session_id=parent_session_id,
+                requested_model_assistance=use_model,
+                resolved_question=resolved,
                 session=session,
                 evidence=None,
                 plan=None,
@@ -500,15 +562,23 @@ class ReviewedQueryService:
                     retrieval_reason="Required relation and fields for the reviewed query",
                     relevance_score=1.0,
                 ),
-                EvidenceReference(
-                    reference_id=f"{session_id}-reviewed-query",
-                    kind=EvidenceKind.VERIFIED_QUERY,
-                    owner_id=artifact.owner_id,
-                    version="v1",
-                    excerpt=question,
-                    retrieval_reason="Exact match to the approved Stage 2 query",
-                    relevance_score=1.0,
-                ),
+            )
+            + (
+                ()
+                if manual or artifact.owner_id in {"catalog-aggregate", "model-catalog-query"}
+                else (
+                    EvidenceReference(
+                        reference_id=f"{session_id}-reviewed-query",
+                        kind=EvidenceKind.VERIFIED_QUERY,
+                        owner_id=artifact.owner_id,
+                        version="v1",
+                        excerpt=question,
+                        retrieval_reason="Fixed CSV table preview"
+                        if artifact.owner_id == PREVIEW_OWNER
+                        else "Exact match to the approved Stage 2 query",
+                        relevance_score=1.0,
+                    ),
+                )
             ),
         )
         await self._append_progress(
@@ -551,7 +621,9 @@ class ReviewedQueryService:
             policy_version=REVIEWED_POLICY_VERSION,
             evidence_bundle_id=evidence.bundle_id,
             query_plan_id=plan.plan_id,
-            author=SQLCandidateAuthor.USER,
+            author=SQLCandidateAuthor.AGENT
+            if artifact.owner_id in {"catalog-aggregate", "model-catalog-query"}
+            else SQLCandidateAuthor.USER,
         )
         session = session.prepare_candidate(candidate)
         await self._append_progress(
@@ -577,7 +649,9 @@ class ReviewedQueryService:
         await self._append_audit(
             session_id=session_id,
             workspace_id=workspace_id,
-            actor_type=AuditActorType.USER,
+            actor_type=AuditActorType.SYSTEM
+            if candidate.author == SQLCandidateAuthor.AGENT
+            else AuditActorType.USER,
             kind=AuditEventKind.CANDIDATE_CREATED,
             binding=candidate.binding,
             execution_id=None,
@@ -595,6 +669,9 @@ class ReviewedQueryService:
         snapshot = ReviewedQuerySnapshot(
             source_id=source_id,
             question=question,
+            parent_session_id=parent_session_id,
+            requested_model_assistance=use_model,
+            resolved_question=resolved,
             session=session,
             evidence=evidence,
             plan=plan,
@@ -675,6 +752,12 @@ class ReviewedQueryService:
         if snapshot.candidate is None or snapshot.plan is None or snapshot.evidence is None:
             raise InvalidTransitionError("Query Session has no SQL Candidate available to revise")
 
+        if any(
+            ref.owner_id == PREVIEW_OWNER and ref.kind is EvidenceKind.VERIFIED_QUERY
+            for ref in snapshot.evidence.references
+        ):
+            raise InvalidTransitionError("Table previews use a fixed read-only query")
+
         active_source = self._csv_sources.resolve_active(
             workspace_id=workspace_id,
             source_id=snapshot.candidate.binding.source_id,
@@ -732,9 +815,10 @@ class ReviewedQueryService:
         )
         await self._save_entry(
             entry,
-            ReviewedQuerySnapshot(
-                source_id=snapshot.source_id,
-                question=snapshot.question,
+            replace(
+                snapshot,
+                result_summary=None,
+                presentation=None,
                 session=session,
                 evidence=snapshot.evidence,
                 plan=snapshot.plan,
@@ -1142,9 +1226,8 @@ class ReviewedQueryService:
         try:
             await self._save_entry(
                 entry,
-                ReviewedQuerySnapshot(
-                    source_id=snapshot.source_id,
-                    question=snapshot.question,
+                replace(
+                    snapshot,
                     session=completed,
                     evidence=snapshot.evidence,
                     plan=snapshot.plan,
@@ -1161,6 +1244,35 @@ class ReviewedQueryService:
             )
             raise
         return _ExecutionOutcome(snapshot=entry.snapshot, execution_id=execution_id)
+
+    async def save_presentation(
+        self, workspace_id: str, session_id: str, revision: int, chart: InsightChart
+    ) -> None:
+        entry = await self._entry_for(session_id=session_id, workspace_id=workspace_id)
+        snapshot = entry.snapshot
+        summary = snapshot.result_summary
+        if (
+            snapshot.session.state != QuerySessionState.SUCCEEDED
+            or summary is None
+            or snapshot.session.candidate_revision != revision
+        ):
+            raise InvalidTransitionError("Reopen the completed query before saving its view.")
+        width = len(summary.columns)
+        if (
+            chart.sort_column >= width
+            or chart.offset >= max(1, summary.row_count)
+            or (
+                chart.kind != "table"
+                and (
+                    chart.category == chart.measure
+                    or not 0 <= chart.category < width
+                    or not 0 <= chart.measure < width
+                )
+            )
+        ):
+            raise ValueError("Presentation does not match the query result.")
+        if snapshot.presentation != chart:
+            await self._save_entry(entry, replace(snapshot, presentation=chart))
 
     async def export_csv(self, *, session_id: str, workspace_id: str) -> bytes:
         """Serialize only a completed bounded result with formula safeguards."""
@@ -1394,6 +1506,14 @@ def _execution_request_fingerprint(
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+def _start_payload(
+    source: str, question: str, parent: str | None, use_model: bool
+) -> tuple[str, ...]:
+    if not parent and not use_model:
+        return (source, question)
+    return (source, question, parent or "", "model" if use_model else "local")
+
+
 def _command_request_fingerprint(
     *,
     command_kind: str,
@@ -1439,32 +1559,56 @@ def _replayed_domain_error(
     return DomainError(message)
 
 
-def _reviewed_artifact(
+def reviewed_artifact(
     question: str,
     active_source: ActiveCsvSource,
-) -> _ReviewedArtifact | None:
+) -> ReviewedArtifact | None:
     catalog = active_source.snapshot.catalog
     relation_fields = {
         relation.name: {field.name for field in relation.fields} for relation in catalog.relations
     }
-    if _normalized(question) == _normalized(REVIEWED_QUESTION):
-        relation_name = next(
-            (
-                name
-                for name, fields in relation_fields.items()
-                if {"region", "net_revenue"}.issubset(fields)
-            ),
-            None,
-        )
-        if relation_name is None:
+    if question.startswith(PREVIEW_PREFIX):
+        name = question.removeprefix(PREVIEW_PREFIX)
+        table = next((item for item in catalog.relations if item.name == name), None)
+        if table is None:
             return None
+        fields = [
+            field.name
+            for field in table.fields
+            if f"{name}.{field.name}" not in catalog.sensitive_fields
+        ][:4]
+        if not fields:
+            return None
+        # Only project exact catalog identifiers. Escape embedded DuckDB quotes.
+        projection = ", ".join('"' + field.replace('"', '""') + '"' for field in fields)
+        quoted_name = name.replace('"', '""')
+        return ReviewedArtifact(
+            sql=f'SELECT {projection} FROM "{quoted_name}" LIMIT 3',
+            owner_id=PREVIEW_OWNER,
+            catalog_excerpt=f"{name}({projection})",
+            relation_names=(name,),
+            relationship_ids=(),
+            selected_fields=tuple(f"{name}.{field}" for field in fields),
+        )
+
+    if _normalized(question) == _normalized(REVIEWED_QUESTION):
+        matches = [
+            name for name, fields in relation_fields.items() if {"region", "net_revenue"} <= fields
+        ]
+        if not matches:
+            return None
+        if len(matches) > 1:
+            raise ClarifyQuestion(
+                "Several tables match. Specify the table for the measure and grouping field."
+            )
+        relation_name = matches[0]
         sql = f"""SELECT
   region,
   SUM(net_revenue) AS net_revenue
 FROM {relation_name}
 GROUP BY region
 ORDER BY region"""
-        return _ReviewedArtifact(
+        return ReviewedArtifact(
             sql=sql,
             owner_id="csv-revenue-by-region",
             catalog_excerpt=f"{relation_name}(region, net_revenue)",
@@ -1477,7 +1621,8 @@ ORDER BY region"""
         )
 
     if _normalized(question) != _normalized(REVIEWED_JOIN_QUESTION):
-        return None
+        return aggregate_question(question, active_source.snapshot)
+    matches_join: list[ReviewedArtifact] = []
     for relationship in catalog.relationships:
         if relationship.left_fields != ("customer_id",) or relationship.right_fields != (
             "customer_id",
@@ -1501,41 +1646,41 @@ JOIN {segment_relation} AS customer
   ON revenue.customer_id = customer.customer_id
 GROUP BY customer.segment
 ORDER BY customer.segment"""
-            return _ReviewedArtifact(
-                sql=sql,
-                owner_id="csv-revenue-by-customer-segment",
-                catalog_excerpt=(
-                    f"{revenue_relation}(customer_id, net_revenue); "
-                    f"{segment_relation}(customer_id, segment); "
-                    f"relationship={relationship.relationship_id}"
-                ),
-                relation_names=(revenue_relation, segment_relation),
-                relationship_ids=(relationship.relationship_id,),
-                selected_fields=(
-                    f"{revenue_relation}.customer_id",
-                    f"{revenue_relation}.net_revenue",
-                    f"{segment_relation}.customer_id",
-                    f"{segment_relation}.segment",
-                ),
+            checked = aggregate_question(
+                f"sum {revenue_relation}.net_revenue by {segment_relation}.segment",
+                active_source.snapshot,
             )
-    return None
+            if checked is None:
+                continue
+            matches_join.append(
+                ReviewedArtifact(
+                    sql=sql,
+                    owner_id="csv-revenue-by-customer-segment",
+                    catalog_excerpt=(
+                        f"{revenue_relation}(customer_id, net_revenue); "
+                        f"{segment_relation}(customer_id, segment); "
+                        f"relationship={relationship.relationship_id}"
+                    ),
+                    relation_names=(revenue_relation, segment_relation),
+                    relationship_ids=(relationship.relationship_id,),
+                    selected_fields=(
+                        f"{revenue_relation}.customer_id",
+                        f"{revenue_relation}.net_revenue",
+                        f"{segment_relation}.customer_id",
+                        f"{segment_relation}.segment",
+                    ),
+                )
+            )
+    if len(matches_join) > 1:
+        raise ClarifyQuestion("Several approved mappings match this question. Specify both tables.")
+    return matches_join[0] if matches_join else None
 
 
 def _replace_session(
     snapshot: ReviewedQuerySnapshot,
     session: QuerySession,
 ) -> ReviewedQuerySnapshot:
-    return ReviewedQuerySnapshot(
-        source_id=snapshot.source_id,
-        question=snapshot.question,
-        session=session,
-        evidence=snapshot.evidence,
-        plan=snapshot.plan,
-        candidate=snapshot.candidate,
-        validation=snapshot.validation,
-        result=snapshot.result,
-        result_summary=snapshot.result_summary,
-    )
+    return replace(snapshot, session=session)
 
 
 def _summarize_result(result: QueryResult) -> QueryResultSummary:
@@ -1558,6 +1703,8 @@ __all__ = [
     "REVIEWED_QUESTION",
     "REVIEWED_SEMANTIC_VERSION",
     "REVIEWED_SQL",
+    "ReviewedArtifact",
+    "reviewed_artifact",
     "ReviewedQueryService",
     "ReviewedQuerySnapshot",
 ]

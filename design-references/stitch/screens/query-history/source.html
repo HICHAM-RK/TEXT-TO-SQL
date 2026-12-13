@@ -1,0 +1,934 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Query History — Text-to-SQL</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31642d4d2afea23a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink': '#17191C',
+        'paper': '#FAFAF8',
+        'stone': '#F2F2EF',
+        'muted-foreground': '#62656B',
+        'border': '#E5E5E2',
+        'border-control': '#898B90',
+        'peach': '#FBE1D1',
+        'powder-blue': '#D3E3FC',
+        'sage': '#DCEBDD',
+        'butter': '#F6EDCF',
+        'lilac': '#E9E2F4',
+        'rose': '#F4DDE0',
+        'success': '#28784F',
+        'success-surface': '#EAF5EE',
+        'warning': '#956017',
+        'warning-surface': '#FBF2DB',
+        'error': '#B64242',
+        'error-surface': '#FBECEC',
+        'info': '#245ABD',
+        'info-surface': '#EDF3FD',
+        'focus': '#2F6FE5',
+        'chart-1': '#5177AF',
+        'chart-2': '#C88C68',
+        'chart-3': '#71977D',
+        'chart-4': '#9685B2',
+        'chart-5': '#C1A35D',
+        'chart-6': '#C17D89',
+        'light-primary': '#17191C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#34363A',
+        'light-primary-active': '#08090A',
+        'light-secondary': '#F2F2EF',
+        'light-on-secondary': '#17191C',
+        'light-surface': '#FAFAF8',
+        'light-on-surface': '#17191C',
+        'light-surface-container': '#FFFFFF',
+        'light-on-surface-container': '#17191C',
+        'light-surface-container-low': '#F2F2EF',
+        'light-on-surface-variant': '#62656B',
+        'light-outline': '#898B90',
+        'light-outline-variant': '#E5E5E2',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '96px',
+        'page-margin': '64px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'code': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['80px', { lineHeight: '84px', letterSpacing: '-2.4px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.4px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '35px', letterSpacing: '-0.6px', fontWeight: '400' }],
+        'headline-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '400' }],
+        'headline-md-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'headline-sm': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'code-md': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-hover': '180ms',
+        'surface-enter': '250ms',
+        'scroll-reveal': '500ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-hover': '0ms',
+        'surface-enter': '0ms',
+        'scroll-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'card-hover': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'scroll-reveal': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Geist:wght@400..600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-powder-blue selection:text-light-on-surface">
+  <div class="min-h-screen flex bg-light-surface">
+
+    <!-- PERSISTENT LEFT SIDEBAR (240px — identical shell) -->
+    <aside aria-label="Application navigation" class="w-60 shrink-0 min-h-screen bg-light-surface-container-low/60 border-r border-light-outline-variant flex flex-col justify-between p-gutter-md">
+      <div class="flex flex-col gap-gutter-lg">
+
+        <!-- Brand Logo -->
+        <a href="../landing/LandingPage.html" class="inline-flex items-center gap-gutter-sm px-2 py-1 text-light-on-surface w-fit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+          <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+        </a>
+
+        <!-- New Analysis Button -->
+        <!-- COMPONENT: button-with-icon -->
+        <a href="WorkspaceHome.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-center gap-gutter-sm h-10 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">New analysis</span>
+        </a>
+
+        <!-- Primary Navigation (Query history active) -->
+        <nav class="flex flex-col gap-1">
+          <a href="WorkspaceHome.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="home" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+          </a>
+
+          <a href="DataSources.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Data sources</span>
+          </a>
+
+          <a href="SchemaExplorer.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="git-branch" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Schema explorer</span>
+          </a>
+
+          <a href="SqlStudio.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="code-2" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">SQL Studio</span>
+          </a>
+
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-sm px-3 py-2 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant/70 shadow-[0_1px_3px_rgb(23_25_28_/_5%)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="history" class="w-4 h-4 text-light-on-surface" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Query history</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="bookmark" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Saved insights</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Settings -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Minimalist Top Navigation Bar -->
+      <header class="h-14 border-b border-light-outline-variant bg-light-surface px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+          <a href="WorkspaceHome.html" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Workspace</a>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Query history</span>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" class="inline-flex items-center gap-gutter-sm h-8 px-3 rounded-full bg-light-surface-container border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Sales database</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          </button>
+
+          <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-success-surface border border-success/25">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+          </div>
+
+          <button type="button" aria-label="Account menu" class="w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant inline-flex items-center justify-center hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">A</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- PAGE HEADER + SUMMARY CARDS -->
+      <section class="border-b border-light-outline-variant bg-light-surface px-gutter-xl py-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-end justify-between gap-gutter-md">
+          <div>
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md-mobile md:text-headline-md text-light-on-surface">
+              Query history
+            </h1>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+              Revisit your questions, review generated SQL and continue exploring.
+            </p>
+          </div>
+
+          <!-- View State Switcher + Details Toggle -->
+          <div class="flex items-center gap-gutter-sm">
+            <div role="group" aria-label="Preview table state" class="inline-flex items-center p-0.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <button type="button" data-state-btn="populated" class="px-2.5 py-1 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm transition-colors">Populated</button>
+              <button type="button" data-state-btn="loading" class="px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors">Loading</button>
+              <button type="button" data-state-btn="empty" class="px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors">Empty</button>
+              <button type="button" data-state-btn="no-results" class="px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors">No results</button>
+            </div>
+
+            <button type="button" id="toggle-details-btn" class="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <i data-lucide="panel-right" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Details</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Compact Summary Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+          <div data-component-id="card-summary-blue" class="rounded-md bg-powder-blue/55 border border-light-outline-variant/70 px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded bg-light-surface-container/85 border border-light-outline-variant/60 flex items-center justify-center shrink-0">
+                <i data-lucide="layers" class="w-4 h-4 text-info" aria-hidden="true"></i>
+              </div>
+              <div>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">All queries</p>
+                <p id="stat-all" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface tabular-nums">148</p>
+              </div>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant shrink-0">Last 30 days</span>
+          </div>
+
+          <div data-component-id="card-summary-sage" class="rounded-md bg-sage/60 border border-light-outline-variant/70 px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded bg-light-surface-container/85 border border-light-outline-variant/60 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-success" aria-hidden="true"></i>
+              </div>
+              <div>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Successful queries</p>
+                <p id="stat-success" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface tabular-nums">141</p>
+              </div>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant shrink-0">95.3% rate</span>
+          </div>
+
+          <div data-component-id="card-summary-peach" class="rounded-md bg-peach/55 border border-light-outline-variant/70 px-gutter-md py-3.5 flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded bg-light-surface-container/85 border border-light-outline-variant/60 flex items-center justify-center shrink-0">
+                <i data-lucide="alert-circle" class="w-4 h-4 text-error" aria-hidden="true"></i>
+              </div>
+              <div>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Failed queries</p>
+                <p id="stat-failed" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface tabular-nums">7</p>
+              </div>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant shrink-0">Needs review</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- MAIN WORKSPACE: TABLE + COLLAPSIBLE DETAILS PANEL -->
+      <main class="flex-1 flex min-w-0">
+
+        <!-- LEFT: SEARCH, FILTERS & QUERY HISTORY TABLE -->
+        <div class="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+
+          <!-- Search & Filters Bar -->
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <div class="relative flex-1 min-w-[240px]">
+              <i data-lucide="search" class="w-4 h-4 text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true"></i>
+              <input id="history-search" type="search" placeholder="Search by natural-language question or SQL content..." aria-label="Search query history" class="w-full h-9 pl-9 pr-3 rounded bg-light-surface-container border border-light-outline-variant text-label-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0 focus:outline-none">
+            </div>
+
+            <select id="filter-source" aria-label="Database source filter" class="h-9 px-3 pr-8 rounded bg-light-surface-container border border-light-outline-variant text-label-md font-label text-light-on-surface focus:border-light-primary focus:ring-0">
+              <option value="all">All sources</option>
+              <option value="Sales database">Sales database</option>
+              <option value="Marketing Warehouse">Marketing Warehouse</option>
+            </select>
+
+            <select id="filter-status" aria-label="Execution status filter" class="h-9 px-3 pr-8 rounded bg-light-surface-container border border-light-outline-variant text-label-md font-label text-light-on-surface focus:border-light-primary focus:ring-0">
+              <option value="all">All statuses</option>
+              <option value="Succeeded">Succeeded</option>
+              <option value="Failed">Failed</option>
+            </select>
+
+            <select id="filter-type" aria-label="Query type filter" class="h-9 px-3 pr-8 rounded bg-light-surface-container border border-light-outline-variant text-label-md font-label text-light-on-surface focus:border-light-primary focus:ring-0">
+              <option value="all">All types</option>
+              <option value="AI Analysis">AI Analysis</option>
+              <option value="SQL Studio">SQL Studio</option>
+            </select>
+
+            <select id="filter-date" aria-label="Date range filter" class="h-9 px-3 pr-8 rounded bg-light-surface-container border border-light-outline-variant text-label-md font-label text-light-on-surface focus:border-light-primary focus:ring-0">
+              <option value="30d">Last 30 days</option>
+              <option value="7d">Last 7 days</option>
+              <option value="all">All time</option>
+            </select>
+          </div>
+
+          <!-- POPULATED TABLE CARD -->
+          <div id="state-populated" class="rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] overflow-hidden flex flex-col">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-light-outline-variant bg-light-surface-container-low/50">
+                    <th scope="col" class="py-3 px-4 font-label text-label-sm text-light-on-surface-variant">Question / SQL query</th>
+                    <th scope="col" class="py-3 px-3 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">Type</th>
+                    <th scope="col" class="py-3 px-3 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">Database</th>
+                    <th scope="col" class="py-3 px-3 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">Status</th>
+                    <th scope="col" class="py-3 px-3 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap text-right">Duration</th>
+                    <th scope="col" class="py-3 px-3 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">Executed</th>
+                    <th scope="col" class="py-3 px-3 font-label text-label-sm text-light-on-surface-variant text-right"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody" class="divide-y divide-light-outline-variant">
+                  <!-- Rows rendered via script below for clean selection, filtering & delete handling -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Pagination Footer -->
+            <div class="px-4 py-3 border-t border-light-outline-variant bg-light-surface-container-low/30 flex items-center justify-between gap-gutter-sm">
+              <span id="pagination-summary" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">
+                Showing 1–5 of 148 queries
+              </span>
+              <div class="flex items-center gap-1">
+                <button type="button" disabled class="h-7 px-2.5 rounded border border-light-outline-variant bg-light-surface-container-low text-label-sm font-label text-light-on-surface-variant cursor-not-allowed">Prev</button>
+                <button type="button" class="h-7 w-7 rounded bg-light-primary text-light-on-primary text-label-sm font-label">1</button>
+                <button type="button" class="h-7 w-7 rounded border border-light-outline-variant bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-low text-label-sm font-label">2</button>
+                <button type="button" class="h-7 w-7 rounded border border-light-outline-variant bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-low text-label-sm font-label">3</button>
+                <button type="button" class="h-7 px-2.5 rounded border border-light-outline-variant bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-low text-label-sm font-label">Next</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- LOADING SKELETON STATE -->
+          <div id="state-loading" class="hidden rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] p-gutter-lg flex-col gap-4" aria-busy="true" aria-label="Loading query history">
+            <div class="flex items-center justify-between">
+              <div class="h-4 w-48 rounded bg-light-surface-container-low animate-pulse"></div>
+              <div class="h-4 w-24 rounded bg-light-surface-container-low animate-pulse"></div>
+            </div>
+            <div class="divide-y divide-light-outline-variant">
+              <div class="py-3.5 flex items-center justify-between gap-4">
+                <div class="h-4 w-2/5 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-20 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-24 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-5 w-16 rounded-full bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-12 rounded bg-light-surface-container-low animate-pulse"></div>
+              </div>
+              <div class="py-3.5 flex items-center justify-between gap-4">
+                <div class="h-4 w-1/2 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-20 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-24 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-5 w-16 rounded-full bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-12 rounded bg-light-surface-container-low animate-pulse"></div>
+              </div>
+              <div class="py-3.5 flex items-center justify-between gap-4">
+                <div class="h-4 w-1/3 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-20 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-24 rounded bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-5 w-16 rounded-full bg-light-surface-container-low animate-pulse"></div>
+                <div class="h-4 w-12 rounded bg-light-surface-container-low animate-pulse"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- EMPTY HISTORY STATE -->
+          <div id="state-empty" class="hidden rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] py-14 px-gutter-xl flex-col items-center text-center gap-3">
+            <div class="w-11 h-11 rounded-full bg-powder-blue/60 border border-light-outline-variant/60 flex items-center justify-center">
+              <i data-lucide="history" class="w-5 h-5 text-light-on-surface" aria-hidden="true"></i>
+            </div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">No queries recorded yet</h2>
+            <p data-design-text-token="body-sm" class="font-body text-label-md text-light-on-surface-variant max-w-md">
+              Every question you ask in the AI Workspace and every query you run in SQL Studio will appear here automatically.
+            </p>
+            <div class="flex items-center gap-gutter-sm mt-2">
+              <a href="WorkspaceHome.html" class="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>Start an analysis</span>
+              </a>
+              <a href="SqlStudio.html" class="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors">
+                <i data-lucide="code-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>Open SQL Studio</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- NO SEARCH RESULTS STATE -->
+          <div id="state-no-results" class="hidden rounded-md bg-light-surface-container border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] py-12 px-gutter-xl flex-col items-center text-center gap-3">
+            <div class="w-11 h-11 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center">
+              <i data-lucide="search-x" class="w-5 h-5 text-light-on-surface-variant" aria-hidden="true"></i>
+            </div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">No matching queries</h2>
+            <p data-design-text-token="body-sm" class="font-body text-label-md text-light-on-surface-variant max-w-sm">
+              Try adjusting your search terms or clearing one of the active database, status, or type filters.
+            </p>
+            <button type="button" id="clear-filters-btn" class="mt-1 inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+              Clear filters
+            </button>
+          </div>
+
+        </div>
+
+        <!-- RIGHT: COLLAPSIBLE QUERY DETAILS DRAWER -->
+        <aside id="details-panel" aria-label="Query details" class="w-[380px] shrink-0 border-l border-light-outline-variant bg-light-surface-container-low/35 flex flex-col">
+          <!-- Drawer Header -->
+          <div class="px-gutter-lg py-3.5 border-b border-light-outline-variant bg-light-surface flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-2">
+              <span data-design-text-token="title-sm" class="font-title text-title-md text-light-on-surface">Query details</span>
+              <span id="detail-snapshot-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-container border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">
+                <i data-lucide="archive" class="w-3 h-3" aria-hidden="true"></i>
+                <span id="detail-snapshot-text">Stored snapshot</span>
+              </span>
+            </div>
+            <button type="button" id="close-details-btn" aria-label="Close query details" class="w-7 h-7 rounded hover:bg-light-surface-container-low inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface transition-colors">
+              <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <!-- Drawer Body -->
+          <div class="flex-1 p-gutter-lg flex flex-col gap-gutter-md overflow-y-auto">
+            <!-- Question & Status -->
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span id="detail-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-surface border border-success/25 font-label text-label-sm text-light-on-surface">
+                  <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                  Succeeded
+                </span>
+                <span id="detail-type-pill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-powder-blue/60 font-label text-label-sm text-light-on-surface">
+                  AI Analysis
+                </span>
+                <span id="detail-source-pill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">
+                  Sales database
+                </span>
+              </div>
+              <h2 id="detail-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+                How has our revenue evolved over the last six months?
+              </h2>
+              <p id="detail-timestamp" data-design-text-token="body-sm" class="font-body text-label-md text-light-on-surface-variant">
+                Stored results from Today, 10:14 AM · Re-run to fetch live warehouse data.
+              </p>
+            </div>
+
+            <!-- Execution Metrics -->
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <div class="rounded bg-light-surface-container border border-light-outline-variant px-3 py-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant block">Execution duration</span>
+                <span id="detail-duration" data-design-text-token="title-sm" class="font-title text-title-md text-light-on-surface tabular-nums">0.42s</span>
+              </div>
+              <div class="rounded bg-light-surface-container border border-light-outline-variant px-3 py-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant block">Rows returned</span>
+                <span id="detail-rows" data-design-text-token="title-sm" class="font-title text-title-md text-light-on-surface tabular-nums">6 rows</span>
+              </div>
+            </div>
+
+            <!-- Generated SQL Block -->
+            <div class="rounded-md bg-light-surface-container border border-light-outline-variant overflow-hidden">
+              <div class="px-3 py-2 border-b border-light-outline-variant bg-light-surface-container-low/50 flex items-center justify-between">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Generated SQL</span>
+                <button type="button" id="detail-copy-sql-top" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-light-surface-container border border-light-outline-variant text-label-sm font-label text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="copy" class="w-3 h-3 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <pre id="detail-sql" class="p-3 font-code text-code-md leading-relaxed overflow-x-auto text-light-on-surface"></pre>
+            </div>
+
+            <!-- Error Details Banner (shown only for Failed queries) -->
+            <div id="detail-error-box" class="hidden rounded-md bg-error-surface border border-error/25 p-3 flex-col gap-1">
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-error shrink-0" aria-hidden="true"></i>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Execution error</span>
+              </div>
+              <p id="detail-error-message" class="font-code text-code-md text-light-on-surface"></p>
+            </div>
+
+            <!-- Stored Result Summary + Business Insight (shown for Succeeded queries) -->
+            <div id="detail-result-box" class="flex flex-col gap-gutter-sm">
+              <div class="rounded-md bg-light-surface-container border border-light-outline-variant p-3 flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Stored result summary</span>
+                  <span id="detail-kpi-badge" class="font-label text-label-sm text-light-on-surface bg-light-surface-container-low px-2 py-0.5 rounded border border-light-outline-variant"></span>
+                </div>
+                <p id="detail-result-summary" data-design-text-token="body-sm" class="font-body text-label-md text-light-on-surface"></p>
+              </div>
+
+              <div id="detail-insight-box" class="rounded-md bg-sage/45 border border-success/20 p-3 flex flex-col gap-1">
+                <div class="flex items-center gap-1.5">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">AI business insight</span>
+                </div>
+                <p id="detail-insight-text" data-design-text-token="body-sm" class="font-body text-label-md text-light-on-surface text-balance"></p>
+              </div>
+            </div>
+
+            <!-- Primary & Secondary Actions -->
+            <div class="pt-1 flex flex-col gap-2">
+              <div class="grid grid-cols-2 gap-2">
+                <a href="AnalysisWorkspace.html" class="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity">
+                  <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Continue analysis</span>
+                </a>
+                <a href="SqlStudio.html" class="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="code-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Open in SQL Studio</span>
+                </a>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" id="action-run-again" class="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Run again</span>
+                </button>
+                <button type="button" id="action-save-insight" class="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="bookmark" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Save insight</span>
+                </button>
+                <button type="button" id="action-copy-sql" class="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span>Copy SQL</span>
+                </button>
+                <button type="button" id="action-delete" class="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-light-surface-container border border-light-outline-variant text-error font-label text-label-sm hover:bg-error-surface/50 transition-colors ml-auto">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span>Delete</span>
+                </button>
+              </div>
+
+              <!-- Inline Delete Confirmation -->
+              <div id="delete-confirm-bar" class="hidden rounded bg-error-surface border border-error/25 px-3 py-2 items-center justify-between gap-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Remove this query from history?</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="delete-cancel-btn" class="h-7 px-2.5 rounded bg-light-surface-container border border-light-outline-variant font-label text-label-sm text-light-on-surface">Cancel</button>
+                  <button type="button" id="delete-confirm-btn" class="h-7 px-2.5 rounded bg-error text-light-on-primary font-label text-label-sm">Confirm</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const queries = [
+        {
+          id: 'q1',
+          title: 'How has our revenue evolved over the last six months?',
+          type: 'AI Analysis',
+          source: 'Sales database',
+          status: 'Succeeded',
+          duration: '0.42s',
+          rows: '6 rows',
+          executed: 'Today, 10:14 AM',
+          kpi: '$428,900 · +18.4% MoM',
+          summary: 'Monthly recurring revenue climbed steadily from $58,400 in June to $86,200 in November across 1,420 completed orders.',
+          insight: 'Enterprise renewals in October and November drove 64% of the six-month revenue acceleration, outpacing self-serve growth by 2.1x.',
+          sql: [
+            '<span class="text-info">SELECT</span> DATE_TRUNC(<span class="text-success">\'month\'</span>, order_date) <span class="text-info">AS</span> month,',
+            '       SUM(total_amount) <span class="text-info">AS</span> revenue,',
+            '       COUNT(DISTINCT order_id) <span class="text-info">AS</span> orders',
+            '<span class="text-info">FROM</span>   orders',
+            '<span class="text-info">WHERE</span>  status = <span class="text-success">\'completed\'</span>',
+            '  <span class="text-info">AND</span>  order_date &gt;= CURRENT_DATE - INTERVAL <span class="text-success">\'6 months\'</span>',
+            '<span class="text-info">GROUP BY</span> 1 <span class="text-info">ORDER BY</span> 1 <span class="text-info">ASC</span>;'
+          ].join('\n'),
+          plainSql: "SELECT DATE_TRUNC('month', order_date) AS month,\n       SUM(total_amount) AS revenue,\n       COUNT(DISTINCT order_id) AS orders\nFROM   orders\nWHERE  status = 'completed'\n  AND  order_date >= CURRENT_DATE - INTERVAL '6 months'\nGROUP BY 1 ORDER BY 1 ASC;"
+        },
+        {
+          id: 'q2',
+          title: 'Revenue by region (Q2)',
+          type: 'SQL Studio',
+          source: 'Sales database',
+          status: 'Succeeded',
+          duration: '0.38s',
+          rows: '4 rows',
+          executed: 'Today, 09:41 AM',
+          kpi: 'North America · 54% share',
+          summary: 'North America generated $142,300, followed by Europe ($78,400), APAC ($31,200), and LATAM ($11,800).',
+          insight: '',
+          sql: [
+            '<span class="text-info">SELECT</span> c.region,',
+            '       SUM(o.total_amount) <span class="text-info">AS</span> q2_revenue',
+            '<span class="text-info">FROM</span>   orders o',
+            '<span class="text-info">JOIN</span>   customers c <span class="text-info">ON</span> c.customer_id = o.customer_id',
+            '<span class="text-info">WHERE</span>  o.order_date <span class="text-info">BETWEEN</span> <span class="text-success">\'2026-04-01\'</span> <span class="text-info">AND</span> <span class="text-success">\'2026-06-30\'</span>',
+            '<span class="text-info">GROUP BY</span> c.region <span class="text-info">ORDER BY</span> q2_revenue <span class="text-info">DESC</span>;'
+          ].join('\n'),
+          plainSql: "SELECT c.region,\n       SUM(o.total_amount) AS q2_revenue\nFROM   orders o\nJOIN   customers c ON c.customer_id = o.customer_id\nWHERE  o.order_date BETWEEN '2026-04-01' AND '2026-06-30'\nGROUP BY c.region ORDER BY q2_revenue DESC;"
+        },
+        {
+          id: 'q3',
+          title: 'Which customers generated the highest lifetime value?',
+          type: 'AI Analysis',
+          source: 'Sales database',
+          status: 'Succeeded',
+          duration: '0.61s',
+          rows: '10 rows',
+          executed: 'Yesterday, 4:28 PM',
+          kpi: 'Top 10 · $184,500 LTV',
+          summary: 'Northstar Logistics ($31,400) and Meridian Health ($26,800) lead the top 10 enterprise accounts by cumulative spend.',
+          insight: 'Top 10 accounts average 4.3 expansion orders per year with a 98% retention rate over 18 months.',
+          sql: [
+            '<span class="text-info">SELECT</span> c.company_name,',
+            '       SUM(o.total_amount) <span class="text-info">AS</span> lifetime_value',
+            '<span class="text-info">FROM</span>   customers c',
+            '<span class="text-info">JOIN</span>   orders o <span class="text-info">ON</span> o.customer_id = c.customer_id',
+            '<span class="text-info">GROUP BY</span> c.company_name',
+            '<span class="text-info">ORDER BY</span> lifetime_value <span class="text-info">DESC LIMIT</span> 10;'
+          ].join('\n'),
+          plainSql: "SELECT c.company_name,\n       SUM(o.total_amount) AS lifetime_value\nFROM   customers c\nJOIN   orders o ON o.customer_id = c.customer_id\nGROUP BY c.company_name\nORDER BY lifetime_value DESC LIMIT 10;"
+        },
+        {
+          id: 'q4',
+          title: 'Monthly churn rate by cohort',
+          type: 'AI Analysis',
+          source: 'Marketing Warehouse',
+          status: 'Failed',
+          duration: '1.12s',
+          rows: '0 rows',
+          executed: 'Yesterday, 2:05 PM',
+          kpi: '',
+          summary: '',
+          insight: '',
+          error: 'ERROR: column "cohort_month" does not exist in relation "subscriptions" (line 2). Hint: Use "signup_month" instead.',
+          sql: [
+            '<span class="text-info">SELECT</span> cohort_month,',
+            '       COUNT(*) <span class="text-info">FILTER</span> (<span class="text-info">WHERE</span> status = <span class="text-success">\'canceled\'</span>) <span class="text-info">AS</span> churned',
+            '<span class="text-info">FROM</span>   subscriptions',
+            '<span class="text-info">GROUP BY</span> cohort_month;'
+          ].join('\n'),
+          plainSql: "SELECT cohort_month,\n       COUNT(*) FILTER (WHERE status = 'canceled') AS churned\nFROM   subscriptions\nGROUP BY cohort_month;"
+        },
+        {
+          id: 'q5',
+          title: 'Top products by margin',
+          type: 'SQL Studio',
+          source: 'Sales database',
+          status: 'Succeeded',
+          duration: '0.29s',
+          rows: '8 rows',
+          executed: 'Nov 29, 11:18 AM',
+          kpi: '72.4% avg margin',
+          summary: 'Analytics Pro Seat (81.2% margin) and Enterprise Connector Pack (76.8% margin) rank highest across active SKUs.',
+          insight: '',
+          sql: [
+            '<span class="text-info">SELECT</span> p.product_name,',
+            '       ROUND((p.price - p.cost) / p.price * 100, 1) <span class="text-info">AS</span> margin_pct',
+            '<span class="text-info">FROM</span>   products p',
+            '<span class="text-info">ORDER BY</span> margin_pct <span class="text-info">DESC LIMIT</span> 8;'
+          ].join('\n'),
+          plainSql: "SELECT p.product_name,\n       ROUND((p.price - p.cost) / p.price * 100, 1) AS margin_pct\nFROM   products p\nORDER BY margin_pct DESC LIMIT 8;"
+        }
+      ];
+
+      let activeId = 'q1';
+      let currentViewState = 'populated';
+      let isLiveRerun = false;
+
+      const tbody = document.getElementById('history-tbody');
+      const searchInput = document.getElementById('history-search');
+      const filterSource = document.getElementById('filter-source');
+      const filterStatus = document.getElementById('filter-status');
+      const filterType = document.getElementById('filter-type');
+      const detailsPanel = document.getElementById('details-panel');
+
+      function setViewState(state) {
+        currentViewState = state;
+        const map = {
+          populated: document.getElementById('state-populated'),
+          loading: document.getElementById('state-loading'),
+          empty: document.getElementById('state-empty'),
+          'no-results': document.getElementById('state-no-results')
+        };
+        Object.entries(map).forEach(([key, el]) => {
+          if (key === state) {
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+          } else {
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+          }
+        });
+        document.querySelectorAll('[data-state-btn]').forEach((btn) => {
+          const active = btn.getAttribute('data-state-btn') === state;
+          btn.className = active
+            ? 'px-2.5 py-1 rounded-sm bg-light-surface-container text-light-on-surface shadow-[0_1px_2px_rgb(23_25_28_/_6%)] font-label text-label-sm transition-colors'
+            : 'px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors';
+        });
+      }
+
+      function renderDetails(q) {
+        if (!q) return;
+        document.getElementById('detail-title').textContent = q.title;
+        document.getElementById('detail-type-pill').textContent = q.type;
+        document.getElementById('detail-source-pill').textContent = q.source;
+        document.getElementById('detail-duration').textContent = q.duration;
+        document.getElementById('detail-rows').textContent = q.rows;
+        document.getElementById('detail-sql').innerHTML = q.sql;
+
+        const statusPill = document.getElementById('detail-status-pill');
+        if (q.status === 'Succeeded') {
+          statusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-surface border border-success/25 font-label text-label-sm text-light-on-surface';
+          statusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-success"></span>Succeeded';
+        } else {
+          statusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-error-surface border border-error/25 font-label text-label-sm text-light-on-surface';
+          statusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-error"></span>Failed';
+        }
+
+        const snapshotText = document.getElementById('detail-snapshot-text');
+        const timestampEl = document.getElementById('detail-timestamp');
+        if (isLiveRerun) {
+          snapshotText.textContent = 'Live re-run';
+          timestampEl.textContent = 'Newly executed just now against ' + q.source + '.';
+        } else {
+          snapshotText.textContent = 'Stored snapshot';
+          timestampEl.textContent = 'Stored results from ' + q.executed + ' · Re-run to fetch live data.';
+        }
+
+        const errBox = document.getElementById('detail-error-box');
+        const resBox = document.getElementById('detail-result-box');
+        const insightBox = document.getElementById('detail-insight-box');
+
+        if (q.status === 'Failed') {
+          errBox.classList.remove('hidden');
+          errBox.classList.add('flex');
+          resBox.classList.add('hidden');
+          document.getElementById('detail-error-message').textContent = q.error;
+        } else {
+          errBox.classList.add('hidden');
+          errBox.classList.remove('flex');
+          resBox.classList.remove('hidden');
+          document.getElementById('detail-kpi-badge').textContent = q.kpi;
+          document.getElementById('detail-result-summary').textContent = q.summary;
+          if (q.insight) {
+            insightBox.classList.remove('hidden');
+            insightBox.classList.add('flex');
+            document.getElementById('detail-insight-text').textContent = q.insight;
+          } else {
+            insightBox.classList.add('hidden');
+            insightBox.classList.remove('flex');
+          }
+        }
+
+        document.getElementById('delete-confirm-bar').classList.add('hidden');
+        document.getElementById('delete-confirm-bar').classList.remove('flex');
+      }
+
+      function renderTable() {
+        const term = searchInput.value.trim().toLowerCase();
+        const src = filterSource.value;
+        const st = filterStatus.value;
+        const tp = filterType.value;
+
+        const filtered = queries.filter((q) => {
+          const matchesTerm = !term || q.title.toLowerCase().includes(term) || q.plainSql.toLowerCase().includes(term);
+          const matchesSrc = src === 'all' || q.source === src;
+          const matchesSt = st === 'all' || q.status === st;
+          const matchesTp = tp === 'all' || q.type === tp;
+          return matchesTerm && matchesSrc && matchesSt && matchesTp;
+        });
+
+        if (currentViewState === 'populated' && filtered.length === 0) {
+          setViewState(queries.length === 0 ? 'empty' : 'no-results');
+          return;
+        } else if ((currentViewState === 'no-results' || currentViewState === 'empty') && filtered.length > 0 && !window.__manualState) {
+          setViewState('populated');
+        }
+
+        tbody.innerHTML = filtered.map((q) => {
+          const selected = q.id === activeId;
+          const typeIcon = q.type === 'AI Analysis' ? 'sparkles' : 'code-2';
+          const statusBadge = q.status === 'Succeeded'
+            ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-surface border border-success/25 font-label text-label-sm text-light-on-surface shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-success"></span>Succeeded</span>'
+            : '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-error-surface border border-error/25 font-label text-label-sm text-light-on-surface shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-error"></span>Failed</span>';
+
+          return `
+            <tr data-row-id="${q.id}" class="cursor-pointer transition-colors ${selected ? 'bg-powder-blue/25' : 'hover:bg-light-surface-container-low/70'}">
+              <td class="py-3.5 px-4 max-w-[280px]">
+                <p class="font-body text-label-md text-light-on-surface truncate font-medium">${q.title}</p>
+              </td>
+              <td class="py-3.5 px-3 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                  <i data-lucide="${typeIcon}" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  ${q.type}
+                </span>
+              </td>
+              <td class="py-3.5 px-3 whitespace-nowrap font-body text-label-md text-light-on-surface-variant">${q.source}</td>
+              <td class="py-3.5 px-3 whitespace-nowrap">${statusBadge}</td>
+              <td class="py-3.5 px-3 whitespace-nowrap text-right font-code text-code-md text-light-on-surface-variant tabular-nums">${q.duration}</td>
+              <td class="py-3.5 px-3 whitespace-nowrap font-body text-label-md text-light-on-surface-variant">${q.executed}</td>
+              <td class="py-3.5 px-3 text-right">
+                <button type="button" aria-label="Actions for ${q.title}" class="w-7 h-7 rounded hover:bg-light-surface-container-low inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface">
+                  <i data-lucide="more-horizontal" class="w-4 h-4" aria-hidden="true"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('tr[data-row-id]').forEach((row) => {
+          row.addEventListener('click', () => {
+            activeId = row.getAttribute('data-row-id');
+            isLiveRerun = false;
+            detailsPanel.classList.remove('hidden');
+            renderTable();
+            renderDetails(queries.find((item) => item.id === activeId));
+          });
+        });
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.querySelectorAll('[data-state-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          window.__manualState = true;
+          setViewState(btn.getAttribute('data-state-btn'));
+        });
+      });
+
+      [searchInput, filterSource, filterStatus, filterType].forEach((el) => {
+        el.addEventListener('input', () => {
+          window.__manualState = false;
+          renderTable();
+        });
+        el.addEventListener('change', () => {
+          window.__manualState = false;
+          renderTable();
+        });
+      });
+
+      document.getElementById('clear-filters-btn').addEventListener('click', () => {
+        window.__manualState = false;
+        searchInput.value = '';
+        filterSource.value = 'all';
+        filterStatus.value = 'all';
+        filterType.value = 'all';
+        setViewState('populated');
+        renderTable();
+      });
+
+      document.getElementById('close-details-btn').addEventListener('click', () => {
+        detailsPanel.classList.add('hidden');
+      });
+
+      document.getElementById('toggle-details-btn').addEventListener('click', () => {
+        detailsPanel.classList.toggle('hidden');
+      });
+
+      document.getElementById('action-run-again').addEventListener('click', () => {
+        isLiveRerun = true;
+        const q = queries.find((item) => item.id === activeId);
+        if (q) renderDetails(q);
+      });
+
+      document.getElementById('action-save-insight').addEventListener('click', (e) => {
+        const label = e.currentTarget.querySelector('span');
+        label.textContent = label.textContent === 'Save insight' ? 'Saved' : 'Save insight';
+      });
+
+      function copyActiveSql(btnEl) {
+        const q = queries.find((item) => item.id === activeId);
+        if (!q) return;
+        if (navigator.clipboard) navigator.clipboard.writeText(q.plainSql).catch(() => {});
+        const span = btnEl.querySelector('span');
+        const prev = span.textContent;
+        span.textContent = 'Copied';
+        setTimeout(() => { span.textContent = prev; }, 1400);
+      }
+
+      document.getElementById('detail-copy-sql-top').addEventListener('click', (e) => copyActiveSql(e.currentTarget));
+      document.getElementById('action-copy-sql').addEventListener('click', (e) => copyActiveSql(e.currentTarget));
+
+      document.getElementById('action-delete').addEventListener('click', () => {
+        const bar = document.getElementById('delete-confirm-bar');
+        bar.classList.remove('hidden');
+        bar.classList.add('flex');
+      });
+
+      document.getElementById('delete-cancel-btn').addEventListener('click', () => {
+        const bar = document.getElementById('delete-confirm-bar');
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+      });
+
+      document.getElementById('delete-confirm-btn').addEventListener('click', () => {
+        const idx = queries.findIndex((item) => item.id === activeId);
+        if (idx !== -1) queries.splice(idx, 1);
+        activeId = queries[0] ? queries[0].id : null;
+        renderTable();
+        if (activeId) {
+          renderDetails(queries[0]);
+        } else {
+          detailsPanel.classList.add('hidden');
+        }
+      });
+
+      renderTable();
+      renderDetails(queries[0]);
+    })();
+  </script>
+
+
+</body></html>

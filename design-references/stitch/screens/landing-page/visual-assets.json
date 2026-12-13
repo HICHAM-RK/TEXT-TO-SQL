@@ -1,0 +1,36 @@
+{
+  "lucideIcons": [
+    "arrow-right",
+    "arrow-up",
+    "arrow-up-right",
+    "bar-chart-2",
+    "book-open",
+    "bookmark",
+    "chevron-down",
+    "code-2",
+    "copy",
+    "database",
+    "git-branch",
+    "github",
+    "history",
+    "home",
+    "layers",
+    "message-square",
+    "plus",
+    "search",
+    "settings",
+    "shield-check",
+    "snowflake",
+    "sparkles",
+    "trending-up",
+    "user"
+  ],
+  "materialSymbols": [],
+  "imageSources": [],
+  "inlineSvgCount": 7,
+  "notes": [
+    "Lucide icons are instantiated at runtime from data-lucide attributes.",
+    "External fonts and CDN dependencies remain listed in assets.json.",
+    "No standalone raster/image source is embedded in this screen; visualizations are HTML/CSS/SVG."
+  ]
+}

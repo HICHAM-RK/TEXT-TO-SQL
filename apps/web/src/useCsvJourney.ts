@@ -27,7 +27,7 @@ import type {
 export const WORKSPACE_ID = 'local-workspace';
 export const REVIEWED_QUESTION = 'What is net revenue by region?';
 export const REVIEWED_JOIN_QUESTION = 'What is net revenue by customer segment?';
-export const RESULT_PAGE_SIZE = 100;
+export const RESULT_PAGE_SIZE = 20;
 
 export type JourneyPhase =
   | 'idle'
@@ -59,23 +59,32 @@ export function useCsvJourney() {
   const [error, setError] = useState<string | null>(null);
   const commandKeys = useRef(new Map<string, string>());
 
-  const upload = async (file: File) => {
+  const upload = async (files: File[]) => {
+    if (!files.length) return false;
     setError(null);
     setPhase('uploading');
+    let staged: CsvSourceResponse | null = null;
+    let index = 0;
     try {
-      const nextSource = await uploadCsv(WORKSPACE_ID, file);
-      setSource(nextSource);
+      for (const file of files) {
+        staged = staged ? await addCsvFile(WORKSPACE_ID, staged.source.source_id,file)
+          : await uploadCsv(WORKSPACE_ID,file);
+        index++;
+      }
+      setSource(staged);
       clearAnalysis();
       setPhase('reviewing');
     } catch (cause) {
-      fail(cause);
+      if(staged){setSource(staged);clearAnalysis();}
+      fail(new Error(`${files[index].name}: ${messageFrom(cause)}. ${index} of ${files.length} files staged for review.`));
     }
+    return staged != null;
   };
 
   const activateCatalog = async (approvedRelationshipIds: string[] = []) => {
     if (source == null) {
       fail(new Error('Upload a CSV before approving its catalog.'));
-      return;
+      return false;
     }
     setError(null);
     setPhase('activating');
@@ -88,12 +97,14 @@ export function useCsvJourney() {
       setSource(activeSource);
       clearAnalysis();
       setPhase('ready');
+      return true;
     } catch (cause) {
       fail(cause);
+      return false;
     }
   };
 
-  const askQuestion = async (question: string) => {
+  const askQuestion = async (question: string, useModel = false) => {
     if (source?.source.status !== 'active') {
       fail(new Error('Approve the current catalog before asking a question.'));
       return;
@@ -109,14 +120,17 @@ export function useCsvJourney() {
     setProgressEvents([]);
     setPhase('submitting');
     try {
+      const parent = query?.session.state === "succeeded" && /^(?:(?:now |instead |what about |group (?:it |that )?)?by )/i.test(normalizedQuestion) ? query.session.session_id : undefined;
       const nextQuery = await startReviewedQuery(
         WORKSPACE_ID,
         source.source.source_id,
         normalizedQuestion,
         keyFor(
           commandKeys.current,
-          `start:${source.source.source_id}:${source.catalog.version}:${normalizedQuestion}`,
+          `start:${source.source.source_id}:${source.catalog.version}:${useModel}:${parent ?? ""}:${normalizedQuestion}`,
         ),
+        parent,
+        useModel,
       );
       setQuery(nextQuery);
       await refreshProgress(nextQuery.session.session_id);
@@ -138,6 +152,7 @@ export function useCsvJourney() {
         WORKSPACE_ID,
         source.source.source_id,
         file,
+        source.catalog.version,
       );
       setSource(nextSource);
       clearAnalysis();
@@ -352,7 +367,30 @@ export function useCsvJourney() {
     }
   }
 
+  function selectCollection(next: CsvSourceResponse | null) {
+    clearAnalysis();
+    commandKeys.current.clear();
+    setSource(next);
+    setError(null);
+    setPhase(next ? (next.source.status === 'active' ? 'ready' : 'reviewing') : 'idle');
+  }
+
+  async function restoreHistoricalQuery(source: CsvSourceResponse, historical: ReviewedQueryResponse) {
+    clearAnalysis();
+    commandKeys.current.clear();
+    setError(null);
+    setSource(source);
+    setQuery(historical);
+    setPhase(phaseFrom(historical));
+    await refreshProgress(historical.session.session_id);
+    if (historical.session.state === 'succeeded') {
+      await loadResultPage(historical.session.session_id,0,RESULT_PAGE_SIZE);
+    }
+  }
+
   return {
+    restoreHistoricalQuery,
+    selectCollection,
     activateCatalog,
     addFile,
     approveAndExecute,

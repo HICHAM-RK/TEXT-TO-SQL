@@ -26,3 +26,26 @@ async def test_health_returns_public_liveness_contract() -> None:
         "version": "0.1.0",
         "environment": "test",
     }
+
+
+@pytest.mark.anyio
+async def test_settings_exposes_only_effective_workspace_options() -> None:
+    config = Settings(
+        environment="test",
+        query_max_rows=37,
+        query_timeout_seconds=4.5,
+        csv_max_file_bytes=2048,
+        studio_bedrock_model="deployment-model",
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(config)), base_url="http://test"
+    ) as client:
+        response = await client.get("/api/v1/settings")
+        assert response.json() == {
+            "max_rows": 37,
+            "timeout_seconds": 4.5,
+            "csv_max_file_bytes": 2048,
+            "metadata_storage": "memory",
+            "bedrock_configured": True,
+        }
+        assert (await client.post("/api/v1/settings", json={"max_rows": 2000})).status_code == 405

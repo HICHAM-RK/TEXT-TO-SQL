@@ -808,6 +808,22 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
             assert upload.status_code == 201
             source_id = upload.json()["source"]["source_id"]
             catalog_version = upload.json()["catalog"]["version"]
+            collection = f"/api/v1/workspaces/workspace-restart/sources/{source_id}"
+            table_id = upload.json()["files"][0]["table_id"]
+            replacement = await client.post(
+                f"{collection}/tables/{table_id}/replacement/csv",
+                params={"version": catalog_version},
+                content="region;net_revenue\nNorth;1250.00\nSouth;980.50\n".encode("utf-16"),
+                headers={"content-type": "text/csv", "x-filename": "revised-sales.csv"},
+            )
+            assert replacement.is_success
+            catalog_version = replacement.json()["catalog"]["version"]
+            revised_file = replacement.json()["files"][0]
+            assert revised_file["table_id"] == table_id
+            assert revised_file["upload_id"] != upload.json()["files"][0]["upload_id"]
+            assert revised_file["row_count"] == 2
+            assert revised_file["delimiter"] == ";"
+            assert revised_file["input_encoding"] == "utf-16"
             review = await client.post(
                 f"/api/v1/sources/{source_id}/catalog/review",
                 json={
@@ -839,11 +855,48 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
     async with restarted_app.router.lifespan_context(restarted_app):
         transport = httpx.ASGITransport(app=restarted_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            index = await client.get("/api/v1/workspaces/workspace-restart/sources")
+            assert index.is_success
+            restored = next(
+                item for item in index.json() if item["source"]["source_id"] == source_id
+            )
+            assert restored["files"] == [revised_file]
+            assert restored["catalog"]["version"] == catalog_version
             execution = await client.post(
                 f"/api/v1/query-sessions/{session_id}/executions",
                 json={"workspace_id": "workspace-restart"},
                 headers={"Idempotency-Key": "restart-execution"},
             )
+
+            chart = {
+                "kind": "line",
+                "category": 0,
+                "measure": 1,
+                "offset": 0,
+                "sort_column": 1,
+                "descending": True,
+            }
+            view_path = f"/api/v1/workspaces/workspace-restart/history/{session_id}/presentation"
+            assert (
+                await client.put(view_path, params={"revision": 99}, json=chart)
+            ).status_code == 409
+            assert (
+                await client.put(view_path, params={"revision": 1}, json=chart)
+            ).status_code == 204
+
+            insight_path = "/api/v1/workspaces/workspace-restart/insights"
+            ident = "14c130cf-901e-4e31-ac2c-98fbc7c1560e"
+            saved = await client.post(
+                insight_path,
+                json={
+                    "insight_id": ident,
+                    "session": session_id,
+                    "title": "Saved regions",
+                    "retain_preview": True,
+                },
+            )
+            assert saved.status_code == 200
+            assert saved.json()["record"]["points"] == [["North", 1250], ["South", 980.5]]
 
     assert execution.status_code == 200
     assert execution.json()["session"]["state"] == "succeeded"
@@ -860,6 +913,47 @@ async def test_csv_session_restores_after_restart_and_executes_without_reupload(
     assert row is not None
     assert "1250.00" not in row[0]
     assert str(tmp_path) not in row[0]
+
+    history_path = "/api/v1/workspaces/workspace-restart/history"
+    restored = create_app(settings)
+    async with (
+        restored.router.lifespan_context(restored),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=restored), base_url="http://test"
+        ) as client,
+    ):
+        history = (await client.get(history_path)).json()
+        assert history["succeeded"] == 1
+        assert history["items"][0]["session_id"] == session_id
+        assert history["items"][0]["duration_ms"] is not None
+        expired = await client.get(
+            f"/api/v1/query-sessions/{session_id}/results",
+            params={"workspace_id": "workspace-restart"},
+        )
+        assert expired.status_code == 409
+        assert (await client.delete(f"{history_path}/{session_id}")).status_code == 204
+    archived = create_app(settings)
+    async with (
+        archived.router.lifespan_context(archived),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=archived), base_url="http://test"
+        ) as client,
+    ):
+        insight_url = insight_path + "/" + ident
+        insight = (await client.get(insight_url)).json()
+        assert insight["preview"] == [["North", 1250], ["South", 980.5]]
+        assert insight["record"]["original_session"] == session_id
+        assert (await client.get(insight_url + "/rows", params={"version": 1})).status_code == 409
+        edited = await client.post(insight_url + "/edit", json={"version": 1, "title": "Archive"})
+        assert edited.json()["record"]["version"] == 2
+        assert (await client.get(insight_path)).json()["items"][0]["record"]["title"] == "Archive"
+        assert (await client.delete(insight_url, params={"version": 2})).status_code == 204
+        assert (await client.get(history_path)).json()["items"] == []
+        original = await client.get(
+            f"/api/v1/query-sessions/{session_id}", params={"workspace_id": "workspace-restart"}
+        )
+        assert original.json()["presentation"] == chart
+        assert original.json()["result_summary"]["row_count"] == 2
 
 
 @pytest.mark.anyio
@@ -900,6 +994,18 @@ async def test_application_composes_and_manages_all_postgres_metadata_stores() -
                 "/api/v1/query-sessions/session-pg/results",
                 params={"workspace_id": "workspace-pg"},
             )
+            route = "/api/v1/workspaces/workspace-pg/history"
+            listed = await client.get(route, params={"state": "succeeded", "kind": "AI Analysis"})
+            assert listed.status_code == 200
+            assert listed.json()["items"][0]["session_id"] == "session-pg"
+            assert listed.json()["succeeded"] == 1
+            assert (await client.get(route, params={"since": "2099-01-01"})).json()["matched"] == 0
+            assert (await client.get(route, params={"cursor": "invalid"})).status_code == 422
+            foreign = "/api/v1/workspaces/other/history"
+            assert (await client.get(foreign)).json()["total"] == 0
+            assert (await client.delete(foreign + "/session-pg")).status_code == 404
+            assert (await client.delete(route + "/session-pg")).status_code == 204
+            assert (await client.get(route)).json()["total"] == 0
         assert response.status_code == 200
         assert response.json()["session"]["state"] == "succeeded"
         assert response.json()["result"] is None

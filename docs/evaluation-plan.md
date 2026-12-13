@@ -107,3 +107,23 @@ User corrections enter a review queue. Once approved, a correction creates or up
 ## Claim discipline
 
 Do not publish an accuracy percentage without its denominator, case distribution, fixture versions, semantic assets, provider/model configuration, and evaluation date. Do not describe a replay result as live model evidence. Do not generalize the private suite’s result to schemas, languages, or warehouses outside the tested scope.
+
+### SQL Studio regression coverage
+
+The API suite exercises source-bound manual validation, policy rejection, approval
+and bounded execution. The Strands adapter test uses a stubbed model response and
+checks the task for accidental inclusion of a fixture cell. Browser tests exercise
+the actual CSV workflow, including importing an analysis, editing and saving a draft,
+reviewing a suggestion, sorting, paging, downloading results and handling a missing
+source file after validation. The layout and accessibility checks cover desktop and
+mobile. A live Bedrock invocation requires separately configured AWS access.
+
+History regression cases cover both query origins, rejection of foreign-workspace
+reads and deletion, confirmed hiding across restarts, retained summaries after row
+cache expiry, and one-time approval for replay. Browser tests exercise missing files,
+failed executions, filters, SQL copying, retrieval errors and mobile layout using
+the same CSV and reviewed-query endpoints as the workspace.
+
+## Saved Insights verification
+
+The API suite covers premature saves, version conflicts, workspace isolation, opt-in retention, chart projection, source deletion and refresh approval. The PostgreSQL contract reopens an artifact after restart. The browser suite uses the sales CSV through Analysis, Studio and History and checks navigation, searches, exports, refresh, responsive widths and accessibility.

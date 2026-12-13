@@ -1,0 +1,17 @@
+{
+  "projectId": "9538267694280435357",
+  "screenId": "node_10090617691751652097",
+  "title": "Text-to-SQL — Schema Explorer",
+  "deviceType": "DESKTOP",
+  "width": 1440,
+  "height": 1024,
+  "stitchScreen": "projects/9538267694280435357/screens/node_10090617691751652097",
+  "stitchHtmlFile": "projects/9538267694280435357/files/node_10090617691751652097",
+  "stitchScreenshotFile": null,
+  "intendedRoute": "proposed /schema",
+  "retrievedAt": "2026-12-03T09:32:08.918Z",
+  "notes": [
+    "Stitch did not expose a source screenshot file for this screen.",
+    "reference.png is a local browser rendering of the preserved Stitch HTML, not an original Stitch screenshot."
+  ]
+}

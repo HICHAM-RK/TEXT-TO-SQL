@@ -1,0 +1,732 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Sources — Text-to-SQL</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31642d4d2afea23a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink': '#17191C',
+        'paper': '#FAFAF8',
+        'stone': '#F2F2EF',
+        'muted-foreground': '#62656B',
+        'border': '#E5E5E2',
+        'border-control': '#898B90',
+        'peach': '#FBE1D1',
+        'powder-blue': '#D3E3FC',
+        'sage': '#DCEBDD',
+        'butter': '#F6EDCF',
+        'lilac': '#E9E2F4',
+        'rose': '#F4DDE0',
+        'success': '#28784F',
+        'success-surface': '#EAF5EE',
+        'warning': '#956017',
+        'warning-surface': '#FBF2DB',
+        'error': '#B64242',
+        'error-surface': '#FBECEC',
+        'info': '#245ABD',
+        'info-surface': '#EDF3FD',
+        'focus': '#2F6FE5',
+        'chart-1': '#5177AF',
+        'chart-2': '#C88C68',
+        'chart-3': '#71977D',
+        'chart-4': '#9685B2',
+        'chart-5': '#C1A35D',
+        'chart-6': '#C17D89',
+        'light-primary': '#17191C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#34363A',
+        'light-primary-active': '#08090A',
+        'light-secondary': '#F2F2EF',
+        'light-on-secondary': '#17191C',
+        'light-surface': '#FAFAF8',
+        'light-on-surface': '#17191C',
+        'light-surface-container': '#FFFFFF',
+        'light-on-surface-container': '#17191C',
+        'light-surface-container-low': '#F2F2EF',
+        'light-on-surface-variant': '#62656B',
+        'light-outline': '#898B90',
+        'light-outline-variant': '#E5E5E2',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '96px',
+        'page-margin': '64px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'code': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['80px', { lineHeight: '84px', letterSpacing: '-2.4px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.4px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '35px', letterSpacing: '-0.6px', fontWeight: '400' }],
+        'headline-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '400' }],
+        'headline-md-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'headline-sm': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'code-md': ['13px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-hover': '180ms',
+        'surface-enter': '250ms',
+        'scroll-reveal': '500ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-hover': '0ms',
+        'surface-enter': '0ms',
+        'scroll-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'card-hover': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+        'scroll-reveal': 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&amp;family=Geist:wght@400..600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-powder-blue selection:text-light-on-surface">
+  <div class="min-h-screen flex bg-light-surface">
+
+    <!-- PERSISTENT LEFT SIDEBAR (240px — identical shell) -->
+    <aside aria-label="Application navigation" class="w-60 shrink-0 min-h-screen bg-light-surface-container-low/60 border-r border-light-outline-variant flex flex-col justify-between p-gutter-md">
+      <div class="flex flex-col gap-gutter-lg">
+
+        <!-- Brand Logo -->
+        <a href="../landing/LandingPage.html" class="inline-flex items-center gap-gutter-sm px-2 py-1 text-light-on-surface w-fit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded-sm">
+          <svg class="w-5 h-5 text-light-on-surface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M7 13.5l2.8-3 2.7 3L16.5 9.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span data-design-text-token="title-md" class="font-title text-title-md">Text-to-SQL</span>
+        </a>
+
+        <!-- New Analysis Button -->
+        <!-- COMPONENT: button-with-icon -->
+        <a href="WorkspaceHome.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-center gap-gutter-sm h-10 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant shadow-[0_1px_3px_rgb(23_25_28_/_5%)] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">New analysis</span>
+        </a>
+
+        <!-- Primary Navigation (Data sources active) -->
+        <nav class="flex flex-col gap-1">
+          <a href="WorkspaceHome.html" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="home" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+          </a>
+
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-sm px-3 py-2 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant/70 shadow-[0_1px_3px_rgb(23_25_28_/_5%)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-4 h-4 text-light-on-surface" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Data sources</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="git-branch" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Schema explorer</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="code-2" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">SQL Studio</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="history" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Query history</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="bookmark" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Saved insights</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Settings -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <a href="#" class="flex items-center gap-gutter-sm px-3 py-2 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Minimalist Top Navigation Bar -->
+      <header class="h-14 border-b border-light-outline-variant bg-light-surface px-gutter-xl flex items-center justify-between gap-gutter-md">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+          <a href="WorkspaceHome.html" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Workspace</a>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Data sources</span>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" class="inline-flex items-center gap-gutter-sm h-8 px-3 rounded-full bg-light-surface-container border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Sales database</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+          </button>
+
+          <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-success-surface border border-success/25">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+          </div>
+
+          <button type="button" aria-label="Account menu" class="w-8 h-8 rounded-full bg-light-surface-container border border-light-outline-variant inline-flex items-center justify-center hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">A</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- DATA SOURCES CONTENT -->
+      <main class="flex-1 px-gutter-xl py-gutter-xl max-w-6xl w-full mx-auto flex flex-col gap-gutter-xl">
+
+        <!-- Page Header -->
+        <div class="flex flex-wrap items-end justify-between gap-gutter-md">
+          <div class="flex flex-col gap-1">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-md text-light-on-surface">
+              Data sources
+            </h1>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+              Connect and manage the data behind your insights.
+            </p>
+          </div>
+
+          <!-- Primary Add Source Button -->
+          <!-- COMPONENT: button-primary -->
+          <button type="button" id="open-add-source-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover active:bg-light-primary-active transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Add source</span>
+          </button>
+        </div>
+
+        <!-- SECTION 1: YOUR CONNECTIONS -->
+        <section aria-labelledby="connections-heading" class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <h2 id="connections-heading" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">
+              Your connections
+            </h2>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">3 configured</span>
+          </div>
+
+          <div class="flex flex-col gap-gutter-md">
+
+            <!-- Connection 1: Sales database (PostgreSQL) -->
+            <article class="bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg shadow-[0_1px_3px_rgb(23_25_28_/_5%)] flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <span class="w-11 h-11 rounded-md bg-powder-blue/55 inline-flex items-center justify-center text-info shrink-0" aria-hidden="true">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                    <ellipse cx="12" cy="6" rx="7" ry="3"></ellipse>
+                    <path d="M5 6v12c0 1.66 3.13 3 7 3s7-1.34 7-3V6"></path>
+                    <path d="M5 12c0 1.66 3.13 3 7 3s7-1.34 7-3"></path>
+                  </svg>
+                </span>
+                <div>
+                  <div class="flex items-center gap-gutter-sm mb-0.5">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Sales database</h3>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-surface border border-success/25">
+                      <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+                    </span>
+                  </div>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">
+                    PostgreSQL · 18 tables
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-sm relative">
+                <button type="button" class="test-conn-btn inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="activity" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Test connection</span>
+                </button>
+                <a href="#" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="git-branch" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Explore schema</span>
+                </a>
+                <button type="button" aria-label="Connection actions for Sales database" class="conn-menu-btn inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="more-horizontal" class="w-4 h-4" aria-hidden="true"></i>
+                </button>
+                <div class="conn-menu hidden absolute right-0 top-11 z-20 w-44 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_12px_40px_rgb(23_25_28_/_10%)] py-1">
+                  <button type="button" data-edit-provider="PostgreSQL" data-edit-name="Sales database" class="edit-conn-btn w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-light-surface-container-low text-light-on-surface">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Edit connection</span>
+                  </button>
+                  <button type="button" class="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-error-surface text-error">
+                    <i data-lucide="unplug" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Disconnect</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Connection 2: Product analytics (Snowflake) -->
+            <article class="bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg shadow-[0_1px_3px_rgb(23_25_28_/_5%)] flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <span class="w-11 h-11 rounded-md bg-sage/60 inline-flex items-center justify-center text-success shrink-0" aria-hidden="true">
+                  <i data-lucide="snowflake" class="w-5 h-5"></i>
+                </span>
+                <div>
+                  <div class="flex items-center gap-gutter-sm mb-0.5">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Product analytics</h3>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-surface border border-success/25">
+                      <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Connected</span>
+                    </span>
+                  </div>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">
+                    Snowflake · 34 tables
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-sm relative">
+                <button type="button" class="test-conn-btn inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="activity" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Test connection</span>
+                </button>
+                <a href="#" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="git-branch" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Explore schema</span>
+                </a>
+                <button type="button" aria-label="Connection actions for Product analytics" class="conn-menu-btn inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="more-horizontal" class="w-4 h-4" aria-hidden="true"></i>
+                </button>
+                <div class="conn-menu hidden absolute right-0 top-11 z-20 w-44 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_12px_40px_rgb(23_25_28_/_10%)] py-1">
+                  <button type="button" data-edit-provider="Snowflake" data-edit-name="Product analytics" class="edit-conn-btn w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-light-surface-container-low text-light-on-surface">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Edit connection</span>
+                  </button>
+                  <button type="button" class="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-error-surface text-error">
+                    <i data-lucide="unplug" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Disconnect</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Connection 3: Billing warehouse (BigQuery) -->
+            <article class="bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg shadow-[0_1px_3px_rgb(23_25_28_/_5%)] flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <span class="w-11 h-11 rounded-md bg-lilac/70 inline-flex items-center justify-center text-light-on-surface shrink-0" aria-hidden="true">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                    <circle cx="11" cy="11" r="6"></circle>
+                    <path d="M16 16l4 4" stroke-linecap="round"></path>
+                    <path d="M9 12V9m2 3V8m2 4v-2" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+                <div>
+                  <div class="flex items-center gap-gutter-sm mb-0.5">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Billing warehouse</h3>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant">
+                      <span class="w-1.5 h-1.5 rounded-full bg-light-outline" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Disconnected</span>
+                    </span>
+                  </div>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">
+                    BigQuery · 12 tables
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-sm relative">
+                <button type="button" class="test-conn-btn inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="activity" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Test connection</span>
+                </button>
+                <a href="#" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="git-branch" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Explore schema</span>
+                </a>
+                <button type="button" aria-label="Connection actions for Billing warehouse" class="conn-menu-btn inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                  <i data-lucide="more-horizontal" class="w-4 h-4" aria-hidden="true"></i>
+                </button>
+                <div class="conn-menu hidden absolute right-0 top-11 z-20 w-44 bg-light-surface-container border border-light-outline-variant rounded-md shadow-[0_12px_40px_rgb(23_25_28_/_10%)] py-1">
+                  <button type="button" data-edit-provider="BigQuery" data-edit-name="Billing warehouse" class="edit-conn-btn w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-light-surface-container-low text-light-on-surface">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5 text-light-on-surface-variant" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Edit connection</span>
+                  </button>
+                  <button type="button" class="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-error-surface text-error">
+                    <i data-lucide="unplug" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Disconnect</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+          </div>
+        </section>
+
+        <!-- SECTION 2: CONNECT A NEW SOURCE -->
+        <section aria-labelledby="providers-heading" class="flex flex-col gap-gutter-md">
+          <div class="flex flex-wrap items-baseline justify-between gap-gutter-sm">
+            <h2 id="providers-heading" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">
+              Connect a new source
+            </h2>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">
+              Illustrative providers · Verified against backend
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
+
+            <!-- PostgreSQL -->
+            <article class="h-full bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded bg-powder-blue/60 inline-flex items-center justify-center text-info shrink-0" aria-hidden="true">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                      <ellipse cx="12" cy="6" rx="7" ry="3"></ellipse>
+                      <path d="M5 6v12c0 1.66 3.13 3 7 3s7-1.34 7-3V6"></path>
+                    </svg>
+                  </span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">PostgreSQL</h3>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Connect relational schemas, views, and operational Postgres databases.
+                </p>
+              </div>
+              <button type="button" data-provider="PostgreSQL" data-port="5432" class="connect-provider-btn w-fit inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+              </button>
+            </article>
+
+            <!-- MySQL -->
+            <article class="h-full bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded bg-peach/65 inline-flex items-center justify-center text-chart-2 shrink-0" aria-hidden="true">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                      <path d="M4 16c3-7 8-10 14-8-2 3-1 6 2 8-4 1-7-1-9-3-2 2-4 3-7 3z" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                  </span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">MySQL</h3>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Query production replicas and transactional MySQL instances safely.
+                </p>
+              </div>
+              <button type="button" data-provider="MySQL" data-port="3306" class="connect-provider-btn w-fit inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+              </button>
+            </article>
+
+            <!-- Snowflake -->
+            <article class="h-full bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded bg-powder-blue/60 inline-flex items-center justify-center text-info shrink-0" aria-hidden="true">
+                    <i data-lucide="snowflake" class="w-4 h-4"></i>
+                  </span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Snowflake</h3>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Explore cloud data warehouses with role-scoped virtual warehouses.
+                </p>
+              </div>
+              <button type="button" data-provider="Snowflake" data-port="443" class="connect-provider-btn w-fit inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+              </button>
+            </article>
+
+            <!-- BigQuery -->
+            <article class="h-full bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded bg-lilac/70 inline-flex items-center justify-center text-light-on-surface shrink-0" aria-hidden="true">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                      <circle cx="11" cy="11" r="6"></circle>
+                      <path d="M16 16l4 4" stroke-linecap="round"></path>
+                    </svg>
+                  </span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">BigQuery</h3>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Analyze datasets across Google Cloud projects with standard SQL.
+                </p>
+              </div>
+              <button type="button" data-provider="BigQuery" data-port="443" class="connect-provider-btn w-fit inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+              </button>
+            </article>
+
+            <!-- Databricks -->
+            <article class="h-full bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded bg-peach/65 inline-flex items-center justify-center text-chart-2 shrink-0" aria-hidden="true">
+                    <i data-lucide="layers" class="w-4 h-4"></i>
+                  </span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Databricks</h3>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Query Unity Catalog tables and SQL warehouses directly.
+                </p>
+              </div>
+              <button type="button" data-provider="Databricks" data-port="443" class="connect-provider-btn w-fit inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+              </button>
+            </article>
+
+            <!-- SQLite -->
+            <article class="h-full bg-light-surface-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded bg-sage/65 inline-flex items-center justify-center text-success shrink-0" aria-hidden="true">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                  </span>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">SQLite</h3>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                  Attach local or embedded SQLite files for rapid exploration.
+                </p>
+              </div>
+              <button type="button" data-provider="SQLite" data-port class="connect-provider-btn w-fit inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+              </button>
+            </article>
+
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- CONNECTION DIALOG MODAL -->
+  <div id="connection-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-ink/35 p-gutter-md">
+    <div class="w-full max-w-lg bg-light-surface-container border border-light-outline-variant rounded-lg shadow-[0_12px_40px_rgb(23_25_28_/_10%)] overflow-hidden">
+
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface">
+        <div>
+          <h2 id="modal-title" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Connect PostgreSQL</h2>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Credentials are stored securely on the backend.</p>
+        </div>
+        <button type="button" id="close-modal-btn" aria-label="Close dialog" class="w-8 h-8 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <form id="connection-form" class="p-gutter-lg flex flex-col gap-gutter-md">
+
+        <!-- Connection State Preview Switcher (Default / Loading / Success / Error) -->
+        <div id="conn-feedback-banner" class="hidden rounded p-3 flex items-center gap-2.5 border">
+          <i id="conn-feedback-icon" data-lucide="check-circle-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span id="conn-feedback-text" data-design-text-token="label-md" class="font-label text-label-md"></span>
+        </div>
+
+        <label class="flex flex-col gap-1.5">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Connection name</span>
+          <input id="field-conn-name" type="text" value="Sales database" placeholder="e.g. Sales database" class="h-10 px-3 rounded bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface focus:border-focus focus:ring-1 focus:ring-focus">
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-gutter-md">
+          <label class="sm:col-span-3 flex flex-col gap-1.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Host</span>
+            <input id="field-host" type="text" placeholder="db.company.internal" class="h-10 px-3 rounded bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface focus:border-focus focus:ring-1 focus:ring-focus">
+          </label>
+          <label class="sm:col-span-1 flex flex-col gap-1.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Port</span>
+            <input id="field-port" type="text" value="5432" inputmode="numeric" class="h-10 px-3 rounded bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface tabular-nums focus:border-focus focus:ring-1 focus:ring-focus">
+          </label>
+        </div>
+
+        <label class="flex flex-col gap-1.5">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Database name</span>
+          <input id="field-db" type="text" placeholder="production_sales" class="h-10 px-3 rounded bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface focus:border-focus focus:ring-1 focus:ring-focus">
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+          <label class="flex flex-col gap-1.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Username</span>
+            <input id="field-user" type="text" placeholder="analytics_ro" class="h-10 px-3 rounded bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface focus:border-focus focus:ring-1 focus:ring-focus">
+          </label>
+
+          <label class="flex flex-col gap-1.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Password</span>
+            <div class="relative flex items-center">
+              <input id="field-password" type="password" placeholder="••••••••••••" class="w-full h-10 pl-3 pr-10 rounded bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface focus:border-focus focus:ring-1 focus:ring-focus">
+              <button type="button" id="toggle-pw-btn" aria-label="Show password" class="absolute right-2 w-7 h-7 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface">
+                <i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked class="rounded border-border-control text-light-primary focus:ring-focus">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Require SSL / TLS</span>
+          </label>
+
+          <div class="flex items-center gap-1.5">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">State:</span>
+            <button type="button" data-demo-state="loading" class="state-preview-btn px-2 py-0.5 rounded bg-light-surface-container-low text-label-sm hover:bg-light-outline-variant">Loading</button>
+            <button type="button" data-demo-state="success" class="state-preview-btn px-2 py-0.5 rounded bg-light-surface-container-low text-label-sm hover:bg-light-outline-variant">Success</button>
+            <button type="button" data-demo-state="error" class="state-preview-btn px-2 py-0.5 rounded bg-light-surface-container-low text-label-sm hover:bg-light-outline-variant">Error</button>
+          </div>
+        </div>
+
+        <!-- Modal Footer Actions -->
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant">
+          <button type="button" id="modal-test-btn" class="inline-flex items-center gap-1.5 h-10 px-4 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Test connection</span>
+          </button>
+
+          <!-- COMPONENT: button-primary -->
+          <button type="submit" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm h-10 px-5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-hover active:bg-light-primary-active transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Connect database</span>
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var modal = document.getElementById('connection-modal');
+      var modalTitle = document.getElementById('modal-title');
+      var fieldName = document.getElementById('field-conn-name');
+      var fieldPort = document.getElementById('field-port');
+      var banner = document.getElementById('conn-feedback-banner');
+      var bannerText = document.getElementById('conn-feedback-text');
+
+      function openModal(provider, port, existingName) {
+        if (modalTitle) modalTitle.textContent = existingName ? ('Edit ' + provider + ' connection') : ('Connect ' + (provider || 'database'));
+        if (fieldName) fieldName.value = existingName || '';
+        if (fieldPort && port !== undefined) fieldPort.value = port;
+        if (banner) banner.classList.add('hidden');
+        if (modal) modal.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        if (modal) modal.classList.add('hidden');
+      }
+
+      function showState(state) {
+        if (!banner || !bannerText) return;
+        banner.className = 'rounded p-3 flex items-center gap-2.5 border';
+        if (state === 'loading') {
+          banner.classList.add('bg-info-surface', 'border-info/30', 'text-info');
+          bannerText.textContent = 'Testing connection and verifying schema access…';
+        } else if (state === 'success') {
+          banner.classList.add('bg-success-surface', 'border-success/30', 'text-success');
+          bannerText.textContent = 'Connection verified · 18 tables discovered';
+        } else if (state === 'error') {
+          banner.classList.add('bg-error-surface', 'border-error/30', 'text-error');
+          bannerText.textContent = 'Unable to connect: check host, port, or credentials.';
+        }
+      }
+
+      var openBtn = document.getElementById('open-add-source-btn');
+      if (openBtn) openBtn.addEventListener('click', function () { openModal('PostgreSQL', '5432', ''); });
+
+      var closeBtn = document.getElementById('close-modal-btn');
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+
+      document.querySelectorAll('.connect-provider-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openModal(btn.getAttribute('data-provider'), btn.getAttribute('data-port'), '');
+        });
+      });
+
+      document.querySelectorAll('.edit-conn-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openModal(btn.getAttribute('data-edit-provider'), '5432', btn.getAttribute('data-edit-name'));
+        });
+      });
+
+      document.querySelectorAll('.conn-menu-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var menu = btn.parentElement.querySelector('.conn-menu');
+          document.querySelectorAll('.conn-menu').forEach(function (m) {
+            if (m !== menu) m.classList.add('hidden');
+          });
+          if (menu) menu.classList.toggle('hidden');
+        });
+      });
+
+      document.addEventListener('click', function () {
+        document.querySelectorAll('.conn-menu').forEach(function (m) { m.classList.add('hidden'); });
+      });
+
+      var pwBtn = document.getElementById('toggle-pw-btn');
+      var pwField = document.getElementById('field-password');
+      if (pwBtn && pwField) {
+        pwBtn.addEventListener('click', function () {
+          var isPw = pwField.type === 'password';
+          pwField.type = isPw ? 'text' : 'password';
+          pwBtn.setAttribute('aria-label', isPw ? 'Hide password' : 'Show password');
+        });
+      }
+
+      document.querySelectorAll('.state-preview-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          showState(btn.getAttribute('data-demo-state'));
+        });
+      });
+
+      var modalTestBtn = document.getElementById('modal-test-btn');
+      if (modalTestBtn) {
+        modalTestBtn.addEventListener('click', function () {
+          showState('loading');
+          setTimeout(function () { showState('success'); }, 600);
+        });
+      }
+
+      document.querySelectorAll('.test-conn-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var label = btn.querySelector('span');
+          if (!label) return;
+          label.textContent = 'Testing…';
+          setTimeout(function () { label.textContent = 'Verified'; }, 600);
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

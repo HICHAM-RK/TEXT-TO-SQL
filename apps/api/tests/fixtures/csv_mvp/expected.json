@@ -1,0 +1,6 @@
+{
+  "single": {"North": 37.0, "South": 6.5, "West": 9.5},
+  "related": {"North": 21.0, "South": 18.0},
+  "related_lines": 4,
+  "unmatched_customers": 1
+}

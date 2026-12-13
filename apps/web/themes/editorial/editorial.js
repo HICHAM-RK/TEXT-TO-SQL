@@ -32,13 +32,13 @@ export const editorialTheme = {
     "--font-size-4xl": "2.1875rem",
     "--font-size-5xl": "2.625rem",
     "--text-heading-1-size": "28px",
-    "--text-heading-1-weight": "var(--font-weight-semibold)",
+    "--text-heading-1-weight": "var(--font-weight-medium)",
     "--text-heading-1-leading": "1.3333",
     "--text-heading-2-size": "var(--font-size-xl)",
-    "--text-heading-2-weight": "var(--font-weight-semibold)",
+    "--text-heading-2-weight": "var(--font-weight-medium)",
     "--text-heading-2-leading": "1.4",
     "--text-heading-3-size": "var(--font-size-lg)",
-    "--text-heading-3-weight": "var(--font-weight-bold)",
+    "--text-heading-3-weight": "var(--font-weight-medium)",
     "--text-heading-3-leading": "1.4118",
     "--text-heading-4-size": "var(--font-size-base)",
     "--text-heading-4-weight": "var(--font-weight-bold)",
@@ -66,13 +66,13 @@ export const editorialTheme = {
     "--text-supporting-leading": "1.6667",
     "--text-display-1-size": "clamp(48px, 7vw, 96px)",
     "--text-display-1-weight": "var(--font-weight-normal)",
-    "--text-display-1-leading": "1.05",
+    "--text-display-1-leading": "1.02",
     "--text-display-2-size": "clamp(32px, 4vw, 56px)",
     "--text-display-2-weight": "var(--font-weight-normal)",
-    "--text-display-2-leading": "1.15",
-    "--text-display-3-size": "clamp(32px, 3vw, 48px)",
+    "--text-display-2-leading": "1.1",
+    "--text-display-3-size": "clamp(32px, 4vw, 56px)",
     "--text-display-3-weight": "var(--font-weight-normal)",
-    "--text-display-3-leading": "1.3793",
+    "--text-display-3-leading": "1.1",
     "--duration-fast-min": "95ms",
     "--duration-fast": "125ms",
     "--duration-fast-max": "165ms",
@@ -93,7 +93,7 @@ export const editorialTheme = {
     "--_astryx-pre-tempo-duration-slow-max": "935ms",
     "--_astryx-motion-tempo": "1",
     "--font-family-body": "Geist, Arial, sans-serif",
-    "--font-family-heading": "Geist, Arial, sans-serif",
+    "--font-family-heading": "Newsreader, Georgia, serif",
     "--font-family-code": "\"Geist Mono\", monospace",
     "--color-syntax-keyword": "light-dark(#6b187c, #efa8ff)",
     "--color-syntax-string": "light-dark(#0b5615, #a4d6a3)",
@@ -126,7 +126,7 @@ export const editorialTheme = {
     "--color-overlay-hover": "light-dark(#0000000D, #ffffff0D)",
     "--color-overlay-pressed": "light-dark(#0000001A, #ffffff1A)",
     "--color-text-primary": "#17191C",
-    "--color-text-secondary": "#62656B",
+    "--color-text-secondary": "#5F6268",
     "--color-text-disabled": "light-dark(#919191, #525252)",
     "--color-text-accent": "#17191C",
     "--color-on-dark": "#ffffff",
@@ -148,7 +148,7 @@ export const editorialTheme = {
     "--color-on-error-muted": "#B64242",
     "--color-icon-accent": "#17191C",
     "--color-icon-primary": "#17191C",
-    "--color-icon-secondary": "#62656B",
+    "--color-icon-secondary": "#5F6268",
     "--color-icon-disabled": "light-dark(#919191, #525252)",
     "--color-success": "#28784F",
     "--color-warning": "#956017",
@@ -222,10 +222,34 @@ export const editorialTheme = {
     "--editorial-display": "Newsreader, Georgia, serif",
     "--editorial-content": "720px",
     "--editorial-container": "1280px",
-    "--editorial-rail": "360px",
+    "--editorial-rail": "320px",
+    "--workspace-content": "1040px",
+    "--workspace-composer": "760px",
+    "--workspace-source": "960px",
     "--editorial-peach": "#FBE1D1",
     "--editorial-blue": "#D3E3FC",
     "--editorial-sage": "#DCEBDD",
+    "--editorial-lilac": "#E9E2F4",
+    "--editorial-warm": "#FFF8F3",
+    "--editorial-shadow": "0 4px 16px rgb(23 25 28 / 7%)",
+    "--landing-content": "1280px",
+    "--landing-copy": "760px",
+    "--landing-float-card": "184px",
+    "--landing-preview": "640px",
+    "--landing-sidebar": "160px",
+    "--landing-demo-copy": "280px",
+    "--landing-trust-copy": "240px",
+    "--landing-trust-controls": "240px",
+    "--landing-trust-code": "360px",
+    "--landing-capability-height": "320px",
+    "--landing-icon-surface": "40px",
+    "--landing-chart": "76px",
+    "--landing-bar-1": "24px",
+    "--landing-bar-2": "32px",
+    "--landing-bar-3": "40px",
+    "--landing-bar-4": "48px",
+    "--landing-bar-5": "57px",
+    "--landing-bar-6": "66px",
     "--editorial-gradient": "radial-gradient(ellipse at 15% 15%, #D3E3FC 0%, transparent 55%), radial-gradient(ellipse at 85% 60%, #FBE1D1 0%, transparent 55%), #FAFAF8"
   },
   __localTokenOwners: {
@@ -234,9 +258,33 @@ export const editorialTheme = {
     "--editorial-content": "editorial",
     "--editorial-container": "editorial",
     "--editorial-rail": "editorial",
+    "--workspace-content": "editorial",
+    "--workspace-composer": "editorial",
+    "--workspace-source": "editorial",
     "--editorial-peach": "editorial",
     "--editorial-blue": "editorial",
     "--editorial-sage": "editorial",
+    "--editorial-lilac": "editorial",
+    "--editorial-warm": "editorial",
+    "--editorial-shadow": "editorial",
+    "--landing-content": "editorial",
+    "--landing-copy": "editorial",
+    "--landing-float-card": "editorial",
+    "--landing-preview": "editorial",
+    "--landing-sidebar": "editorial",
+    "--landing-demo-copy": "editorial",
+    "--landing-trust-copy": "editorial",
+    "--landing-trust-controls": "editorial",
+    "--landing-trust-code": "editorial",
+    "--landing-capability-height": "editorial",
+    "--landing-icon-surface": "editorial",
+    "--landing-chart": "editorial",
+    "--landing-bar-1": "editorial",
+    "--landing-bar-2": "editorial",
+    "--landing-bar-3": "editorial",
+    "--landing-bar-4": "editorial",
+    "--landing-bar-5": "editorial",
+    "--landing-bar-6": "editorial",
     "--editorial-gradient": "editorial"
   },
   __localTokenLineage: ["neutral","editorial-settings","editorial"],
@@ -354,7 +402,10 @@ export const editorialTheme = {
     },
     "file-input": {
       "mode:dropzone": {
-        "--color-text-secondary": "light-dark(#474747, #c6c6c6)"
+        "--color-text-secondary": "light-dark(#474747, #c6c6c6)",
+        "backgroundColor": "var(--editorial-blue)",
+        "borderColor": "var(--color-border-emphasized)",
+        "borderRadius": "var(--radius-container)"
       }
     },
     "citation": {
@@ -366,6 +417,24 @@ export const editorialTheme = {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
         "color": "var(--color-on-error-muted)"
+      },
+      "base": {
+        "borderRadius": "var(--radius-full)",
+        "fontWeight": "var(--font-weight-semibold)",
+        "transition": "transform var(--duration-fast), box-shadow var(--duration-fast), background-color var(--duration-fast)"
+      },
+      "variant:primary": {
+        "backgroundColor": "var(--color-accent)",
+        "color": "var(--color-on-accent)",
+        "boxShadow": "none"
+      },
+      "variant:secondary": {
+        "backgroundColor": "var(--color-background-surface)",
+        "borderColor": "var(--color-border)",
+        "boxShadow": "none"
+      },
+      "variant:ghost": {
+        "borderRadius": "var(--radius-full)"
       }
     },
     "badge": {
@@ -416,7 +485,9 @@ export const editorialTheme = {
     },
     "segmented-control": {
       "base": {
-        "padding": "var(--spacing-1)"
+        "padding": "var(--spacing-1)",
+        "backgroundColor": "var(--color-background-muted)",
+        "borderRadius": "var(--radius-full)"
       }
     },
     "segmented-control-item": {
@@ -433,7 +504,9 @@ export const editorialTheme = {
         "height": "calc(var(--size-element-lg) - 8px)"
       },
       "selected": {
-        "boxShadow": "none"
+        "boxShadow": "none",
+        "backgroundColor": "var(--color-background-surface)",
+        "borderRadius": "var(--radius-full)"
       }
     },
     "switch": {
@@ -448,12 +521,16 @@ export const editorialTheme = {
     },
     "card": {
       "base": {
-        "padding": "var(--spacing-3)"
+        "padding": "var(--spacing-4)",
+        "backgroundColor": "var(--color-background-card)",
+        "border": "1px solid var(--color-border)",
+        "borderRadius": "var(--radius-container)",
+        "boxShadow": "none"
       }
     },
     "section": {
       "base": {
-        "padding": "var(--spacing-3)"
+        "padding": "var(--spacing-4)"
       },
       "variant:atmosphere": {
         "background": "var(--editorial-gradient)"
@@ -463,6 +540,127 @@ export const editorialTheme = {
       },
       "variant:sage": {
         "backgroundColor": "var(--editorial-sage)"
+      },
+      "variant:blue": {
+        "backgroundColor": "var(--editorial-blue)"
+      },
+      "variant:lilac": {
+        "backgroundColor": "var(--editorial-lilac)"
+      },
+      "variant:warm": {
+        "backgroundColor": "var(--editorial-warm)"
+      }
+    },
+    "app-shell": {
+      "base": {
+        "backgroundColor": "var(--color-background-body)"
+      }
+    },
+    "app-shell-header": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)",
+        "borderBottom": "1px solid var(--color-border)"
+      }
+    },
+    "app-shell-sidenav": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)",
+        "borderRight": "1px solid var(--color-border)"
+      }
+    },
+    "top-nav": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)"
+      }
+    },
+    "top-nav-heading": {
+      "base": {
+        "fontWeight": "var(--font-weight-semibold)"
+      }
+    },
+    "side-nav": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)"
+      }
+    },
+    "side-nav-heading": {
+      "base": {
+        "borderBottom": "1px solid var(--color-border)"
+      }
+    },
+    "side-nav-item": {
+      "base": {
+        "borderRadius": "var(--radius-element)",
+        "transition": "background-color var(--duration-fast), transform var(--duration-fast)"
+      },
+      "selected": {
+        "backgroundColor": "var(--editorial-blue)",
+        "color": "var(--color-text-primary)"
+      }
+    },
+    "chat-composer": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)",
+        "border": "1px solid var(--color-border)",
+        "borderRadius": "var(--radius-page)",
+        "boxShadow": "var(--editorial-shadow)"
+      }
+    },
+    "chat-send-button": {
+      "base": {
+        "backgroundColor": "var(--color-accent)",
+        "color": "var(--color-on-accent)",
+        "borderRadius": "var(--radius-full)"
+      }
+    },
+    "banner-frame": {
+      "base": {
+        "border": "1px solid var(--color-border)",
+        "borderRadius": "var(--radius-container)",
+        "boxShadow": "none"
+      }
+    },
+    "code-block": {
+      "base": {
+        "backgroundColor": "var(--color-background-muted)",
+        "border": "1px solid var(--color-border)",
+        "borderRadius": "var(--radius-container)"
+      }
+    },
+    "code-block-header": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)",
+        "borderBottom": "1px solid var(--color-border)"
+      }
+    },
+    "table-scroll-wrapper": {
+      "base": {
+        "border": "1px solid var(--color-border)",
+        "borderRadius": "var(--radius-container)"
+      }
+    },
+    "table-header": {
+      "base": {
+        "backgroundColor": "var(--editorial-blue)"
+      }
+    },
+    "table-header-cell": {
+      "base": {
+        "fontWeight": "var(--font-weight-semibold)"
+      }
+    },
+    "token": {
+      "base": {
+        "backgroundColor": "var(--color-background-muted)",
+        "borderRadius": "var(--radius-full)"
+      }
+    },
+    "stepper-frame": {
+      "base": {
+        "backgroundColor": "var(--color-background-surface)",
+        "border": "1px solid var(--color-border)",
+        "borderRadius": "var(--radius-container)",
+        "padding": "var(--spacing-3)"
       }
     }
   },
@@ -521,12 +719,13 @@ export const editorialTheme = {
         "url": "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap"
       },
       "heading": {
-        "family": "Geist",
-        "fallbacks": "Arial, sans-serif",
+        "family": "Newsreader",
+        "fallbacks": "Georgia, serif",
         "weights": {
           "3": "bold",
           "4": "bold"
-        }
+        },
+        "url": "https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;1,400&display=swap"
       },
       "code": {
         "family": "Geist Mono",

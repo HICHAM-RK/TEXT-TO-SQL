@@ -126,3 +126,18 @@ Feedback captures the user judgment and optional corrected meaning/SQL. A correc
 - A user edits `SELECT` to `DELETE`: the old approval is invalidated and the new candidate is rejected before any database call.
 - The source schema changes after validation: version mismatch invalidates approval and requires a new catalog, plan, and validation.
 - A query times out: the approval is consumed, the execution is recorded as failed, and retry requires a new approval.
+
+## SQL Studio sessions
+
+A Studio tab belongs to one active workspace, source and catalog version. Import copies a candidate
+with its origin session and question. Each explicit validation starts an independent reviewed
+session. The original analysis keeps its approval state. An edit immediately detaches the tab
+from the validated candidate and its results. Run requires approval of the current fingerprint.
+
+History is a workspace-scoped view of reviewed sessions. List visibility is independent
+of the session state machine. Historical runs and their approvals remain distinct from
+freshly validated candidates. The display date records the latest session transition.
+
+## Saved insight
+
+A saved insight identifies an original successful session, exact SQL, fingerprint, candidate revision and catalog, semantic and policy versions. Its latest run carries a separate revision, source-bound session, schema, count, truncation flag and execution duration. Rename and refresh advance the artifact version. Hiding a history entry leaves the independently owned artifact accessible.

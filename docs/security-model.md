@@ -78,6 +78,16 @@ String matching alone is never the safety boundary. Database permissions remain 
 - The source session is read-only and applies statement timeout and result limits independently of SQL text.
 - Cancellation is attempted when the client disconnects or the timeout expires.
 
+### CSV table samples
+
+Catalog reads expose structural metadata. The separate preview command matches a single exact
+catalog relation, quotes identifiers, excludes fields marked sensitive, projects at most four
+columns and limits the query to three rows. CSV ingestion currently initializes an empty
+sensitivity set. The user reviews the displayed projection before granting one execution.
+The server rejects SQL revisions for these fixed previews. The normal validation, workspace,
+execution, audit and process-scoped result controls apply. Rows stay out of model context,
+retrieval, application logs and durable session snapshots.
+
 ## Output and browser safety
 
 - Render questions, metadata, SQL, errors, and result cells as text; never as executable HTML.
@@ -165,3 +175,36 @@ idempotent application migration, covering existing volumes as well as fresh boo
 ## Security verification
 
 Release testing includes malicious write requests, stacked statements, comments/encoding tricks, dangerous functions, unknown objects, Cartesian joins, prompt injection in every evidence source, oversized/malformed files, path traversal, workspace isolation, schema drift, approval replay, log redaction, and formula-injection exports.
+
+### Manual SQL and assistant proposals
+
+Studio accepts one catalog-bound DuckDB SELECT. The manual planner resolves columns
+and declared equality joins, then delegates to the existing policy validator. Approval
+belongs to the validated revision. The DuckDB connection allows the active collection's
+file paths, disables external access and locks its configuration. The execution adapter
+applies a timeout and row cap independently of any LIMIT in the user's SQL. Each CSV connection also has a configurable memory limit (256 MB by default), one worker thread, and no disk spill. Staged previews expose at most five data records, twelve visible columns and 160 characters per cell. They exclude fields marked sensitive. Preview rows are separate from catalog metadata and model inputs.
+
+Local suggestions stay within the application. Users who select Bedrock submit their
+prompt, draft SQL and eligible schema names. Returned rows are excluded from the model
+request. The assistant has no approval or execution tool.
+
+History operations scope session reads and visibility changes to one workspace.
+Removing a history entry retains the audit, command and approval records. Local
+development has no user authentication; workspace IDs are not an authentication
+boundary for an untrusted multi-user deployment. Before a historical query is reopened,
+the server compares each managed file with its stored digest and verifies the live catalog.
+Search terms are sent in the request body so SQL fragments stay out of request URLs.
+
+## Saved chart and export boundaries
+
+The default record contains the reviewed SQL and execution metadata. An explicit per-save choice can retain up to ten chart labels and numeric values. These values belong to the workspace and may be sensitive. They stay out of prompts and ordinary telemetry. Full result pages and CSV exports require the exact successful execution revision and a live bounded result buffer. A source change prevents a refresh. Refresh requires fresh validation and one-run approval. Local mode uses the existing workspace boundary and has no end-user authentication.
+
+### Settings visibility
+
+The read-only settings response includes the configured row, timeout and upload limits, the metadata storage mode and whether the SQL Studio model is configured. It excludes credentials, connection strings, model identifiers and filesystem paths. Workspace preferences cannot change validation, approval or execution policy.
+
+### Local AI provider credentials
+
+AI Providers settings are limited to a loopback installation. The server rejects provider operations in production and rejects browser origins outside its loopback allowlist. Run the local API directly on loopback. Keep it off reverse proxies and shared hosts. Dialog credentials reside in API process memory and are discarded on restart. A local operator may separately configure an initial provider via environment variables. Provider information returned by the API excludes credentials. Configuration validation uses a generic error to prevent reflecting malformed secrets.
+
+Inference contacts the explicitly selected provider's official endpoint, or a loopback Ollama endpoint. HTTP proxies from environment variables are disabled for these calls. The transport validates typed output locally. It retries only connection establishment and uses one overall deadline. SQL suggestions still require deterministic validation and explicit execution approval.

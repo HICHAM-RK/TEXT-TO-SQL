@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from text_to_sql_api.application.contracts import StoredCsvFile
+from text_to_sql_api.application.contracts import RelationshipEvidence, StoredCsvFile
 from text_to_sql_api.application.csv_sources import (
     CsvRelationshipProposal,
     CsvSourceFile,
@@ -70,6 +70,9 @@ class _CatalogPayload(_Payload):
 
 
 class _UploadPayload(_Payload):
+    row_count: int | None = Field(default=None, ge=0)
+    delimiter: str | None = None
+    input_encoding: str = "utf-8"
     upload_id: str
     workspace_id: str
     original_name: str
@@ -78,6 +81,7 @@ class _UploadPayload(_Payload):
 
 
 class _FilePayload(_Payload):
+    original_upload_id: str | None = None
     relation_name: str
     upload: _UploadPayload
 
@@ -88,9 +92,12 @@ class _ProposalPayload(_Payload):
     left_field: str
     right_relation: str
     right_field: str
+    evidence: RelationshipEvidence | None = None
+    manual: bool = False
 
 
 class _SnapshotPayload(_Payload):
+    legacy_inference: bool = True
     schema_version: int
     source: _SourcePayload
     catalog: _CatalogPayload
@@ -103,6 +110,7 @@ def encode_csv_source_snapshot(snapshot: CsvSourceSnapshot) -> dict[str, Any]:
 
     payload = _SnapshotPayload(
         schema_version=1,
+        legacy_inference=snapshot.legacy_inference,
         source=_SourcePayload(
             source_id=snapshot.source.source_id,
             workspace_id=snapshot.source.workspace_id,
@@ -145,12 +153,16 @@ def encode_csv_source_snapshot(snapshot: CsvSourceSnapshot) -> dict[str, Any]:
         files=[
             _FilePayload(
                 relation_name=source_file.relation_name,
+                original_upload_id=source_file.original_upload_id,
                 upload=_UploadPayload(
                     upload_id=source_file.upload.upload_id,
                     workspace_id=source_file.upload.workspace_id,
                     original_name=source_file.upload.original_name,
                     size_bytes=source_file.upload.size_bytes,
                     sha256_hex=source_file.upload.sha256_hex,
+                    row_count=source_file.upload.row_count,
+                    delimiter=source_file.upload.delimiter,
+                    input_encoding=source_file.upload.input_encoding,
                 ),
             )
             for source_file in snapshot.files
@@ -162,6 +174,8 @@ def encode_csv_source_snapshot(snapshot: CsvSourceSnapshot) -> dict[str, Any]:
                 left_field=proposal.left_field,
                 right_relation=proposal.right_relation,
                 right_field=proposal.right_field,
+                evidence=proposal.evidence,
+                manual=proposal.manual,
             )
             for proposal in snapshot.relationship_proposals
         ],
@@ -222,6 +236,7 @@ def decode_csv_source_snapshot(
         files = tuple(
             CsvSourceFile(
                 relation_name=source_file.relation_name,
+                original_upload_id=source_file.original_upload_id,
                 upload=StoredCsvFile(
                     upload_id=source_file.upload.upload_id,
                     workspace_id=source_file.upload.workspace_id,
@@ -232,12 +247,17 @@ def decode_csv_source_snapshot(
                     ),
                     size_bytes=source_file.upload.size_bytes,
                     sha256_hex=source_file.upload.sha256_hex,
+                    row_count=source_file.upload.row_count,
+                    delimiter=source_file.upload.delimiter,
+                    input_encoding=source_file.upload.input_encoding,
                 ),
             )
             for source_file in stored.files
         )
         proposals = tuple(
-            CsvRelationshipProposal(**proposal.model_dump())
+            CsvRelationshipProposal(
+                **proposal.model_dump(exclude={"evidence"}), evidence=proposal.evidence
+            )
             for proposal in stored.relationship_proposals
         )
         snapshot = CsvSourceSnapshot(
@@ -245,6 +265,7 @@ def decode_csv_source_snapshot(
             catalog=catalog,
             files=files,
             relationship_proposals=proposals,
+            legacy_inference=stored.legacy_inference,
         )
         _verify_snapshot(snapshot)
         return snapshot

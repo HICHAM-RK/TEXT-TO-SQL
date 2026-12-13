@@ -16,7 +16,18 @@ import type {StepStatus} from '@astryxdesign/core/Stepper';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 
-import {LockClosedIcon, ShieldCheckIcon} from '@heroicons/react/24/outline';
+import {
+  Cog6ToothIcon,
+  BookmarkIcon,
+  CodeBracketIcon,
+  ClockIcon,
+  TableCellsIcon,
+  CircleStackIcon,
+  HomeIcon,
+  LockClosedIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+} from '@heroicons/react/24/outline';
 
 export type WorkspaceView = 'conversation' | 'review';
 
@@ -25,30 +36,45 @@ export function ProductNav({route}: {route: string}) {
     <SideNav
       header={
         <SideNavHeading
-          heading="QueryProof"
-          superheading="Text-to-SQL workbench"
-          subheading="Local CSV workspace"
+          heading="Text-to-SQL"
+          superheading="QueryProof"
+          subheading="Trust-first workspace"
           icon={<Icon icon={ShieldCheckIcon} size="md" />}
         />
       }
       collapsible={{defaultIsCollapsed: false}}
       footer={
-        <Section variant="muted" padding={3}>
+        <Section variant="transparent" padding={3} dividers={['top']}>
           <VStack gap={1}>
             <HStack gap={2} vAlign="center">
               <Icon icon={LockClosedIcon} size="sm" color="success" />
-              <Text type="label" weight="semibold">Read-only gateway</Text>
+              <Text type="supporting" weight="semibold">Read-only execution</Text>
             </HStack>
-            <Text type="supporting" color="secondary">DuckDB · 10s timeout</Text>
+            <Text type="supporting" color="secondary">DuckDB · Bounded execution</Text>
           </VStack>
         </Section>
       }>
       <SideNavSection title="Workspace">
-        <SideNavItem label="Analysis" href="#ask" isSelected={route !== '#sources'} />
-        <SideNavItem label="Data source" href="#sources" isSelected={route === '#sources'} />
+        <SideNavItem
+          label="New analysis"
+          href="#ask"
+          icon={SparklesIcon}
+          isSelected={route !== '#sources'}
+        />
+        <SideNavItem
+          label="Data source"
+          href="#sources"
+          icon={CircleStackIcon}
+          isSelected={route === '#sources'}
+        />
+        <SideNavItem label="Schema explorer" href="#schema" icon={TableCellsIcon} />
+        <SideNavItem label="SQL Studio" href="#sql" icon={CodeBracketIcon} />
+        <SideNavItem label="Query history" href="#history" icon={ClockIcon} />
+        <SideNavItem label="Saved insights" href="#insights" icon={BookmarkIcon} />
       </SideNavSection>
       <SideNavSection title="QueryProof">
-        <SideNavItem label="About the product" href="#home" />
+        <SideNavItem label="Settings" href="#settings" icon={Cog6ToothIcon} />
+        <SideNavItem label="Product overview" href="#home" icon={HomeIcon} />
       </SideNavSection>
     </SideNav>
   );
@@ -71,21 +97,25 @@ export function WorkflowSummary({
   hasQuery: boolean;
   candidateRevision: number | null;
 }) {
+  if (!hasQuery) return null;
+
   return (
-    <Section variant="transparent" padding={isCompact ? 3 : 4} dividers={['bottom']}>
+    <Section
+      variant="transparent"
+      padding={3}
+      dividers={['bottom']}>
       <VStack gap={3}>
         <HStack gap={3} vAlign="center" wrap="wrap">
           <StackItem size="fill">
             <VStack gap={0}>
-              <Heading level={1} type={hasQuery ? undefined : 'display-3'}>{hasQuery ? 'Your analysis' : 'What would you like to understand?'}</Heading>
-              <Text color="secondary">
-                Review the evidence and execution bounds before anything runs.
+              <Heading level={1}>Analysis review</Heading>
+              <Text type="supporting" color="secondary">
+                Understand → retrieve → plan → validate → explain → approve → execute
               </Text>
             </VStack>
           </StackItem>
           <HStack gap={2} wrap="wrap">
-            <Token label="CSV" />
-            <Token label="DuckDB" />
+            <Token label="CSV · DuckDB" />
             <Token
               label={
                 candidateRevision == null
@@ -109,7 +139,7 @@ export function WorkflowSummary({
           <Step step={5} label="Await approval" status={activeStep === 5 ? activeStatus : undefined} />
           <Step step={6} label="Execute" status={activeStep === 6 ? activeStatus : undefined} />
         </Stepper>
-        {isCompact && hasQuery && (
+        {isCompact && (
           <SegmentedControl
             label="Workspace panel"
             value={workspaceView}

@@ -169,6 +169,8 @@ Representative commands:
 - `POST /workspaces/{id}/sources/csv`
 - `POST /workspaces/{id}/sources/{source_id}/csv-files`
 - `POST /sources/{id}/catalog/review`
+- `GET /sources/{id}/catalog?workspace_id={workspace_id}`
+- `POST /sources/{id}/catalog/preview`
 - `POST /sources/{id}/deletion`
 - `POST /semantic-definitions/{id}/approve`
 - `POST /query-sessions`
@@ -211,6 +213,16 @@ addition creates a new immutable catalog version and may return structural
 relationship proposals. The catalog-review command activates only the exact
 proposal identifiers the user selected; field-name similarity never activates
 a relationship by itself.
+
+Schema Explorer reads the workspace-owned active catalog under the source mutation lock.
+It introspects DuckDB, compares the structure with the reviewed version, and returns the
+approved snapshot. Unknown or foreign sources return 404. Inactive or unverifiable catalogs
+return 409. Refresh preserves the original review decision.
+
+A preview request supplies a workspace and relation with an idempotency key. The handler
+prepares the fixed reviewed question `Preview up to 3 rows from {relation}` in a separate
+Query Session. The inspector uses the standard approval, execution and paged results routes.
+The analysis composer retains its own session while the user inspects samples.
 
 Complete bounded result rows live only in the process-scoped `ResultStore`. The results endpoint
 returns workspace-scoped windows capped at 200 rows, and CSV export reads the same ephemeral result.
@@ -256,3 +268,80 @@ metrics, or spans.
 4. API and UI cannot bypass application use cases.
 5. Execution is reachable only through the execution gateway.
 6. Tests use the same public interfaces as production; adapter contract tests run against isolated fixtures.
+
+### SQL Studio
+
+The web client fetches the approved catalog before opening the editor. It binds drafts
+to that source in memory. An analysis import carries the SQL, question and original
+session identifier into a new tab. Validation posts the draft and catalog version to
+`POST /sources/{source_id}/studio/validate`. The server resolves the plan from its
+own catalog and submits it to the reviewed-query service. Approval, execution,
+progress, result pages and CSV export use the same commands as AI Analysis.
+
+The assistant endpoint returns an explanation and optional replacement SQL. The default
+provider uses reviewed examples and bounded edits. Selecting Bedrock explicitly routes
+the request through the Strands adapter when a model is configured. Applying a suggestion
+changes the draft and clears its validation. Chart exports use the bounded rows currently
+shown in the Studio results view.
+
+### Query History
+
+The in-memory and PostgreSQL reviewed-session repositories project a workspace’s visible
+sessions without result cells. Both AI Analysis and SQL Studio appear in the same list.
+The API returns filtered summaries with a timestamp and session-ID cursor; it reads
+execution timing from progress events for the returned page. SQL search text travels
+in the POST body. PostgreSQL uses the existing query_sessions table with an additive
+history_hidden flag. Existing installations pick up the column by rerunning the
+idempotent application migration. The process-local adapter loses records on restart.
+
+Details reuse the session and result-page endpoints. Chart previews and result
+observations are reconstructed from available bounded rows. The application does not
+persist chart selections, unrestricted result sets or an assistant conversation
+transcript. Reopening historical SQL verifies the stored upload digest and original
+catalog, then starts Studio with that exact source. Rerunning submits the historical
+SQL as a new manual draft for validation and one-time approval.
+
+## Saved insight persistence
+
+The insights routes use the reviewed-query service for source verification, execution, rows and CSV export. The insight repository stores workspace-scoped records in application metadata. Memory and PostgreSQL implement the same version-checked write contract. Reapply the idempotent application migration to existing PostgreSQL installations before serving these routes. The library search request carries its text in the body.
+
+### Workspace configuration projection
+
+GET /api/v1/settings reads the same process configuration used by execution, SQL Studio, CSV ingestion and application storage. Its response is an explicit allowlist of limits and capability flags. The browser stores only the preferred library layout.
+
+### CSV column and relationship profiles
+
+DuckDB computes column counts and distinct key overlap inside its restricted source connection. Only aggregate counts leave the adapter. Relationship comparison groups each side before joining the two sets of keys and examines at most 50,000 source records per side. The source service excludes sensitive fields, requires matching types, skips pairs without shared keys or without a unique side in the observed records, and bounds automatic comparisons per revision. Manual mappings retain their origin and observed counts. Only mappings explicitly selected in the catalog review can ground a query plan.
+
+### Configurable AI providers
+
+```mermaid
+flowchart LR
+  Settings[AI Providers settings] --> Registry[Local provider registry]
+  Analysis[CSV Analysis] --> Port[ModelProvider]
+  Studio[SQL Studio] --> Port
+  Port --> Registry --> HTTP[HTTPX provider transport]
+  HTTP --> Provider[Selected model API]
+  Provider --> Typed[Typed response validation]
+  Typed --> SQL[Catalog grounding and SQL validation]
+  SQL --> Approval[User approval]
+  Approval --> Execution[Bounded DuckDB execution]
+```
+
+OpenAI, Groq, OpenRouter, Mistral and DeepSeek use their chat-compatible endpoints. Anthropic, Gemini and Ollama use native message payloads. Gemini calls `generateContent` with JSON response mode and validates the result locally. The adapter tracks normalized usage when reported by the provider. The backend treats catalog entries as untrusted evidence. Model suggestions remain separate from execution and use the same deterministic query validator.
+
+Anthropic discovery follows the Models API's `last_id` cursor while additional pages are available. Discovery for Anthropic and Gemini shares one deadline and rejects repeated or malformed cursors, so a failed listing cannot be presented as complete.
+
+Gemini discovery uses the native Models API to list models that advertise `generateContent`. It reads cursor pages within the configured request deadline and sends the key in a header. Discovery cannot establish that a specific model will satisfy the structured output contract. Users can run the connection test to verify that capability before sending application data.
+
+OpenRouter discovery uses its public catalog filtered for text output and response-format support. It sends no API key. Configuration requires a concrete model ID, excludes router aliases and presets, and disables provider fallback on inference calls.
+
+The connection test reports input and output tokens when the provider supplies usage. The test does not activate or save a profile. Its result is cleared when the credential, endpoint or model changes.
+
+For local startup, set `TEXT_TO_SQL_AI_PROVIDER` and `TEXT_TO_SQL_AI_MODEL`. Supply `TEXT_TO_SQL_AI_API_KEY` through the process environment for cloud providers. Ollama uses `TEXT_TO_SQL_AI_OLLAMA_ENDPOINT` with a default of `http://127.0.0.1:11434`. Use a chat model that can return a typed response. Provider discovery may list models without this capability. Use the connection test for the exact configured model.
+
+To accept a potentially billable smoke test, run `uv run --project apps/api python scripts/check_ai_provider.py --accept-provider-cost` from the repository root with the selected provider configured. It sends a synthetic boolean probe without application data. Independently run a single-CSV and confirmed multi-table analysis in the UI for each live model used for release. No live calls are part of the automated regression suite.
+
+For the live CSV acceptance workflow, use `uv run --project apps/api python scripts/check_ai_workflow.py --accept-provider-cost`. It loads synthetic fixtures into a temporary workspace, verifies exact one-file and four-file totals after approval, and checks structured interpretation and SQL Studio explanation. It validates the Studio correction and verifies its exact totals after a separate approval. Select `--case single` or `--case related` to run a narrower check. The script can send up to five provider requests. It uses no existing uploads or metadata database.
+
+To use the default profile already saved in the running local API on port 8000, add `--local-profile PROVIDER MODEL` with the exact provider ID and model ID. This mode checks the default profile before running, creates a dedicated workspace for the synthetic fixtures, and removes those sources afterward. Keep the default profile selected for the run. The reported token changes use the server's shared profile counters.

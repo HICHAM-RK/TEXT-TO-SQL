@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from tempfile import TemporaryFile
-from typing import BinaryIO, cast
+from typing import BinaryIO, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from text_to_sql_api.application.contracts import ColumnProfile, RelationshipEvidence
 from text_to_sql_api.application.csv_sources import CsvSourceService, CsvSourceSnapshot
 from text_to_sql_api.config import Settings
+from text_to_sql_api.domain import InactiveSourceError
 
 router = APIRouter(tags=["sources"])
 
@@ -48,6 +50,10 @@ class UploadResponse(BaseModel):
 
 
 class SourceFileResponse(BaseModel):
+    table_id: str
+    row_count: int | None
+    delimiter: str | None
+    input_encoding: str
     relation_name: str
     upload_id: str
     original_name: str
@@ -60,6 +66,8 @@ class RelationshipProposalResponse(BaseModel):
     left_field: str
     right_relation: str
     right_field: str
+    evidence: RelationshipEvidence | None = None
+    manual: bool = False
 
 
 class CsvSourceResponse(BaseModel):
@@ -84,6 +92,135 @@ class SourceDeletionResponse(BaseModel):
     source_id: str
     status: str
     audit_event_id: str
+
+
+class RelationshipEdit(BaseModel):
+    catalog_version: str
+    reject: str | None = None
+    fields: tuple[str, str, str, str] | None = None
+
+
+@router.post("/workspaces/{workspace_id}/sources/{source_id}/relationships")
+async def edit_relationship(
+    workspace_id: str, source_id: str, command: RelationshipEdit, request: Request
+) -> CsvSourceResponse:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        updated = await service.edit_relationship(
+            workspace_id,
+            source_id,
+            command.catalog_version,
+            reject=command.reject,
+            fields=command.fields,
+        )
+        return _response_from(updated)
+    except LookupError:
+        raise HTTPException(404, "CSV collection unavailable") from None
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
+
+
+class TableEdit(BaseModel):
+    catalog_version: str
+    name: str | None = None
+
+
+@router.post("/workspaces/{workspace_id}/sources/{source_id}/tables/{table_id}/{action}")
+async def edit_table(
+    workspace_id: str,
+    source_id: str,
+    table_id: str,
+    action: Literal["rename", "remove"],
+    command: TableEdit,
+    request: Request,
+) -> CsvSourceResponse:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    if action == "rename" and command.name is None:
+        raise HTTPException(422, "Enter a table name")
+    try:
+        snapshot = await service.change_table(
+            workspace_id=workspace_id,
+            source_id=source_id,
+            table_id=table_id,
+            version=command.catalog_version,
+            name=command.name if action == "rename" else None,
+        )
+    except LookupError:
+        raise HTTPException(404, "CSV table unavailable") from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return _response_from(snapshot)
+
+
+@router.post("/workspaces/{workspace_id}/sources/{source_id}/tables/{table_id}/replacement/csv")
+async def replace_table(
+    workspace_id: str, source_id: str, table_id: str, version: str, request: Request
+) -> CsvSourceResponse:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        result = await _stream_csv_upload(
+            request=request,
+            settings=cast(Settings, request.app.state.settings),
+            operation=lambda name, size, content: service.change_table(
+                workspace_id=workspace_id,
+                source_id=source_id,
+                table_id=table_id,
+                version=version,
+                replace_file=(name, request.headers.get("content-type"), size, content),
+            ),
+        )
+    except LookupError:
+        raise HTTPException(404, "CSV table unavailable") from None
+    return _response_from(result)
+
+
+@router.get("/workspaces/{workspace_id}/sources/{source_id}/files/{upload_id}/preview")
+async def preview_import(
+    workspace_id: str, source_id: str, upload_id: str, version: str, request: Request
+) -> tuple[tuple[str, ...], ...]:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        return await service.preview_import(workspace_id, source_id, upload_id, version)
+    except (LookupError, OSError):
+        raise HTTPException(404, "CSV import file unavailable") from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/workspaces/{workspace_id}/sources/{source_id}/tables/{table_id}/profile")
+async def column_profile(
+    workspace_id: str, source_id: str, table_id: str, version: str, field: str, request: Request
+) -> ColumnProfile:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        return await service.profile_column(workspace_id, source_id, version, table_id, field)
+    except LookupError:
+        raise HTTPException(404, "CSV field unavailable in this collection") from None
+    except (ValueError, InactiveSourceError) as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.get("/workspaces/{workspace_id}/sources", response_model=list[CsvSourceResponse])
+async def list_csv_sources(workspace_id: str, request: Request) -> list[CsvSourceResponse]:
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    return [_response_from(snapshot) for snapshot in service.collections(workspace_id)]
+
+
+@router.get("/sources/{source_id}/catalog", response_model=CsvSourceResponse)
+async def read_catalog(
+    source_id: str, workspace_id: str, request: Request, verify_uploads: bool = False
+) -> CsvSourceResponse:
+    """Return verified structural metadata only."""
+    service = cast(CsvSourceService, request.app.state.csv_source_service)
+    try:
+        snapshot = await service.read_catalog(
+            workspace_id=workspace_id, source_id=source_id, verify_uploads=verify_uploads
+        )
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Source not found") from None
+    except InactiveSourceError:
+        raise HTTPException(status_code=409, detail="Catalog unavailable for review") from None
+    return _response_from(snapshot)
 
 
 @router.post(
@@ -119,6 +256,7 @@ async def add_csv_file(
     workspace_id: str,
     source_id: str,
     request: Request,
+    version: str | None = None,
 ) -> CsvSourceResponse:
     """Add one file to a reviewing CSV collection and return new proposals."""
 
@@ -135,6 +273,7 @@ async def add_csv_file(
                 content_type=request.headers.get("content-type"),
                 content_length=actual_length,
                 content=content,
+                expected_version=version,
             ),
         )
     except LookupError:
@@ -303,9 +442,13 @@ def _response_from(snapshot: CsvSourceSnapshot) -> CsvSourceResponse:
         files=[
             SourceFileResponse(
                 relation_name=file.relation_name,
+                table_id=file.table_id,
                 upload_id=file.upload.upload_id,
                 original_name=file.upload.original_name,
                 size_bytes=file.upload.size_bytes,
+                row_count=file.upload.row_count,
+                delimiter=file.upload.delimiter,
+                input_encoding=file.upload.input_encoding,
             )
             for file in snapshot.files
         ],
@@ -316,6 +459,8 @@ def _response_from(snapshot: CsvSourceSnapshot) -> CsvSourceResponse:
                 left_field=proposal.left_field,
                 right_relation=proposal.right_relation,
                 right_field=proposal.right_field,
+                evidence=proposal.evidence,
+                manual=proposal.manual,
             )
             for proposal in snapshot.relationship_proposals
         ],

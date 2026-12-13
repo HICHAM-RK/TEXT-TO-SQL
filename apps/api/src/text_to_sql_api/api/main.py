@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, cast
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
+from text_to_sql_api.adapters.csv_model_planner import CsvModelPlanner
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_command_claims import InMemoryCommandClaimStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
@@ -48,8 +50,10 @@ from text_to_sql_api.adapters.postgres_reviewed_queries import (
     PostgresReviewedQueryRepository,
     ReviewedQueryConnectionFactory,
 )
+from text_to_sql_api.adapters.saved_insights import MemoryInsights, PostgresInsights
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
+from text_to_sql_api.api.routes.ai_providers import LocalProviders
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceRepository, CsvSourceService
 from text_to_sql_api.application.feedback import FeedbackRepository, FeedbackService
@@ -64,6 +68,7 @@ from text_to_sql_api.application.reviewed_queries import (
     ReviewedQueryRepository,
     ReviewedQueryService,
 )
+from text_to_sql_api.application.saved_insights import InsightRepository, InsightService
 from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import ValidationPolicy
 from text_to_sql_api.telemetry import AllowlistedTelemetry, RequestTelemetryMiddleware
@@ -91,10 +96,12 @@ def create_app(
     progress_event_store: ProgressEventStore
     query_repository: ReviewedQueryRepository
     feedback_repository: FeedbackRepository
+    insights: InsightRepository
     result_store = InMemoryResultStore()
     csv_file_store = LocalCsvFileStore(
         root=current_settings.csv_upload_root,
         max_file_bytes=current_settings.csv_max_file_bytes,
+        max_rows=current_settings.csv_max_rows,
     )
     csv_source_repository: CsvSourceRepository | None = None
     if current_settings.app_database_dsn is None:
@@ -103,6 +110,7 @@ def create_app(
         execution_claim_store = InMemoryExecutionClaimStore()
         progress_event_store = InMemoryProgressEventStore()
         query_repository = InMemoryReviewedQueryRepository()
+        insights = MemoryInsights()
         feedback_repository = InMemoryFeedbackRepository()
     else:
         application_pool = AsyncConnectionPool(
@@ -126,6 +134,9 @@ def create_app(
         query_repository = PostgresReviewedQueryRepository(
             connection_factory=cast(ReviewedQueryConnectionFactory, application_pool.connection)
         )
+        insights = PostgresInsights(
+            cast(ReviewedQueryConnectionFactory, application_pool.connection)
+        )
         feedback_repository = PostgresFeedbackRepository(
             connection_factory=cast(FeedbackConnectionFactory, application_pool.connection)
         )
@@ -135,7 +146,14 @@ def create_app(
         )
     current_csv_source_service = csv_source_service or CsvSourceService(
         file_store=csv_file_store,
-        adapter_factory=CsvDuckDBAdapter,
+        adapter_factory=partial(
+            CsvDuckDBAdapter, memory_limit_mb=current_settings.duckdb_memory_limit_mb
+        ),
+        legacy_adapter_factory=partial(
+            CsvDuckDBAdapter,
+            memory_limit_mb=current_settings.duckdb_memory_limit_mb,
+            legacy_inference=True,
+        ),
         source_id_factory=lambda: uuid4().hex,
         catalog_version_factory=lambda: f"catalog-{uuid4().hex}",
         repository=csv_source_repository,
@@ -144,8 +162,10 @@ def create_app(
         clock=lambda: datetime.now(UTC),
     )
     owns_csv_source_service = csv_source_service is None
+    model_provider = LocalProviders(current_settings)
     current_reviewed_query_service = reviewed_query_service or ReviewedQueryService(
         csv_sources=current_csv_source_service,
+        model_planner=CsvModelPlanner(model_provider),
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
@@ -197,11 +217,13 @@ def create_app(
     )
     application.state.settings = current_settings
     application.state.csv_source_service = current_csv_source_service
+    application.state.ai_providers = model_provider
     application.state.reviewed_query_service = current_reviewed_query_service
     application.state.audit_store = audit_store
     application.state.command_claim_store = command_claim_store
     application.state.execution_claim_store = execution_claim_store
     application.state.progress_event_store = progress_event_store
+    application.state.insights = InsightService(insights, current_reviewed_query_service)
     application.state.query_repository = query_repository
     application.state.result_store = result_store
     application.state.feedback_repository = feedback_repository
@@ -213,7 +235,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=current_settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=[
             "Content-Type",
             "Idempotency-Key",

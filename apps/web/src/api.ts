@@ -45,6 +45,10 @@ export interface CsvSourceResponse {
     size_bytes: number;
   };
   files: Array<{
+    table_id:string;
+    row_count?: number | null;
+    delimiter?: string | null;
+    input_encoding?:string;
     relation_name: string;
     upload_id: string;
     original_name: string;
@@ -56,6 +60,12 @@ export interface CsvSourceResponse {
     left_field: string;
     right_relation: string;
     right_field: string;
+    manual?: boolean;
+    evidence?: {
+      left_non_null: number; left_distinct: number;
+      right_non_null: number; right_distinct: number;
+      shared_distinct: number;
+    } | null;
   }>;
 }
 
@@ -83,6 +93,9 @@ export interface QueryResultPage {
 }
 
 export interface ReviewedQueryResponse {
+  presentation?: InsightChart | null;
+  resolved_question?:string|null;
+  parent_session_id?:string|null;
   question: string;
   session: {
     session_id: string;
@@ -225,9 +238,10 @@ export async function addCsvFile(
   workspaceId: string,
   sourceId: string,
   file: File,
+  version?:string,
 ): Promise<CsvSourceResponse> {
   return request<CsvSourceResponse>(
-    `/workspaces/${encodeURIComponent(workspaceId)}/sources/${encodeURIComponent(sourceId)}/csv-files`,
+    `/workspaces/${encodeURIComponent(workspaceId)}/sources/${encodeURIComponent(sourceId)}/csv-files`+(version?"?"+new URLSearchParams({version}):""),
     {
       method: 'POST',
       headers: {
@@ -255,6 +269,8 @@ export async function startReviewedQuery(
   sourceId: string,
   question: string,
   idempotencyKey: string,
+  parentSessionId?: string,
+  useModel = false,
 ): Promise<ReviewedQueryResponse> {
   return request<ReviewedQueryResponse>('/query-sessions', {
     method: 'POST',
@@ -263,6 +279,8 @@ export async function startReviewedQuery(
       workspace_id: workspaceId,
       source_id: sourceId,
       question,
+      parent_session_id:parentSessionId,
+      use_model: useModel,
     }),
   });
 }
@@ -430,7 +448,12 @@ async function request<Response>(
   path: string,
   init: RequestInit,
 ): Promise<Response> {
-  const response = await fetch(`${API_BASE_URL}${path}`, init);
+  const response = await fetch(`${API_BASE_URL}${path}`, init).catch((error: unknown) => {
+    if (error instanceof TypeError && !init.signal?.aborted) {
+      throw new ApiError(0, 'Could not reach the workspace API. Check the connection and reopen the current view before trying again.');
+    }
+    throw error;
+  });
   if (!response.ok) {
     throw await errorFromResponse(response);
   }
@@ -473,4 +496,300 @@ function parseProgressStream(stream: string): ProgressEvent[] {
       } satisfies ProgressEvent;
     })
     .filter((event): event is ProgressEvent => event != null);
+}
+
+export function readCatalog(source: CsvSourceResponse, signal: AbortSignal) {
+  const {source_id, workspace_id} = source.source;
+  const query = new URLSearchParams({workspace_id});
+  return request<CsvSourceResponse>(`/sources/${encodeURIComponent(source_id)}/catalog?${query}`, {signal, cache: 'no-store'});
+}
+
+export function prepareTablePreview(source: CsvSourceResponse, relation: string) {
+  return request<ReviewedQueryResponse>(
+    `/sources/${encodeURIComponent(source.source.source_id)}/catalog/preview`,
+    {
+      method: 'POST',
+      headers: commandHeaders(crypto.randomUUID()),
+      body: JSON.stringify({workspace_id: source.source.workspace_id, relation}),
+    },
+  );
+}
+
+export type StudioAction = 'generate' | 'explain' | 'modify' | 'fix' | 'optimize';
+export type StudioReview = {query: ReviewedQueryResponse; max_rows: number; timeout_seconds: number};
+export type StudioSuggestion = {sql: string; explanation: string};
+
+export function studioCommand<T extends 'validate' | 'assist'>(
+  source: CsvSourceResponse, operation: T, sql: string,
+  assistance?: {action: StudioAction; prompt: string; use_model: boolean},
+) {
+  return request<T extends 'validate' ? StudioReview : StudioSuggestion>(
+    `/sources/${encodeURIComponent(source.source.source_id)}/studio/${operation}`,
+    {method: 'POST', headers: commandHeaders(crypto.randomUUID()), body: JSON.stringify({
+      workspace_id: source.source.workspace_id, catalog_version: source.catalog.version, sql, ...assistance,
+    })},
+  );
+}
+
+export type HistoryItem = {
+  session_id: string; source_id: string; title: string; kind: 'AI Analysis' | 'SQL Studio';
+  state: QuerySessionState; timestamp: string; duration_ms: number | null; catalog_version: string | null;
+};
+export type HistoryPage = {
+  items: HistoryItem[]; sources: Record<string,string>; total: number; succeeded: number;
+  failed: number; matched: number; next_cursor: string | null;
+};
+export function getHistory(workspace: string, filters: URLSearchParams, signal: AbortSignal) {
+  const params=new URLSearchParams(filters);
+  const search=params.get('search')??'';
+  params.delete('search');
+  return request<HistoryPage>(`/workspaces/${encodeURIComponent(workspace)}/history/search?${params}`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({search}),signal,cache:'no-store'});
+}
+export async function removeHistory(workspace: string, id: string) {
+  const response = await fetch(`${API_BASE_URL}/workspaces/${encodeURIComponent(workspace)}/history/${encodeURIComponent(id)}`,{method:'DELETE'});
+  if(!response.ok) throw await errorFromResponse(response);
+}
+export function lookupCatalog(workspace: string, id:string) {
+  return request<CsvSourceResponse>(`/sources/${encodeURIComponent(id)}/catalog?${new URLSearchParams({workspace_id:workspace,verify_uploads:"true"})}`,{cache:'no-store'});
+}
+
+export type InsightChart = {
+  kind: 'bar' | 'line' | 'table';
+  category: number;
+  measure: number;
+  offset?: number;
+  sort_column?: number;
+  descending?: boolean;
+};
+export type InsightRecord = {
+  insight_id: string;
+  workspace_id: string;
+  original_session: string;
+  current_session: string;
+  origin: {
+    question: string;
+    sql: string;
+    revision: number;
+    fingerprint: string;
+    catalog_version: string;
+    semantic_version: string;
+    policy_version: string;
+    tables: string[];
+  };
+  run: {revision: number; fingerprint: string; duration_ms: number | null};
+  source_id: string;
+  source_name: string;
+  title: string;
+  description: string;
+  chart: InsightChart;
+  retain_preview: boolean;
+  created_at: string;
+  updated_at: string;
+  refreshed_at: string | null;
+  version: number;
+};
+export type InsightCard = {
+  record: InsightRecord;
+  preview: [string, number][];
+  row_count: number;
+  columns: string[];
+  truncated: boolean;
+};
+export type InsightLibrary = {
+  items: InsightCard[];
+  sources: Record<string, string>;
+  total: number;
+  matched: number;
+  next_cursor: string | null;
+};
+const insightPath = (workspace: string) => '/workspaces/' + encodeURIComponent(workspace) + '/insights';
+export function listInsights(workspace: string, filters: URLSearchParams, signal: AbortSignal) {
+  return request<InsightLibrary>(insightPath(workspace) + '/search', {
+    signal,
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(Object.fromEntries(filters)),
+  });
+}
+export function readInsight(workspace: string, id: string, signal: AbortSignal) {
+  return request<InsightCard>(insightPath(workspace) + '/' + encodeURIComponent(id), {
+    signal,
+    cache: 'no-store',
+  });
+}
+export function saveInsight(
+  workspace: string,
+  body: {
+    insight_id: string;
+    session: string;
+    revision: number;
+    title: string;
+    description: string;
+    chart: InsightChart;
+    retain_preview: boolean;
+  },
+) {
+  return request<InsightCard>(insightPath(workspace), {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+}
+export function changeInsight<T extends 'edit' | 'prepare' | 'refresh'>(
+  record: InsightRecord,
+  action: T,
+  body: Record<string, unknown>,
+  key = crypto.randomUUID(),
+) {
+  return request<T extends 'prepare' ? StudioReview : InsightCard>(
+    insightPath(record.workspace_id) + '/' + encodeURIComponent(record.insight_id) + '/' + action,
+    {
+      method: 'POST',
+      headers: commandHeaders(key),
+      body: JSON.stringify({version: record.version, ...body}),
+    },
+  );
+}
+export async function deleteInsight(record: InsightRecord) {
+  const result = await fetch(
+    API_BASE_URL +
+      insightPath(record.workspace_id) +
+      '/' +
+      encodeURIComponent(record.insight_id) +
+      '?version=' +
+      record.version,
+    {method: 'DELETE'},
+  );
+  if (!result.ok) throw await errorFromResponse(result);
+}
+
+export function insightRows(record: InsightRecord) {
+  return request<QueryResultPage>(
+    insightPath(record.workspace_id) + '/' + record.insight_id + '/rows?version=' + record.version,
+    {cache: 'no-store'},
+  );
+}
+export function insightCsv(record: InsightRecord) {
+  return (
+    API_BASE_URL +
+    insightPath(record.workspace_id) +
+    '/' +
+    record.insight_id +
+    '/export.csv?version=' +
+    record.version
+  );
+}
+
+export interface RuntimeSettings {
+  max_rows: number;
+  timeout_seconds: number;
+  csv_max_file_bytes: number;
+  metadata_storage: 'memory' | 'postgresql';
+  bedrock_configured: boolean;
+}
+
+export function readRuntimeSettings(signal: AbortSignal) {
+  return request<RuntimeSettings>('/settings', {signal, cache: 'no-store'});
+}
+
+export function listCsvSources(workspace: string, signal: AbortSignal) {
+  return request<CsvSourceResponse[]>('/workspaces/'+encodeURIComponent(workspace)+'/sources', {signal,cache:'no-store'});
+}
+
+export function readImportSample(source:CsvSourceResponse, file:string, signal:AbortSignal) {
+  const {workspace_id,source_id}=source.source;
+  return request<string[][]>(`/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/files/${encodeURIComponent(file)}/preview?`+
+    new URLSearchParams({version:source.catalog.version}),{signal,cache:'no-store'});
+}
+
+export async function editCsvTable(
+  source: CsvSourceResponse,
+  tableId: string,
+  action: 'rename' | 'remove' | 'replace',
+  name: string,
+  file: File | null,
+) {
+  const {workspace_id, source_id} = source.source;
+  const path = `/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/tables/${encodeURIComponent(tableId)}`;
+  if (action === 'replace') {
+    if (!file) throw new Error('Choose a replacement CSV file.');
+    const query = new URLSearchParams({version: source.catalog.version});
+    return request<CsvSourceResponse>(`${path}/replacement/csv?${query}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/csv', 'X-Filename': file.name},
+      body: file,
+    });
+  }
+  return request<CsvSourceResponse>(`${path}/${action}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name, catalog_version: source.catalog.version}),
+  });
+}
+
+
+export interface ColumnProfile {
+  rows_examined: number;
+  null_count: number;
+  distinct_non_null: number;
+}
+
+export function readColumnProfile(source: CsvSourceResponse, tableId: string, field: string, signal: AbortSignal) {
+  const {workspace_id, source_id} = source.source;
+  const query = new URLSearchParams({version: source.catalog.version, field});
+  return request<ColumnProfile>(
+    `/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/tables/${encodeURIComponent(tableId)}/profile?${query}`,
+    {signal, cache: 'no-store'},
+  );
+}
+
+export function editRelationship(
+  source: CsvSourceResponse,
+  change: {reject: string} | {fields: [string, string, string, string]},
+) {
+  const {workspace_id, source_id} = source.source;
+  return request<CsvSourceResponse>(
+    `/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/relationships`,
+    {method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({catalog_version: source.catalog.version, ...change})},
+  );
+}
+
+export async function saveHistoryPresentation(query: ReviewedQueryResponse, chart: InsightChart) {
+  const {workspace_id,session_id,candidate_revision} = query.session;
+  const response = await fetch(`${API_BASE_URL}/workspaces/${encodeURIComponent(workspace_id)}/history/${encodeURIComponent(session_id)}/presentation?revision=${candidate_revision}`, {
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(chart)
+  });
+  if (!response.ok) throw await errorFromResponse(response);
+}
+
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'groq' | 'openrouter' | 'mistral' | 'deepseek' | 'ollama';
+export type AiProviderStatus = {provider: AiProvider; model: string; local_endpoint: string | null; default: boolean; input_tokens: number; output_tokens: number};
+export type AiConnectionTest = {connected: boolean; input_tokens: number; output_tokens: number};
+export type AiProviderDraft = {provider: AiProvider; model: string; api_key?: string; local_endpoint?: string};
+const aiProvidersPath = '/settings/ai-providers';
+export function readAiProviders(signal?: AbortSignal) {
+  return request<AiProviderStatus[]>(aiProvidersPath, {signal, cache: 'no-store'});
+}
+export function submitAiProvider<T>(operation: 'save' | 'test' | 'models', draft: AiProviderDraft) {
+  return request<T>(aiProvidersPath + (operation === 'save' ? '' : '/' + operation), {
+    method: operation === 'save' ? 'PUT' : 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(draft),
+  });
+}
+export function selectAiProvider(provider: AiProvider) {
+  return request<AiProviderStatus[]>(`${aiProvidersPath}/${provider}/default`, {method: 'POST'});
+}
+export async function disconnectAiProvider(provider: AiProvider) {
+  const response = await fetch(`${API_BASE_URL}${aiProvidersPath}/${provider}`, {method:'DELETE'});
+  if (!response.ok) throw await errorFromResponse(response);
+}
+
+export function interpretAnalysis(query: ReviewedQueryResponse) {
+  return request<{observation: string}>(`/query-sessions/${encodeURIComponent(query.session.session_id)}/interpretation`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({workspace_id: query.session.workspace_id, revision: query.session.candidate_revision}),
+  });
 }

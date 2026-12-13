@@ -14,6 +14,7 @@ from text_to_sql_api.adapters.reviewed_query_codec import (
     encode_reviewed_query_snapshot,
 )
 from text_to_sql_api.application.errors import ConcurrentSessionUpdateError
+from text_to_sql_api.application.query_history import HistoryRecord
 from text_to_sql_api.application.reviewed_queries import (
     ReviewedQueryRecord,
     ReviewedQuerySnapshot,
@@ -21,6 +22,8 @@ from text_to_sql_api.application.reviewed_queries import (
 
 
 class AsyncReviewedQueryCursor(Protocol):
+    async def fetchall(self) -> list[tuple[object, ...]]: ...
+
     async def fetchone(self) -> tuple[object, ...] | None: ...
 
 
@@ -152,6 +155,45 @@ class PostgresReviewedQueryRepository:
             cursor = await connection.execute(_GET_SQL, (workspace_id, session_id))
             row = await cursor.fetchone()
         return _record_from_row(row) if row is not None else None
+
+    async def history(self, workspace_id: str) -> list[HistoryRecord]:
+        async with self._connection_factory() as connection:
+            cursor = await connection.execute(
+                """SELECT session_id, source_id, state, snapshot->>'question',
+                          COALESCE(snapshot#>>'{candidate,sql}', ''), updated_at,
+                          snapshot#>>'{candidate,binding,catalog_version}'
+                   FROM app_metadata.query_sessions WHERE workspace_id = %s AND NOT history_hidden
+                   AND NOT COALESCE(snapshot#>'{evidence,references}' @>
+                       '[{"owner_id":"csv-table-preview"}]'::jsonb, false)""",
+                (workspace_id,),
+            )
+            rows = await cursor.fetchall()
+        result = []
+        for sid, source, state, question, sql, timestamp, version in rows:
+            if not isinstance(timestamp, datetime):
+                raise RuntimeError("Invalid history timestamp")
+            result.append(
+                HistoryRecord(
+                    str(sid),
+                    str(source),
+                    str(state),
+                    str(question),
+                    str(sql),
+                    timestamp,
+                    str(version) if version is not None else None,
+                )
+            )
+        return result
+
+    async def hide_history(self, workspace_id: str, session_id: str) -> bool:
+        async with self._connection_factory() as connection:
+            cursor = await connection.execute(
+                """UPDATE app_metadata.query_sessions SET history_hidden = true
+                   WHERE workspace_id = %s AND session_id = %s AND NOT history_hidden
+                   RETURNING session_id""",
+                (workspace_id, session_id),
+            )
+            return await cursor.fetchone() is not None
 
 
 def _record_from_row(row: tuple[object, ...]) -> ReviewedQueryRecord:

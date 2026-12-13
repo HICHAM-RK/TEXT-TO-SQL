@@ -26,29 +26,33 @@ import {Heading, Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 import {useAnnounce} from '@astryxdesign/core/hooks';
 
-import type {CsvSourceResponse} from './api';
+import {readImportSample, type CsvSourceResponse} from './api';
 import type {JourneyPhase} from './useCsvJourney';
 
-const MAX_CSV_BYTES = 100 * 1024 * 1024;
+const delimiters: Record<string, string> = {",": "comma", ";": "semicolon", "\t": "tab", "|": "pipe"};
 
 interface SourceOnboardingProps {
+  embedded?: boolean;
   source: CsvSourceResponse | null;
   phase: JourneyPhase;
   error: string | null;
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (files: File[]) => Promise<boolean>;
   onAddFile: (file: File) => Promise<void>;
   onActivate: (approvedRelationshipIds: string[]) => Promise<void>;
+  onInspectComplete?: () => void;
 }
 
 export function SourceOnboarding({
+  embedded = false,
   source,
   phase,
   error,
   onUpload,
   onAddFile,
   onActivate,
+  onInspectComplete,
 }: SourceOnboardingProps) {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const announce = useAnnounce({hasReplace: true});
   const isUploading = phase === 'uploading';
@@ -59,15 +63,15 @@ export function SourceOnboarding({
   }, [announce, error]);
 
   const inspectCsv = async () => {
-    if (file == null) {
-      const message = 'Choose one CSV file before inspecting it.';
+    if (!files.length) {
+      const message = 'Choose one or more CSV files for inspection.';
       setSelectionError(message);
       announce(message, 'assertive');
       return;
     }
     setSelectionError(null);
     announce('Uploading and inspecting the CSV.');
-    await onUpload(file);
+    if (await onUpload(files)) onInspectComplete?.();
   };
 
   const activateCatalog = async (approvedRelationshipIds: string[]) => {
@@ -76,15 +80,27 @@ export function SourceOnboarding({
   };
 
   return (
-    <Section variant="transparent" padding={5}>
-      <VStack gap={5} maxWidth={920}>
-        <VStack gap={1}>
-          <Heading level={2}>{source == null ? 'Start with your data' : 'Review your data source'}</Heading>
+    <Section variant="transparent" padding={5} height="100%">
+      <VStack
+        gap={5}
+        width="100%"
+        maxWidth="var(--workspace-source)"
+        style={{marginInline: 'auto'}}>
+        {!embedded && <VStack gap={2}>
+          <Text type="label" color="secondary">Data source</Text>
+          <Heading level={1} type="display-3">
+            {source == null ? 'Start with your data' : 'Review your data source'}
+          </Heading>
           <Text color="secondary">
             Upload a CSV, verify its inferred structure, then approve that exact
             catalog before asking a question.
           </Text>
-        </VStack>
+          <HStack gap={2} wrap="wrap">
+            <Token label="CSV" />
+            <Token label="Local DuckDB" />
+            <Token label="Read-only execution" />
+          </HStack>
+        </VStack>}
 
         {error != null && (
           <Banner
@@ -97,18 +113,24 @@ export function SourceOnboarding({
         {source == null ? (
           <Card padding={4}>
             <VStack gap={4}>
+              <VStack gap={0}>
+                <Heading level={2}>Connect a CSV source</Heading>
+                <Text type="supporting" color="secondary">
+                  Rows remain local and are excluded from prompts and general logs.
+                </Text>
+              </VStack>
               <FileInput
                 label="Revenue data CSV"
-                description="One .csv file, up to 100 MB. File rows stay out of prompts and logs."
-                placeholder="Choose or drop a CSV file"
+                description="Choose CSV files for the same collection. Each file becomes a table."
+                placeholder="Choose or drop CSV files"
+                isMultiple
                 accept=".csv,text/csv"
-                maxSize={MAX_CSV_BYTES}
                 mode="dropzone"
                 isRequired
                 isLoading={isUploading}
-                value={file}
+                value={files}
                 onChange={(nextFile) => {
-                  setFile(nextFile instanceof File ? nextFile : null);
+                  setFiles(Array.isArray(nextFile) ? nextFile : nextFile ? [nextFile] : []);
                   setSelectionError(null);
                 }}
                 status={
@@ -140,6 +162,33 @@ export function SourceOnboarding({
       </VStack>
     </Section>
   );
+}
+
+function ImportPreview({source}:{source:CsvSourceResponse}) {
+  const [file,select]=useState('');
+  const [rows,setRows]=useState<string[][]|null>(null);
+  const [error,fail]=useState('');
+  useEffect(()=>{
+    if(!file)return;
+    const controller=new AbortController();
+    readImportSample(source,file,controller.signal).then(result=>{
+      if(!controller.signal.aborted)setRows(result);
+    }).catch(()=>{if(!controller.signal.aborted)fail('Preview unavailable. Reopen the current import review.');});
+    return ()=>controller.abort();
+  },[source,file]);
+  return <VStack gap={2}>
+    <label htmlFor="import-preview">Preview staged CSV</label>
+    <select id="import-preview" value={file} onChange={event=>{setRows(null);fail('');select(event.target.value);}}>
+      <option value="">Choose a file</option>{source.files.map(f=><option key={f.upload_id} value={f.upload_id}>{f.original_name}</option>)}
+    </select>
+    {file && !rows && !error && <Text role="status">Reading sample…</Text>}
+    {error && <Text role="alert">{error}</Text>}
+    {rows && <VStack gap={1} style={{maxWidth:'100%',overflowX:'auto'}}>
+      <Text type="supporting">First five data records · up to twelve columns and 160 characters per cell</Text>
+      <table aria-label="CSV import preview"><thead><tr>{rows[0]?.map((v,i)=><th key={i}>{v}</th>)}</tr></thead><tbody>
+      {rows.slice(1).map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>
+    </VStack>}
+  </VStack>
 }
 
 function CatalogReview({
@@ -194,6 +243,7 @@ function CatalogReview({
         }
       />
 
+      {!isActive && <ImportPreview source={source}/>}
       <Card padding={0}>
         <Section variant="transparent" padding={4} dividers={['bottom']}>
           <HStack gap={3} vAlign="center" wrap="wrap">
@@ -208,7 +258,12 @@ function CatalogReview({
                   {source.files
                     .map(
                       (sourceFile) =>
-                        `${sourceFile.original_name} → ${sourceFile.relation_name}`,
+                        [
+                          `${sourceFile.original_name} → ${sourceFile.relation_name}`,
+                          sourceFile.row_count == null ? null : `${sourceFile.row_count} rows`,
+                          sourceFile.input_encoding?.toUpperCase(),
+                          sourceFile.delimiter && delimiters[sourceFile.delimiter],
+                        ].filter(Boolean).join(" · "),
                     )
                     .join(' · ')}
                 </Text>
@@ -259,8 +314,7 @@ function CatalogReview({
               </TableBody>
             </Table>
 
-            {!isActive && (
-              <Section variant="muted" padding={3}>
+              <Section variant="blue" padding={3}>
                 <VStack gap={3}>
                   <VStack gap={0}>
                     <Text type="label" weight="semibold">
@@ -268,7 +322,7 @@ function CatalogReview({
                     </Text>
                     <Text type="supporting" color="secondary">
                       The filename becomes a relation. Matching field names are
-                      only proposed as relationships.
+                      only proposed as relationships. Adding a file requires approval of the revised catalog.
                     </Text>
                   </VStack>
                   <FileInput
@@ -276,7 +330,6 @@ function CatalogReview({
                     isLabelHidden
                     placeholder="Choose another CSV file"
                     accept=".csv,text/csv"
-                    maxSize={MAX_CSV_BYTES}
                     mode="input"
                     isLoading={isAddingFile}
                     value={relatedFile}
@@ -295,12 +348,11 @@ function CatalogReview({
                   </HStack>
                 </VStack>
               </Section>
-            )}
 
             {source.relationship_proposals.length > 0 && (
               <CheckboxList
                 label="Approve relationships"
-                description="Shared field names are suggestions only. Select only mappings you have verified; unchecked files cannot be joined."
+                description="Each suggestion compares up to 50,000 rows per table. Confirm that the fields represent the same business key before joining."
                 value={selectedRelationships}
                 onChange={setSelectedRelationships}
                 hasDividers
@@ -310,7 +362,9 @@ function CatalogReview({
                     key={proposal.proposal_id}
                     value={proposal.proposal_id}
                     label={`${proposal.left_relation}.${proposal.left_field} ↔ ${proposal.right_relation}.${proposal.right_field}`}
-                    description="Required before these relations may be joined."
+                    description={proposal.evidence
+                      ? `${proposal.evidence.shared_distinct} shared keys. Left: ${proposal.evidence.left_distinct} distinct in ${proposal.evidence.left_non_null} non-null rows. Right: ${proposal.evidence.right_distinct} distinct in ${proposal.evidence.right_non_null} non-null rows.`
+                      : 'Legacy suggestion. Verify the mapping before approval.'}
                   />
                 ))}
               </CheckboxList>

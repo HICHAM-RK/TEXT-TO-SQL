@@ -15,14 +15,17 @@ from typing import TypeVar, cast
 import duckdb
 
 from text_to_sql_api.application.contracts import (
+    ColumnProfile,
     ExplainResult,
     HealthStatus,
     QueryLimits,
     QueryResult,
+    RelationshipEvidence,
     ScalarValue,
     SourceCapabilities,
     ValidatedQuery,
 )
+from text_to_sql_api.application.csv_format import csv_delimiter
 from text_to_sql_api.domain import (
     ApprovalStatus,
     CatalogField,
@@ -46,6 +49,8 @@ class CsvDuckDBAdapter:
         catalog_version: str,
         tables: Mapping[str, Path],
         sensitive_fields: frozenset[str],
+        memory_limit_mb: int = 256,
+        legacy_inference: bool = False,
     ) -> None:
         if not source_id:
             raise ValueError("source_id must not be empty")
@@ -60,6 +65,10 @@ class CsvDuckDBAdapter:
                 raise ValueError(f"Untrusted table name: {table_name!r}")
             normalized_tables[table_name] = Path(path)
 
+        if memory_limit_mb < 1:
+            raise ValueError("DuckDB memory limit must be positive")
+        self._legacy_inference = legacy_inference
+        self._memory_limit_mb = memory_limit_mb
         self._source_id = source_id
         self._catalog_version = catalog_version
         self._tables = normalized_tables
@@ -127,6 +136,64 @@ class CsvDuckDBAdapter:
                 await operation
             raise TimeoutError(f"CSV query exceeded {limits.timeout_seconds:g} seconds") from None
 
+    async def profile_column(self, relation: str, field: str) -> ColumnProfile:
+        """Compute counts over at most the first 50,000 rows, without returning cells."""
+        if relation not in self._tables or f"{relation}.{field}" in self._sensitive_fields:
+            raise ValueError("This field is unavailable for profiling")
+        quoted = '"' + field.replace('"', '""') + '"'
+
+        def measure() -> ColumnProfile:
+            counts = (
+                self._get_connection()
+                .execute(
+                    f"SELECT COUNT(*), COUNT(*) - COUNT(value), COUNT(DISTINCT value) "
+                    f'FROM (SELECT {quoted} AS value FROM "{relation}" LIMIT 50000) AS sample'
+                )
+                .fetchone()
+            )
+            if counts is None:
+                raise ValueError("Column counts unavailable")
+            return ColumnProfile(*(int(value) for value in counts))
+
+        try:
+            return await self._run(measure)
+        except duckdb.Error:
+            raise ValueError("Column counts could not be computed within source limits") from None
+
+    async def compare_columns(
+        self, left: str, left_field: str, right: str, right_field: str
+    ) -> RelationshipEvidence:
+        """Measure overlap of distinct non-null keys without materializing a many-to-many join."""
+
+        def grouped(table: str, field: str) -> str:
+            if table not in self._tables or f"{table}.{field}" in self._sensitive_fields:
+                raise ValueError("This field is unavailable for relationship profiling")
+            quoted = '"' + field.replace('"', '""') + '"'
+            return (
+                f"SELECT key_value, COUNT(*) AS frequency FROM "
+                f'(SELECT {quoted} AS key_value FROM "{table}" LIMIT 50000) AS sample '
+                "WHERE key_value IS NOT NULL GROUP BY key_value"
+            )
+
+        sql = (
+            f"WITH lhs AS ({grouped(left, left_field)}), rhs AS ({grouped(right, right_field)}) "
+            "SELECT COALESCE(SUM(lhs.frequency), 0), COUNT(lhs.frequency), "
+            "COALESCE(SUM(rhs.frequency), 0), COUNT(rhs.frequency), "
+            "COUNT(*) FILTER (WHERE lhs.frequency IS NOT NULL AND rhs.frequency IS NOT NULL) "
+            "FROM lhs FULL OUTER JOIN rhs USING (key_value)"
+        )
+
+        def measure() -> RelationshipEvidence:
+            row = self._get_connection().execute(sql).fetchone()
+            if row is None:
+                raise ValueError("Relationship statistics unavailable")
+            return RelationshipEvidence(*(int(value) for value in row))
+
+        try:
+            return await self._run(measure)
+        except duckdb.Error:
+            raise ValueError("Comparison exceeds source limits") from None
+
     async def healthcheck(self) -> HealthStatus:
         """Verify that the source can be opened without exposing local paths."""
 
@@ -153,15 +220,46 @@ class CsvDuckDBAdapter:
 
     def _get_connection(self) -> duckdb.DuckDBPyConnection:
         if self._connection is None:
-            connection = duckdb.connect(database=":memory:")
-            for table_name, csv_path in self._tables.items():
-                if not csv_path.is_file():
-                    connection.close()
-                    raise FileNotFoundError("A configured CSV file is unavailable")
-                if csv_path.suffix.casefold() != ".csv":
-                    connection.close()
-                    raise ValueError("CSV sources must use a .csv extension")
-                connection.read_csv(str(csv_path), header=True).to_view(table_name)
+            connection = duckdb.connect(
+                database=":memory:",
+                config={
+                    "memory_limit": f"{self._memory_limit_mb}MB",
+                    "threads": 1,
+                    "max_temp_directory_size": "0B",
+                },
+            )
+            try:
+                for table_name, csv_path in self._tables.items():
+                    if not csv_path.is_file():
+                        raise FileNotFoundError("A configured CSV file is unavailable")
+                    if csv_path.suffix.casefold() != ".csv":
+                        raise ValueError("CSV sources must use a .csv extension")
+                    if self._legacy_inference:
+                        connection.read_csv(str(csv_path), header=True).to_view(table_name)
+                        continue
+                    connection.read_csv(
+                        str(csv_path),
+                        header=True,
+                        delimiter=csv_delimiter(csv_path),
+                        date_format="%Y-%m-%d",
+                        timestamp_format="%Y-%m-%d %H:%M:%S",
+                        sample_size=-1,
+                        ignore_errors=False,
+                    ).to_view(table_name)
+                # Restrict external reads to the files backing this source's views.
+                connection.execute(
+                    "SET allowed_paths = ?", [[str(p) for p in self._tables.values()]]
+                )
+                connection.execute("SET enable_external_access = false")
+                connection.execute("SET lock_configuration = true")
+            except duckdb.Error:
+                connection.close()
+                raise ValueError(
+                    "CSV inspection failed. Check column formats or split large files and retry."
+                ) from None
+            except Exception:
+                connection.close()
+                raise
             self._connection = connection
         return self._connection
 
@@ -197,6 +295,9 @@ class CsvDuckDBAdapter:
 
     def _explain(self, query: ValidatedQuery) -> ExplainResult:
         connection = self._get_connection()
+        statements = connection.extract_statements(query.candidate.sql)
+        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+            raise ValueError("Expected one read-only statement")
         connection.sql(query.candidate.sql).explain()
         return ExplainResult(
             estimated_rows=None,

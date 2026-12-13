@@ -1,0 +1,17 @@
+{
+  "projectId": "9538267694280435357",
+  "screenId": "node_11798703661656408530",
+  "title": "Text-to-SQL — Workspace Home",
+  "deviceType": "DESKTOP",
+  "width": 1440,
+  "height": 1024,
+  "stitchScreen": "projects/9538267694280435357/screens/node_11798703661656408530",
+  "stitchHtmlFile": "projects/9538267694280435357/files/node_11798703661656408530",
+  "stitchScreenshotFile": null,
+  "intendedRoute": "/#ask",
+  "retrievedAt": "2026-12-03T09:32:08.851Z",
+  "notes": [
+    "Stitch did not expose a source screenshot file for this screen.",
+    "reference.png is a local browser rendering of the preserved Stitch HTML, not an original Stitch screenshot."
+  ]
+}

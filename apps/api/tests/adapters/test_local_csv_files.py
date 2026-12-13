@@ -185,3 +185,54 @@ def test_store_rejects_untrusted_workspace_identifiers(
 
     with pytest.raises(ValueError, match="workspace identifier"):
         store.path_for(workspace_id=workspace_id, upload_id="upload-1")
+
+
+@pytest.mark.anyio
+async def test_delimited_records_and_configured_row_limit(tmp_path: Path) -> None:
+    store = LocalCsvFileStore(root=tmp_path, max_rows=2, max_file_bytes=1024)
+    for delimiter in (";", "\t", "|"):
+        body = f'a{delimiter}b\n"quoted{delimiter}value"{delimiter}2\n'.encode()
+        saved = await store.save(
+            workspace_id="w",
+            submitted_filename="t.csv",
+            content_type="text/csv",
+            content_length=None,
+            content=BytesIO(body),
+        )
+        assert saved.path.read_bytes() == body
+    for body, message in [(b"a;b\n1;2\n3\n", "record 3"), (b"a\n1\n2\n3\n", "row limit")]:
+        with pytest.raises(ValueError, match=message):
+            await store.save(
+                workspace_id="w",
+                submitted_filename="t.csv",
+                content_type="text/csv",
+                content_length=None,
+                content=BytesIO(body),
+            )
+
+
+@pytest.mark.anyio
+async def test_utf16_bom_is_normalized_without_dropping_values(tmp_path: Path) -> None:
+    text = 'city;currency\nQuébec;"1 200,50 €"\n'
+    store = LocalCsvFileStore(root=tmp_path, max_file_bytes=1024)
+    saved = await store.save(
+        workspace_id="w",
+        submitted_filename="t.csv",
+        content_type="text/csv",
+        content_length=None,
+        content=BytesIO(text.encode("utf-16")),
+    )
+    assert saved.path.read_text() == text
+    assert (saved.input_encoding, saved.delimiter, saved.row_count) == ("utf-16", ";", 1)
+    assert saved.sha256_hex == sha256(text.encode()).hexdigest()
+
+
+def test_staged_preview_excludes_sensitive_fields_and_bounds_cells(tmp_path: Path) -> None:
+    from text_to_sql_api.application.csv_format import import_sample
+
+    path = tmp_path / "example.csv"
+    path.write_text("hidden,title\n" + ("private," + "x" * 170 + "\n") * 7)
+    preview = import_sample(path, ",", frozenset({0}))
+    assert preview == (("title",),) + (("x" * 160,),) * 5
+    with pytest.raises(ValueError, match="no fields available"):
+        import_sample(path, ",", frozenset({0, 1}))

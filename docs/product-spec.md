@@ -27,20 +27,39 @@ Example job: “Show monthly net revenue by region for the last six months.” T
 - Account registration, teams, tenant administration, or cloud collaboration.
 - Snowflake, BigQuery, Redshift, Databricks, or other warehouse execution.
 - Automatic chart selection or dashboard generation.
+
 - French-language questions or multilingual semantic definitions.
 - Autonomous execution, write queries, data modification, or schema changes.
 - Model training or fine-tuning.
 - Treating a model confidence score as a correctness guarantee.
 
+The authorized Stitch AI Analysis presentation may render a local, deterministic bar chart alongside the result table for a returned page with exactly one category column and one finite, nonnegative numeric measure (up to 20 rows). It labels partial-page coverage, retains exact tabular values, and does not infer business meaning, currency, temporal trends, or AI-generated insights. For a complete, untruncated result with distinct groups and a unique maximum, the headline can identify the leading group and its returned value. Other result shapes retain the table. This display does not add backend visualization generation or dashboard functionality.
+
 ## Source onboarding
+
+The new analysis workspace includes CSV import. Inspect CSV opens Data sources once at least one file is staged, where the collection and its inferred catalog can be reviewed and approved. If a batch partially succeeds, Data sources shows the staged files and the failure. If no file is staged, the workspace shows the error and keeps the file picker available.
+
+The current Data Sources screen manages one CSV collection per browser session. Add source opens CSV inspection. Review catalog allows additional files and relationship approval before activation. Inspect catalog reopens the approved file details. Explore schema opens the interactive map. Deleting the collection requires confirmation and removes its files and derived state. The database cards describe future integrations. The following provider requirements describe the release target.
+
+### Schema Explorer
+
+The current `#schema` workspace opens on a draggable schema map. Table view provides
+an expandable collection and field list. Search matches table or column names across
+both views. The inspector shows inferred types, nullability, the source file and catalog
+version. Links represent CSV proposals explicitly approved by the user. Key status and
+cardinality remain unknown for CSV. The inspector supports copying identifiers and drafting
+a question. A separate sample review can show up to three rows and four eligible columns
+after validation and explicit approval. Closing the inspector clears its preview.
 
 ### PostgreSQL
 
 The user supplies a connection with read-only access to approved business schemas. The product introspects metadata, proposes sensitive-column classifications and semantic definitions, and requires review before the source becomes queryable. Application metadata and retrieval indexes use separate application-owned storage and credentials.
 
+In Schema Explorer, selecting a column shows the number of records examined, nulls and distinct non-null values in up to 50,000 rows. File metadata gives the total table row count. The import review compares compatible candidate columns by name, observed uniqueness and shared key values. It compares up to 64 pairs per catalog revision. Measured overlap can support a review decision but does not establish a foreign key. Users can propose a pair of same-type fields manually or reject a mapping. Either change creates a new catalog version requiring approval; editing source tables recomputes suggestions.
+
 ### CSV
 
-The user may upload one or more CSV files to a workspace. The default configurable limit is 100 MB per file. The product infers columns and types, previews approved samples locally, and asks the user to confirm relationships before it may join files. Uploads persist until the user explicitly deletes them.
+Users can upload one or several CSVs to a collection, inspect a bounded sample (five data rows and twelve columns), and approve the inferred catalog. UTF-8 and BOM-marked UTF-16 are supported, with comma, semicolon, tab or pipe delimiters. Defaults are 100 MiB and one million data rows per file. Data Sources lists collections in the current workspace. Adding, renaming, replacing or removing a table creates a new catalog for review and clears relationship approvals. Replacement retains the logical table ID. The user must delete the collection to remove its last table. Historical analyses retain their original catalog version.
 
 Complete rows remain local. Only structural metadata, summaries, semantic definitions, and explicitly approved samples may become retrieval evidence.
 
@@ -123,3 +142,45 @@ The first release is acceptable only when the private evaluation suite demonstra
 - a complete audit record for every attempted execution.
 
 The release report must state the case count, dataset/version, model/provider versions, configuration, failures, and known limitations. Passing these gates is evidence for the tested scope, not a general correctness or privacy guarantee.
+
+## SQL Studio
+
+Open a source-bound manual draft or copy SQL from AI Analysis. Studio starts a fresh reviewed
+session for each validation, preserving the original analysis. Review the current candidate
+before one bounded execution. Tabs and explicit saves are local to the active source in this
+browser session. Suggestions require explicit application, validation and approval. Read-only SQL can filter and sort rows, aggregate over a window, or reference a nonrecursive SELECT common table expression once. All underlying source tables and fields must belong to the approved catalog.
+
+### Query History retention
+
+Query History lists AI Analysis and manual SQL Studio sessions in the current workspace.
+Schema sampling is excluded. Removing an entry requires confirmation and hides the session
+from history. Its reviewed snapshot, approval claims and append-only audit events retain
+their existing lifecycle. This action does not delete the data source. A rerun starts a
+new reviewed session against the original source and catalog version. Historical row
+previews are available only while the bounded result cache retains them.
+
+### Saved insights
+
+A user can bookmark a successful reviewed session with a title, optional note and
+visualization settings. The bookmark links the original question, SQL and source
+binding to the latest successful snapshot. Raw result tables remain in the existing
+ephemeral result store. A separate opt-in retains up to ten chart labels and numeric
+values. Removing a source or hiding history preserves the saved artifact. Refreshing
+requires verification of the original upload and catalog, fresh SQL validation and
+one explicit execution approval. Failed refreshes preserve the previous snapshot.
+
+### Workspace settings
+
+The workspace shows its active CSV collection, fixed light appearance, effective SQL assistant and execution configuration, and history storage mode. The default Saved Insights layout is a browser-local preference. Runtime limits and validation policy are controlled by the server. Links open Data sources, Query history and Saved insights for their existing management actions.
+
+### Catalog-grounded CSV questions
+
+For an approved source, AI Analysis accepts explicit sums, averages, minimums, maximums and counts, optionally grouped by a named field. Qualify an ambiguous field with its table name. Cross-table aggregates follow confirmed relationships and check the matching table's observed uniqueness to avoid multiplying measures. After a successful analysis, “Now by product?” requests a new grouping of the preceding measure and opens a fresh approval. Query history retains the original follow-up and its resolved question in the session.
+
+When an AI provider is configured, the workspace and follow-up composers offer optional model assistance for questions outside the local planner. That option sends the question, eligible catalog fields and confirmed relationships through the selected provider. The model can ask for clarification or abstain. A proposed SELECT goes through the same review and bounded execution workflow as other candidates. Settings shows the default provider and model, usage where reported, and actions for adding, testing and disconnecting a local provider. AI Analysis, SQL Studio, and provider probes use the same validated model interface. AWS Bedrock activation is deferred.
+
+“Save view to history” in AI Analysis and SQL Studio stores the selected presentation against the completed query revision. History restores the table or chart, selected axes, sort order and page offset when result rows are available. The PostgreSQL session retains the presentation after transient result rows expire.
+
+For a complete result of up to 200 rows with a numeric measure, **Get AI interpretation** shares the user question and numeric column summaries with the active provider. The model selects a range, minimum or maximum. The application renders the observation from computed values and keeps category labels and result rows local.
+
+Users choose a provider from its row in Settings, then choose a model in that provider's configuration dialog. Loading models uses the selected provider.

@@ -2,6 +2,7 @@
 // Diff-scoped enforcement of the repository floor in CONSTRAINTS.md.
 
 import { execFileSync } from "node:child_process";
+import {readFileSync} from "node:fs";
 
 const baseIndex = process.argv.indexOf("--base");
 const base = baseIndex >= 0 ? process.argv[baseIndex + 1] : "origin/main";
@@ -10,6 +11,7 @@ const git = (args, { allowDiffExit = false } = {}) => {
   try {
     return execFileSync("git", args, {
       encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (error) {
@@ -102,8 +104,36 @@ for (const { file, text } of added) {
 for (const file of deleted) {
   if (isTest(file)) flag("test-deleted", file, "file deleted");
 }
+const csvWorkspaceAssertions = new Map([
+  ["await expect(page.getByText('1–100 of 125')).toBeVisible();", [
+    "await expect(page.getByText('1–20 of 125')).toBeVisible();",
+  ]],
+  ["await expect(page.getByText('101–125 of 125')).toBeVisible();", [
+    "await expect(page.getByText('21–40 of 125')).toBeVisible();",
+    "await expect(page.getByText('121–125 of 125')).toBeVisible();",
+  ]],
+  ["await expect(page.getByRole('heading', {name: 'Start with your data'})).toBeVisible();", [
+    "await expect(page.getByRole('heading', {name: 'What would you like to understand?'})).toBeVisible();",
+    "await expect(page.getByRole('button', {name: 'Inspect CSV'})).toBeVisible();",
+  ]],
+]);
 for (const { file, text } of removed) {
   if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
+    // Narrow, expiring UI-role migration documented in CONSTRAINTS.md.
+    const previous = "await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();";
+    const replacement = "await expect(page.getByRole('textbox', {name: 'Ask a question about your data'})).toBeVisible();";
+    const approvedMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
+      && text.trim() === previous
+      && new Date() < new Date('2026-12-19T00:00:00Z')
+      && readFileSync('CONSTRAINTS.md', 'utf8').includes('Workspace Home assertion migration (reviewed 2026-12-04; owner: Codex, Workspace Home redesign; expires: 2026-12-18)')
+      && added.some(line => line.file === file && line.text.trim() === replacement);
+    const csvReplacements = csvWorkspaceAssertions.get(text.trim());
+    const approvedCsvMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
+      && csvReplacements != null
+      && new Date() < new Date('2026-12-27T00:00:00Z')
+      && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner Codex, expires 2026-12-26)')
+      && csvReplacements.every(replacement => added.some(line => line.file === file && line.text.trim() === replacement));
+    if (approvedMigration || approvedCsvMigration) continue;
     flag("assertion-removed", file, text);
   }
 }

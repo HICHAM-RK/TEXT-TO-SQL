@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS app_metadata.query_sessions (
     updated_at TIMESTAMPTZ NOT NULL
 );
 
+ALTER TABLE app_metadata.query_sessions ADD COLUMN IF NOT EXISTS history_hidden BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE INDEX IF NOT EXISTS query_sessions_workspace_updated_idx
     ON app_metadata.query_sessions (workspace_id, updated_at DESC);
 
@@ -173,3 +175,11 @@ CREATE TABLE IF NOT EXISTS app_metadata.review_candidates (
 
 CREATE INDEX IF NOT EXISTS review_candidates_pending_idx
     ON app_metadata.review_candidates (workspace_id, status, created_at, review_id);
+
+CREATE TABLE IF NOT EXISTS app_metadata.saved_insights (
+    workspace_id TEXT NOT NULL,
+    insight_id TEXT NOT NULL,
+    version BIGINT NOT NULL CHECK (version > 0),
+    payload JSONB NOT NULL,
+    PRIMARY KEY (workspace_id, insight_id)
+);
