@@ -393,6 +393,14 @@ async def test_add_second_csv_and_approve_relationship_over_http(tmp_path: Path)
             "left_field": "customer_id",
             "right_relation": "uploaded_data",
             "right_field": "customer_id",
+            "manual": False,
+            "evidence": {
+                "left_non_null": 2,
+                "left_distinct": 2,
+                "right_non_null": 2,
+                "right_distinct": 2,
+                "shared_distinct": 2,
+            },
         }
     ]
     assert "Enterprise" not in second.text

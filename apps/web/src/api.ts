@@ -60,6 +60,12 @@ export interface CsvSourceResponse {
     left_field: string;
     right_relation: string;
     right_field: string;
+    manual?: boolean;
+    evidence?: {
+      left_non_null: number; left_distinct: number;
+      right_non_null: number; right_distinct: number;
+      shared_distinct: number;
+    } | null;
   }>;
 }
 
@@ -87,6 +93,9 @@ export interface QueryResultPage {
 }
 
 export interface ReviewedQueryResponse {
+  presentation?: InsightChart | null;
+  resolved_question?:string|null;
+  parent_session_id?:string|null;
   question: string;
   session: {
     session_id: string;
@@ -260,6 +269,8 @@ export async function startReviewedQuery(
   sourceId: string,
   question: string,
   idempotencyKey: string,
+  parentSessionId?: string,
+  useModel = false,
 ): Promise<ReviewedQueryResponse> {
   return request<ReviewedQueryResponse>('/query-sessions', {
     method: 'POST',
@@ -268,6 +279,8 @@ export async function startReviewedQuery(
       workspace_id: workspaceId,
       source_id: sourceId,
       question,
+      parent_session_id:parentSessionId,
+      use_model: useModel,
     }),
   });
 }
@@ -711,5 +724,72 @@ export async function editCsvTable(
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({name, catalog_version: source.catalog.version}),
+  });
+}
+
+
+export interface ColumnProfile {
+  rows_examined: number;
+  null_count: number;
+  distinct_non_null: number;
+}
+
+export function readColumnProfile(source: CsvSourceResponse, tableId: string, field: string, signal: AbortSignal) {
+  const {workspace_id, source_id} = source.source;
+  const query = new URLSearchParams({version: source.catalog.version, field});
+  return request<ColumnProfile>(
+    `/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/tables/${encodeURIComponent(tableId)}/profile?${query}`,
+    {signal, cache: 'no-store'},
+  );
+}
+
+export function editRelationship(
+  source: CsvSourceResponse,
+  change: {reject: string} | {fields: [string, string, string, string]},
+) {
+  const {workspace_id, source_id} = source.source;
+  return request<CsvSourceResponse>(
+    `/workspaces/${encodeURIComponent(workspace_id)}/sources/${encodeURIComponent(source_id)}/relationships`,
+    {method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({catalog_version: source.catalog.version, ...change})},
+  );
+}
+
+export async function saveHistoryPresentation(query: ReviewedQueryResponse, chart: InsightChart) {
+  const {workspace_id,session_id,candidate_revision} = query.session;
+  const response = await fetch(`${API_BASE_URL}/workspaces/${encodeURIComponent(workspace_id)}/history/${encodeURIComponent(session_id)}/presentation?revision=${candidate_revision}`, {
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(chart)
+  });
+  if (!response.ok) throw await errorFromResponse(response);
+}
+
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'groq' | 'openrouter' | 'mistral' | 'deepseek' | 'ollama';
+export type AiProviderStatus = {provider: AiProvider; model: string; local_endpoint: string | null; default: boolean; input_tokens: number; output_tokens: number};
+export type AiConnectionTest = {connected: boolean; input_tokens: number; output_tokens: number};
+export type AiProviderDraft = {provider: AiProvider; model: string; api_key?: string; local_endpoint?: string};
+const aiProvidersPath = '/settings/ai-providers';
+export function readAiProviders(signal?: AbortSignal) {
+  return request<AiProviderStatus[]>(aiProvidersPath, {signal, cache: 'no-store'});
+}
+export function submitAiProvider<T>(operation: 'save' | 'test' | 'models', draft: AiProviderDraft) {
+  return request<T>(aiProvidersPath + (operation === 'save' ? '' : '/' + operation), {
+    method: operation === 'save' ? 'PUT' : 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(draft),
+  });
+}
+export function selectAiProvider(provider: AiProvider) {
+  return request<AiProviderStatus[]>(`${aiProvidersPath}/${provider}/default`, {method: 'POST'});
+}
+export async function disconnectAiProvider(provider: AiProvider) {
+  const response = await fetch(`${API_BASE_URL}${aiProvidersPath}/${provider}`, {method:'DELETE'});
+  if (!response.ok) throw await errorFromResponse(response);
+}
+
+export function interpretAnalysis(query: ReviewedQueryResponse) {
+  return request<{observation: string}>(`/query-sessions/${encodeURIComponent(query.session.session_id)}/interpretation`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({workspace_id: query.session.workspace_id, revision: query.session.candidate_revision}),
   });
 }

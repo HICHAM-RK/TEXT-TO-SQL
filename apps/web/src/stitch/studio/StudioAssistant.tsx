@@ -66,7 +66,7 @@ export function StudioAssistant({
       const answer = await studioCommand(source, 'assist', sql, {
         action: mode,
         prompt: question,
-        use_model: provider === 'bedrock',
+        use_model: provider === 'configured',
       });
       if (request.current === token) setProposal(answer);
     } catch (e) {
@@ -186,11 +186,11 @@ export function StudioAssistant({
           size="sm"
           options={[
             {value: 'local', label: 'Local reviewed tools'},
-            {value: 'bedrock', label: 'Strands · Bedrock'},
+            {value: 'configured', label: 'Configured AI provider'},
           ]}
         />
-        {provider === 'bedrock' && (
-          <Text type="supporting">Send the prompt, SQL and schema to configured Bedrock.</Text>
+        {provider === 'configured' && (
+          <Text type="supporting">Send the prompt, SQL and schema to your configured provider.</Text>
         )}
         <HStack vAlign="center" gap={1} style={{...surface, padding: 'var(--spacing-1)'}}>
           <TextArea

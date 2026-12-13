@@ -91,7 +91,9 @@ async def test_studio_assistant_uses_structural_context_and_only_returns_proposa
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = create_app(
-        Settings(environment="test", csv_upload_root=tmp_path, studio_bedrock_model="test")
+        Settings(
+            environment="test", csv_upload_root=tmp_path, ai_provider="ollama", ai_model="test"
+        )
     )
     tasks: list[ModelTask] = []
 
@@ -102,9 +104,7 @@ async def test_studio_assistant_uses_structural_context_and_only_returns_proposa
             usage=ModelUsage(1, 1),
         )
 
-    monkeypatch.setattr(
-        "text_to_sql_api.adapters.strands_bedrock.StrandsBedrockModelProvider.complete", complete
-    )
+    monkeypatch.setattr("text_to_sql_api.adapters.http_models.HttpModelProvider.complete", complete)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(

@@ -7,9 +7,12 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
 from text_to_sql_api.application.csv_sources import CsvSourceService
+from text_to_sql_api.application.errors import ConcurrentSessionUpdateError
 from text_to_sql_api.application.ports import ProgressEventStore
 from text_to_sql_api.application.query_history import HistoryReader, HistoryRecord
+from text_to_sql_api.application.reviewed_queries import ReviewedQueryService
 from text_to_sql_api.domain import DomainError
+from text_to_sql_api.domain.saved_insight import InsightChart
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/history", tags=["history"])
 
@@ -144,4 +147,18 @@ async def hide(workspace_id: str, session_id: str, request: Request) -> Response
     reader = cast(HistoryReader, request.app.state.query_repository)
     if not await reader.hide_history(workspace_id, session_id):
         raise HTTPException(404, "History entry not found.")
+    return Response(status_code=204)
+
+
+@router.put("/{session_id}/presentation", status_code=204)
+async def save_presentation(
+    workspace_id: str, session_id: str, revision: int, chart: InsightChart, request: Request
+) -> Response:
+    service = cast(ReviewedQueryService, request.app.state.reviewed_query_service)
+    try:
+        await service.save_presentation(workspace_id, session_id, revision, chart)
+    except LookupError:
+        raise HTTPException(404, "History entry unavailable") from None
+    except (DomainError, ValueError, ConcurrentSessionUpdateError) as error:
+        raise HTTPException(409, str(error)) from None
     return Response(status_code=204)

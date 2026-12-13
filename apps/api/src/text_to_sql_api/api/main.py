@@ -13,6 +13,7 @@ from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from text_to_sql_api.adapters.csv_duckdb import CsvDuckDBAdapter
+from text_to_sql_api.adapters.csv_model_planner import CsvModelPlanner
 from text_to_sql_api.adapters.in_memory_audit import InMemoryAuditStore
 from text_to_sql_api.adapters.in_memory_command_claims import InMemoryCommandClaimStore
 from text_to_sql_api.adapters.in_memory_execution_claims import InMemoryExecutionClaimStore
@@ -52,6 +53,7 @@ from text_to_sql_api.adapters.postgres_reviewed_queries import (
 from text_to_sql_api.adapters.saved_insights import MemoryInsights, PostgresInsights
 from text_to_sql_api.adapters.sqlglot_validation import SQLGlotValidatorFactory
 from text_to_sql_api.api.routes import router
+from text_to_sql_api.api.routes.ai_providers import LocalProviders
 from text_to_sql_api.application.contracts import QueryLimits
 from text_to_sql_api.application.csv_sources import CsvSourceRepository, CsvSourceService
 from text_to_sql_api.application.feedback import FeedbackRepository, FeedbackService
@@ -160,8 +162,10 @@ def create_app(
         clock=lambda: datetime.now(UTC),
     )
     owns_csv_source_service = csv_source_service is None
+    model_provider = LocalProviders(current_settings)
     current_reviewed_query_service = reviewed_query_service or ReviewedQueryService(
         csv_sources=current_csv_source_service,
+        model_planner=CsvModelPlanner(model_provider),
         validator_factory=SQLGlotValidatorFactory(
             policy=ValidationPolicy(version=REVIEWED_POLICY_VERSION)
         ),
@@ -213,6 +217,7 @@ def create_app(
     )
     application.state.settings = current_settings
     application.state.csv_source_service = current_csv_source_service
+    application.state.ai_providers = model_provider
     application.state.reviewed_query_service = current_reviewed_query_service
     application.state.audit_store = audit_store
     application.state.command_claim_store = command_claim_store
@@ -230,7 +235,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=current_settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=[
             "Content-Type",
             "Idempotency-Key",

@@ -9,11 +9,16 @@ const guard = readFileSync(new URL('./floor-guard.mjs', import.meta.url), 'utf8'
 const constraints = readFileSync(new URL('../CONSTRAINTS.md', import.meta.url), 'utf8');
 const oldAssertion = "await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();";
 const newAssertion = oldAssertion.replace("'heading'", "'textbox'");
+const oldEntryHeading = "await expect(page.getByRole('heading', {name: 'Start with your data'})).toBeVisible();";
+const newEntryHeading = "await expect(page.getByRole('heading', {name: 'What would you like to understand?'})).toBeVisible();";
+const inspectAction = "await expect(page.getByRole('button', {name: 'Inspect CSV'})).toBeVisible();";
 
 for (const [name, before, after, succeeds] of [
   ['accepts documented exact role migration', oldAssertion, newAssertion, true],
   ['rejects missing replacement', oldAssertion, '', false],
   ['rejects unrelated assertion removal', 'expect(safety).toBe(true);', newAssertion, false],
+  ['accepts both CSV workspace entry checks', oldEntryHeading, [newEntryHeading, inspectAction].join('\n'), true],
+  ['rejects CSV workspace entry without the inspection check', oldEntryHeading, newEntryHeading, false],
 ]) {
   test(name, () => {
     const cwd = mkdtempSync(join(tmpdir(), 'workspace-floor-test-'));

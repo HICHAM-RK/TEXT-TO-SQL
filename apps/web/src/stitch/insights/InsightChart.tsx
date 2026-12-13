@@ -3,7 +3,7 @@ import {VStack} from '@astryxdesign/core/Layout';
 import {Button} from '@astryxdesign/core/Button';
 import {Text} from '@astryxdesign/core/Text';
 import type {InsightCard} from '../../api';
-export function InsightPlot({item, full = false}: {item: InsightCard; full?: boolean}) {
+export function InsightPlot({item, full = false}: {item: Pick<InsightCard,'preview'|'columns'|'row_count'> & {record: Pick<InsightCard['record'],'chart'>}; full?: boolean}) {
   const ref = useRef<SVGSVGElement>(null),
     {preview, record} = item;
   if (!preview.length)

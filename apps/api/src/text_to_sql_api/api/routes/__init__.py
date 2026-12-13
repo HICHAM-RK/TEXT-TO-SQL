@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from text_to_sql_api.api.routes.ai_providers import router as ai_providers_router
 from text_to_sql_api.api.routes.csv_sources import router as csv_sources_router
 from text_to_sql_api.api.routes.feedback import router as feedback_router
 from text_to_sql_api.api.routes.health import router as health_router
@@ -20,3 +21,4 @@ router.include_router(studio_router)
 router.include_router(history_router)
 router.include_router(insights_router)
 router.include_router(settings_router)
+router.include_router(ai_providers_router)

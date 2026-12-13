@@ -24,6 +24,22 @@ MAX_RESULT_PAGE_SIZE = 200
 
 
 @dataclass(frozen=True, slots=True)
+class RelationshipEvidence:
+    left_non_null: int
+    left_distinct: int
+    right_non_null: int
+    right_distinct: int
+    shared_distinct: int
+
+
+@dataclass(frozen=True, slots=True)
+class ColumnProfile:
+    rows_examined: int
+    null_count: int
+    distinct_non_null: int
+
+
+@dataclass(frozen=True, slots=True)
 class SourceCapabilities:
     """Behavior advertised by a Data Source adapter."""
 

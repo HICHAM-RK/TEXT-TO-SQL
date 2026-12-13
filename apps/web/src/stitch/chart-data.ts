@@ -1,10 +1,10 @@
 import type {InsightCard, QueryResultPage} from '../api';
 
-/** Conservative chart projection: exactly one category and one nonnegative measure. */
+/** Conservative chart projection: exactly one category and one finite numeric measure. */
 export function chartPoints(page: QueryResultPage | null) {
   if (!page || page.columns.length !== 2 || page.rows.length === 0 || page.rows.length > 20) return [];
   const points = page.rows.map(row => ({label: String(row[0] ?? ''), value: typeof row[1] === 'number' ? row[1] : typeof row[1] === 'string' && /^-?\d+(\.\d+)?$/.test(row[1]) ? Number(row[1]) : NaN}));
-  if (points.some(point => !Number.isFinite(point.value) || point.value < 0 || !point.label)) return [];
+  if (points.some(point => !Number.isFinite(point.value) || !point.label)) return [];
   return points;
 }
 

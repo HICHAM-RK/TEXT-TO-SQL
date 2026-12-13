@@ -1,25 +1,29 @@
 """Source-bound SQL Studio commands. Only standard sessions can execute."""
 
-import asyncio
 from hashlib import sha256
 from typing import Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from text_to_sql_api.adapters.csv_model_planner import model_schema
+from text_to_sql_api.adapters.http_models import ProviderError
 from text_to_sql_api.adapters.studio_sql import local_edit, manual_artifact, read_statement
+from text_to_sql_api.api.local_ai import require_local_ai
 from text_to_sql_api.api.routes.reviewed_queries import (
     IdempotencyKeyHeader,
     ReviewedQueryResponse,
     _response_from,
 )
 from text_to_sql_api.application.contracts import ModelTask
+from text_to_sql_api.application.csv_questions import ClarifyQuestion
 from text_to_sql_api.application.csv_sources import ActiveCsvSource, CsvSourceService
 from text_to_sql_api.application.errors import (
     ConcurrentSessionUpdateError,
     IdempotencyConflictError,
     IdempotencyInProgressError,
 )
+from text_to_sql_api.application.ports import ModelProvider
 from text_to_sql_api.application.reviewed_queries import ReviewedQueryService, reviewed_artifact
 from text_to_sql_api.config import Settings
 from text_to_sql_api.domain import DomainError, EvidenceBundle, EvidenceKind, EvidenceReference
@@ -100,19 +104,11 @@ async def validate(
     )
 
 
-async def model_suggestion(model: str, command: Assistance, source: ActiveCsvSource) -> Suggestion:
-    from text_to_sql_api.adapters.strands_bedrock import StrandsBedrockModelProvider
-
+async def model_suggestion(
+    provider: ModelProvider, command: Assistance, source: ActiveCsvSource
+) -> Suggestion:
     catalog = source.snapshot.catalog
-    schema = "\n".join(
-        t.name
-        + "("
-        + ", ".join(
-            f.name for f in t.fields if f"{t.name}.{f.name}" not in catalog.sensitive_fields
-        )
-        + ")"
-        for t in catalog.relations
-    )
+    schema = model_schema(source)
     evidence = EvidenceBundle(
         bundle_id="studio",
         workspace_id=command.workspace_id,
@@ -135,9 +131,7 @@ async def model_suggestion(model: str, command: Assistance, source: ActiveCsvSou
         output_contract="Return a read-only DuckDB SELECT or empty SQL. Explain briefly.",
         output_type=Suggestion,
     )
-    response = await asyncio.wait_for(
-        StrandsBedrockModelProvider(model_id=model).complete(task), timeout=30
-    )
+    response = await provider.complete(task)
     return Suggestion.model_validate_json(response.content)
 
 
@@ -146,28 +140,37 @@ async def assist(source_id: str, command: Assistance, request: Request) -> Sugge
     source = active(request, source_id, command)
     catalog = source.snapshot.catalog
     if command.use_model:
-        model = cast(Settings, request.app.state.settings).studio_bedrock_model
+        require_local_ai(request, cast(Settings, request.app.state.settings))
+        model = cast(ModelProvider | None, request.app.state.ai_providers)
         if not model:
-            raise HTTPException(
-                503, "Bedrock is unconfigured. Choose local tools for reviewed examples and edits."
-            )
+            raise HTTPException(503, "Connect an AI provider to start analyzing your data.")
         try:
             suggestion = await model_suggestion(model, command, source)
             if suggestion.sql:
                 read_statement(suggestion.sql)
             return suggestion
+        except (ProviderError, ClarifyQuestion) as error:
+            raise HTTPException(502, str(error)) from None
         except Exception:
             raise HTTPException(
                 502,
                 "The assistant could not provide a read-only suggestion. Retry or use local tools.",
             ) from None
     if command.action == "generate":
-        artifact = reviewed_artifact(command.prompt, source)
+        try:
+            artifact = reviewed_artifact(command.prompt, source)
+        except ClarifyQuestion as error:
+            raise HTTPException(422, str(error)) from None
         if not artifact:
             raise HTTPException(
-                422, "Choose a reviewed question for this schema or enable Bedrock."
+                422, "Choose a reviewed question for this schema or configure an AI provider."
             )
-        return Suggestion(sql=artifact.sql, explanation="Reviewed CSV template")
+        return Suggestion(
+            sql=artifact.sql,
+            explanation="Based on the approved CSV catalog"
+            if artifact.owner_id == "catalog-aggregate"
+            else "Reviewed CSV template",
+        )
     try:
         sql, explanation = local_edit(command.action, command.prompt, command.sql, catalog)
     except ValueError as error:

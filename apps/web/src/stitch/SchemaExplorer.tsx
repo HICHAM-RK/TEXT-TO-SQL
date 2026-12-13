@@ -1,3 +1,4 @@
+import {RelationshipEditor} from './RelationshipEditor';
 import {useEffect, useMemo, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Button} from '@astryxdesign/core/Button';
@@ -16,12 +17,12 @@ import {
   Table2,
   X,
 } from 'lucide-react';
-import {ApiError, readCatalog, type CsvSourceResponse} from '../api';
+import {ApiError, readCatalog, readColumnProfile, type ColumnProfile, type CsvSourceResponse} from '../api';
 import {TablePreview} from './TablePreview';
 import {mono, surface} from './schemaStyles';
 import {SchemaMap, type Relation, type Link} from './SchemaMap';
 
-type Props = {source: CsvSourceResponse | null; onAsk: (name: string) => void};
+type Props = {onReview:(source:CsvSourceResponse)=>void; source: CsvSourceResponse | null; onAsk: (name: string) => void};
 
 function Inspector({
   table,
@@ -37,6 +38,18 @@ function Inspector({
   onAsk: Props['onAsk'];
 }) {
   const [notice, setNotice] = useState('');
+  const file = source.files.find(item => item.relation_name === table.name);
+  const [fieldName, setFieldName] = useState('');
+  const [profile, setProfile] = useState<ColumnProfile | null>(null);
+  const [profileError, setProfileError] = useState(false);
+  useEffect(() => {
+    if (!fieldName || !file) return;
+    const controller = new AbortController();
+    readColumnProfile(source, file.table_id, fieldName, controller.signal)
+      .then(data => {if (!controller.signal.aborted) setProfile(data);})
+      .catch(() => {if (!controller.signal.aborted) setProfileError(true);});
+    return () => controller.abort();
+  }, [source, file, fieldName]);
   const related = links.filter((l) => l.left_relation === table.name || l.right_relation === table.name);
   const copy = (name: string) => (
     <Button
@@ -76,7 +89,7 @@ function Inspector({
           <Text weight="medium" style={{...mono, fontSize: '1rem'}}>
             {table.name}
           </Text>
-          <Text type="supporting">{table.fields.length} columns · CSV</Text>
+          <Text type="supporting">{table.fields.length} columns · CSV{file?.row_count != null && ` · ${file.row_count.toLocaleString()} rows`}</Text>
         </VStack>
         {copy(table.name)}
         <Button
@@ -127,6 +140,19 @@ function Inspector({
         <Text type="supporting">
           Types inferred by DuckDB. Primary keys, foreign keys and cardinality are unknown.
         </Text>
+        {file && <VStack gap={2}>
+          <label htmlFor="profile-field">Column statistics</label>
+          <select id="profile-field" value={fieldName} onChange={event => {
+            setProfile(null); setProfileError(false); setFieldName(event.target.value);
+          }}>
+            <option value="">Choose a column</option>
+            {table.fields.map(field => <option key={field.name}>{field.name}</option>)}
+          </select>
+          {fieldName && <Text role="status" type="supporting">
+            {profile ? `${profile.null_count} null · ${profile.distinct_non_null} distinct non-null · ${profile.rows_examined} rows examined`
+              : profileError ? 'Column counts unavailable.' : 'Computing column counts…'}
+          </Text>}
+        </VStack>}
         <Text type="label">Related tables</Text>
         {!related.length && <Text type="supporting">No approved relationships.</Text>}
         {related.map((l) => {
@@ -138,7 +164,7 @@ function Inspector({
                 <Button label={name} size="sm" variant="secondary" onClick={() => inspect(name)} />
               </HStack>
               <Text type="supporting">
-                Approved inference · {left ? l.left_field : l.right_field} ↔{' '}
+                {l.manual ? "Approved manual mapping" : "Approved inference"} · {left ? l.left_field : l.right_field} ↔{' '}
                 {left ? l.right_field : l.left_field}
               </Text>
             </VStack>
@@ -218,7 +244,7 @@ function TableTree({tables, inspect}: {tables: Relation[]; inspect: (name: strin
   );
 }
 
-export function SchemaExplorer({source, onAsk}: Props) {
+export function SchemaExplorer({source, onAsk, onReview}: Props) {
   const compact = useMediaQuery('(max-width: 1050px)');
   const [catalog, setCatalog] = useState<CsvSourceResponse | null>(null);
   const [failure, setFailure] = useState('');
@@ -326,6 +352,7 @@ export function SchemaExplorer({source, onAsk}: Props) {
           </Text>
         </VStack>
         <HStack gap={2} wrap="wrap" vAlign="center">
+          {active && catalog && <RelationshipEditor source={catalog} onReview={onReview}/>}
           <TextInput
             label="Search tables or columns"
             isLabelHidden
@@ -414,7 +441,7 @@ export function SchemaExplorer({source, onAsk}: Props) {
               }}
             >
               <Inspector
-                key={selected.name}
+                key={JSON.stringify([catalog.source.source_id,catalog.catalog.version,selected.name])}
                 table={selected}
                 source={catalog}
                 links={links}

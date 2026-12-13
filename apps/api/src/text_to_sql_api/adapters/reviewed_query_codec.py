@@ -24,6 +24,7 @@ from text_to_sql_api.domain import (
     ValidationDisposition,
     ValidationReport,
 )
+from text_to_sql_api.domain.saved_insight import InsightChart
 
 
 class _Payload(BaseModel):
@@ -112,6 +113,10 @@ class _SnapshotPayload(_Payload):
     schema_version: int
     source_id: str
     question: str
+    parent_session_id: str | None = None
+    requested_model_assistance: bool = False
+    resolved_question: str | None = None
+    presentation: InsightChart | None = None
     session: _SessionPayload
     evidence: _EvidencePayload | None
     plan: _PlanPayload | None
@@ -127,6 +132,10 @@ def encode_reviewed_query_snapshot(snapshot: ReviewedQuerySnapshot) -> dict[str,
         schema_version=1,
         source_id=snapshot.source_id,
         question=snapshot.question,
+        parent_session_id=snapshot.parent_session_id,
+        requested_model_assistance=snapshot.requested_model_assistance,
+        resolved_question=snapshot.resolved_question,
+        presentation=snapshot.presentation,
         session=_encode_session(snapshot.session),
         evidence=_encode_evidence(snapshot.evidence),
         plan=_encode_plan(snapshot.plan),
@@ -152,6 +161,10 @@ def decode_reviewed_query_snapshot(payload: object) -> ReviewedQuerySnapshot:
         snapshot = ReviewedQuerySnapshot(
             source_id=stored.source_id,
             question=stored.question,
+            parent_session_id=stored.parent_session_id,
+            requested_model_assistance=stored.requested_model_assistance,
+            resolved_question=stored.resolved_question,
+            presentation=stored.presentation,
             session=session,
             evidence=evidence,
             plan=plan,

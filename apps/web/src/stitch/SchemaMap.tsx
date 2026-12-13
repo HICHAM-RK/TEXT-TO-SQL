@@ -228,7 +228,7 @@ export function SchemaMap({
       id: l.proposal_id,
       source: l.left_relation,
       target: l.right_relation,
-      ariaLabel: `Approved inference: ${l.left_relation}.${l.left_field} to ${l.right_relation}.${l.right_field}`,
+      ariaLabel: `${l.manual ? "Approved manual mapping" : "Approved inference"}: ${l.left_relation}.${l.left_field} to ${l.right_relation}.${l.right_field}`,
       style: {
         stroke: active ? stitchTokens.colors['chart-1'] : stitchTokens.colors['border-control'],
         strokeWidth: 1.6,
@@ -290,7 +290,7 @@ export function SchemaMap({
           }}
         >
           <Text type="supporting">
-            {tables.length} {tables.length === 1 ? 'table' : 'tables'} · {links.length} approved inferred{' '}
+            {tables.length} {tables.length === 1 ? 'table' : 'tables'} · {links.length} approved{' '}
             {links.length === 1 ? 'link' : 'links'}
           </Text>
         </HStack>

@@ -36,6 +36,8 @@ test.afterEach(async ({page}) => {
   if ((await deleteSource.isVisible()) && (await deleteSource.isEnabled())) {
     await deleteSource.click();
     await page.getByRole('button', {name: 'Delete CSV source'}).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    if (!page.url().endsWith('#sources')) await page.goto('/#sources');
     await expect(deleteSource).toBeDisabled();
   }
 });
@@ -264,10 +266,16 @@ test('paged results load only the requested bounded page', async ({page}) => {
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await page.getByRole('button', {name: 'Approve and run once'}).click();
 
-  await expect(page.getByText('1–100 of 125')).toBeVisible();
+  await expect(page.getByText('1–20 of 125')).toBeVisible();
   await expect(page.getByRole('row', {name: 'Region-000 1'})).toBeVisible();
   await page.getByRole('button', {name: 'Go to next page'}).click();
-  await expect(page.getByText('101–125 of 125')).toBeVisible();
+  await expect(page.getByText('21–40 of 125')).toBeVisible();
+  for (const range of ['41–60', '61–80', '81–100', '101–120']) {
+    await page.getByRole('button', {name: 'Go to next page'}).click();
+    await expect(page.getByText(`${range} of 125`)).toBeVisible();
+  }
+  await page.getByRole('button', {name: 'Go to next page'}).click();
+  await expect(page.getByText('121–125 of 125')).toBeVisible();
   await expect(page.getByRole('row', {name: 'Region-124 1'})).toBeVisible();
   expect(runtimeErrors).toEqual([]);
 });
@@ -432,7 +440,8 @@ test('landing and onboarding avoid global overflow at required breakpoints', asy
     }
     await page.getByRole('link', {name: 'Get started', exact: true}).click();
     await expect(page).toHaveURL(/#ask$/);
-    await expect(page.getByRole('heading', {name: 'Start with your data'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'What would you like to understand?'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Inspect CSV'})).toBeVisible();
     expect(await globalOverflow(page)).toBeLessThanOrEqual(1);
     await page.screenshot({
       path: testInfo.outputPath(`onboarding-${width}.png`),
@@ -568,6 +577,8 @@ test('schema map shows approved CSV relationships and supports navigation', asyn
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   await button('Inspect customers').click();
   await expect(button('Copy customers')).toBeVisible();
+  await page.getByLabel('Column statistics').selectOption('customer_id');
+  await expect(page.getByText(/0 null · .* distinct non-null · .* rows examined/)).toBeVisible();
   await button('Collapse customers').click();
   await expect(button('Expand customers')).toBeVisible();
   await button('Collapse all').click();

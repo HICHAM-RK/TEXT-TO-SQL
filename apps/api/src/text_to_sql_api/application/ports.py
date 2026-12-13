@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import BinaryIO, Protocol, runtime_checkable
 
 from text_to_sql_api.application.contracts import (
+    ColumnProfile,
     CommandClaim,
     CommandClaimDecision,
     CredentialMaterial,
@@ -22,6 +23,7 @@ from text_to_sql_api.application.contracts import (
     QueryLimits,
     QueryResult,
     QueryResultPage,
+    RelationshipEvidence,
     RetrievalQuery,
     SourceCapabilities,
     StoredCsvFile,
@@ -58,6 +60,18 @@ class DataSource(Protocol):
     async def healthcheck(self) -> HealthStatus: ...
 
     async def close(self) -> None: ...
+
+
+@runtime_checkable
+class ColumnProfiler(Protocol):
+    async def profile_column(self, relation: str, field: str) -> ColumnProfile: ...
+
+
+@runtime_checkable
+class RelationshipProfiler(Protocol):
+    async def compare_columns(
+        self, left: str, left_field: str, right: str, right_field: str
+    ) -> RelationshipEvidence: ...
 
 
 @runtime_checkable

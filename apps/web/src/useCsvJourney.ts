@@ -27,7 +27,7 @@ import type {
 export const WORKSPACE_ID = 'local-workspace';
 export const REVIEWED_QUESTION = 'What is net revenue by region?';
 export const REVIEWED_JOIN_QUESTION = 'What is net revenue by customer segment?';
-export const RESULT_PAGE_SIZE = 100;
+export const RESULT_PAGE_SIZE = 20;
 
 export type JourneyPhase =
   | 'idle'
@@ -60,7 +60,7 @@ export function useCsvJourney() {
   const commandKeys = useRef(new Map<string, string>());
 
   const upload = async (files: File[]) => {
-    if (!files.length) return;
+    if (!files.length) return false;
     setError(null);
     setPhase('uploading');
     let staged: CsvSourceResponse | null = null;
@@ -78,12 +78,13 @@ export function useCsvJourney() {
       if(staged){setSource(staged);clearAnalysis();}
       fail(new Error(`${files[index].name}: ${messageFrom(cause)}. ${index} of ${files.length} files staged for review.`));
     }
+    return staged != null;
   };
 
   const activateCatalog = async (approvedRelationshipIds: string[] = []) => {
     if (source == null) {
       fail(new Error('Upload a CSV before approving its catalog.'));
-      return;
+      return false;
     }
     setError(null);
     setPhase('activating');
@@ -96,12 +97,14 @@ export function useCsvJourney() {
       setSource(activeSource);
       clearAnalysis();
       setPhase('ready');
+      return true;
     } catch (cause) {
       fail(cause);
+      return false;
     }
   };
 
-  const askQuestion = async (question: string) => {
+  const askQuestion = async (question: string, useModel = false) => {
     if (source?.source.status !== 'active') {
       fail(new Error('Approve the current catalog before asking a question.'));
       return;
@@ -117,14 +120,17 @@ export function useCsvJourney() {
     setProgressEvents([]);
     setPhase('submitting');
     try {
+      const parent = query?.session.state === "succeeded" && /^(?:(?:now |instead |what about |group (?:it |that )?)?by )/i.test(normalizedQuestion) ? query.session.session_id : undefined;
       const nextQuery = await startReviewedQuery(
         WORKSPACE_ID,
         source.source.source_id,
         normalizedQuestion,
         keyFor(
           commandKeys.current,
-          `start:${source.source.source_id}:${source.catalog.version}:${normalizedQuestion}`,
+          `start:${source.source.source_id}:${source.catalog.version}:${useModel}:${parent ?? ""}:${normalizedQuestion}`,
         ),
+        parent,
+        useModel,
       );
       setQuery(nextQuery);
       await refreshProgress(nextQuery.session.session_id);

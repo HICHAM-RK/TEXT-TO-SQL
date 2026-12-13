@@ -1,3 +1,4 @@
+import {RelationshipEditor} from './RelationshipEditor';
 import {TableManagement} from './TableManagement';
 import {useEffect,useState, type ComponentProps} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
@@ -52,13 +53,15 @@ function PostgresConfiguration() {
   </VStack>;
 }
 
-export function DataSources({onDelete, onSelect, busy, ...journey}: ComponentProps<typeof SourceOnboarding> & {
+export function DataSources({onDelete, onSelect, busy, ...journey}: Omit<ComponentProps<typeof SourceOnboarding>, 'onActivate'> & {
   onSelect:(collection:CsvSourceResponse|null)=>void; onDelete: () => void; busy: boolean;
+  onActivate: (ids: string[]) => Promise<boolean>;
 }) {
   const [dialog, setDialog] = useState<string | null>(null);
   const narrow = useMediaQuery('(max-width: 767px)');
   const tablet = useMediaQuery('(max-width: 1199px)');
   const source = journey.source;
+  const showStagedReview = source != null && source.source.status !== 'active' && !dialog;
   const [collections,setCollections]=useState<CsvSourceResponse[]>([]);
   const [listError,setListError]=useState(false);
   const [reload,retry]=useState(0);
@@ -78,7 +81,7 @@ export function DataSources({onDelete, onSelect, busy, ...journey}: ComponentPro
       <VStack gap={1}><Heading level={1} style={{fontFamily: 'var(--font-family-heading)',fontSize, ...metrics}}>Data sources</Heading><StitchText>Connect and manage the data behind your insights.</StitchText></VStack>
       <Button label="Add source" variant="primary" icon={<Icon icon={Plus} size="sm" />} isDisabled={!!source || busy} onClick={() => setDialog('CSV')} style={{borderRadius: 'var(--radius-full)', height: 'var(--stitch-space-40)'}} />
     </HStack>
-    {journey.error && !dialog && <Banner status="error" title="Source request failed" description={journey.error} />}
+    {journey.error && !dialog && !showStagedReview && <Banner status="error" title="Source request failed" description={journey.error} />}
     <VStack gap={4}>
       <HStack hAlign="between"><Heading level={2} style={sectionTitle}>Current connection</Heading><Text type="supporting">{source ? 1 : 0} configured</Text></HStack>
       {listError && <HStack role="alert" wrap="wrap" gap={2}><Text>Could not load CSV collections.</Text><Button label="Retry collections" onClick={()=>retry(n=>n+1)} /></HStack>}
@@ -93,6 +96,10 @@ export function DataSources({onDelete, onSelect, busy, ...journey}: ComponentPro
         <HStack gap={2} wrap="wrap">{source?.source.status === 'active' && <Button label="Explore schema" href="#schema" />}{source && <Button label={source.source.status === 'active' ? 'Inspect catalog' : 'Review catalog'} variant="secondary" onClick={() => setDialog('CSV')} />}<Button label="Delete source" variant="ghost" isDisabled={!source || busy} onClick={onDelete} /></HStack>
       </HStack></StitchSurface>
     </VStack>
+    {showStagedReview && <SourceOnboarding embedded {...journey} onActivate={async ids => {
+      if (await journey.onActivate(ids)) window.location.hash = 'ask';
+    }} />}
+    {source && <RelationshipEditor source={source} onReview={next=>{onSelect(next);setDialog("CSV")}}/>}
     {source && <TableManagement key={source.catalog.version} source={source} onChange={next=>{onSelect(next);setDialog("CSV")}} />}
     <VStack gap={4}><HStack hAlign="between" gap={2} wrap="wrap"><Heading level={2} style={sectionTitle}>Connect a new source</Heading><Text type="supporting">CSV uploads available</Text></HStack>
       <Grid columns={narrow ? 1 : tablet ? 2 : 3} gap={4}>{providers.map(([name, icon, tone, description]) =>

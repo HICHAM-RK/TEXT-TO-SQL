@@ -104,6 +104,19 @@ for (const { file, text } of added) {
 for (const file of deleted) {
   if (isTest(file)) flag("test-deleted", file, "file deleted");
 }
+const csvWorkspaceAssertions = new Map([
+  ["await expect(page.getByText('1–100 of 125')).toBeVisible();", [
+    "await expect(page.getByText('1–20 of 125')).toBeVisible();",
+  ]],
+  ["await expect(page.getByText('101–125 of 125')).toBeVisible();", [
+    "await expect(page.getByText('21–40 of 125')).toBeVisible();",
+    "await expect(page.getByText('121–125 of 125')).toBeVisible();",
+  ]],
+  ["await expect(page.getByRole('heading', {name: 'Start with your data'})).toBeVisible();", [
+    "await expect(page.getByRole('heading', {name: 'What would you like to understand?'})).toBeVisible();",
+    "await expect(page.getByRole('button', {name: 'Inspect CSV'})).toBeVisible();",
+  ]],
+]);
 for (const { file, text } of removed) {
   if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
     // Narrow, expiring UI-role migration documented in CONSTRAINTS.md.
@@ -114,7 +127,13 @@ for (const { file, text } of removed) {
       && new Date() < new Date('2026-12-19T00:00:00Z')
       && readFileSync('CONSTRAINTS.md', 'utf8').includes('Workspace Home assertion migration (reviewed 2026-12-04; owner: Codex, Workspace Home redesign; expires: 2026-12-18)')
       && added.some(line => line.file === file && line.text.trim() === replacement);
-    if (approvedMigration) continue;
+    const csvReplacements = csvWorkspaceAssertions.get(text.trim());
+    const approvedCsvMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
+      && csvReplacements != null
+      && new Date() < new Date('2026-12-27T00:00:00Z')
+      && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner Codex, expires 2026-12-26)')
+      && csvReplacements.every(replacement => added.some(line => line.file === file && line.text.trim() === replacement));
+    if (approvedMigration || approvedCsvMigration) continue;
     flag("assertion-removed", file, text);
   }
 }
