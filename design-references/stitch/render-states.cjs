@@ -1,8 +1,9 @@
 const {mkdirSync} = require('node:fs');
+const path = require('node:path');
 const {chromium} = require('playwright');
 
 const base = 'http://127.0.0.1:8765/screens';
-const root = '[local-project-path]';
+const root = path.join(__dirname, 'screens');
 
 async function open(page, slug) {
   await page.goto(`${base}/${slug}/source.html`, {waitUntil: 'networkidle'});
