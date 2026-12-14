@@ -1,10 +1,12 @@
+![Text-to-SQL demo showing a six-month revenue question, SQL approval, monthly revenue chart, seven-table schema and the same query in SQL Studio](docs/media/text-to-sql.gif)
+
 # Text-to-SQL Agent AI
 
 Ask questions about your CSV files in plain English, review the SQL, and run it locally. For example, if one file lists the quantity sold and another lists product prices, you can ask which products generated the most revenue without merging the spreadsheets by hand.
 
 **Current support is CSV only.** Analyze a single file or join multiple related CSVs in one collection. Direct connections to PostgreSQL and other databases are coming soon.
 
-![Text-to-SQL demo showing a six-month revenue question, SQL approval, monthly revenue chart, seven-table schema and the same query in SQL Studio](docs/media/text-to-sql.gif)
+
 
 [View the chart as a still image](docs/media/text-to-sql.png) · The walkthrough uses sample data. “Sales database” is an illustrative collection name.
 
