@@ -60,12 +60,7 @@ export function LandingPage() {
             <HStack gap={2}>
               <TopNavItem label="Product" href="#product" />
               <TopNavItem label="How it works" href="#how-it-works" />
-              <TopNavItem
-                label="GitHub"
-                href="https://github.com/HICHAM-RK/TEXT-TO-SQL"
-                target="_blank"
-                rel="noreferrer"
-              />
+              <TopNavItem label="Resources" href="#trust" />
             </HStack>
           )}
           endContent={

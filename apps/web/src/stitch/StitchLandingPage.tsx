@@ -33,7 +33,7 @@ export function StitchLandingPage() {
         <StitchRegion>
           <HStack hAlign="between" vAlign="center" height="var(--stitch-nav-height)">
             <StitchBrand />
-            {!mobile && <HStack gap={8}><StitchAction label="Product" target="product" secondary /><StitchAction label="How it works" target="how-it-works" secondary /><StitchAction label="Resources" target="trust" secondary /></HStack>}
+            {!mobile && <HStack gap={8}><StitchAction label="Product" target="product" secondary /><StitchAction label="How it works" target="how-it-works" secondary /><StitchAction label="GitHub" href="https://github.com/HICHAM-RK/TEXT-TO-SQL" external secondary /></HStack>}
             <StitchAction label="Get started" />
           </HStack>
           <VStack gap={6} hAlign="center" style={{paddingTop: 'var(--stitch-space-64)'}}>

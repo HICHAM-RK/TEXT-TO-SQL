@@ -61,12 +61,14 @@ export function StitchText({children, token = 'body-md', centered = false}: {
 }
 
 /** Local section navigation must not mutate App's hash route state. */
-export function StitchAction({label, secondary = false, target = secondary ? 'demo' : 'ask', compact = false}: {
-  label: string; target?: string; secondary?: boolean; compact?: boolean;
+export function StitchAction({label, secondary = false, target = secondary ? 'demo' : 'ask', compact = false, href, external = false}: {
+  label: string; target?: string; secondary?: boolean; compact?: boolean; href?: string; external?: boolean;
 }) {
-  return <Button label={label} href={`#${target}`} variant={secondary ? 'ghost' : 'primary'}
+  const destination = href ?? `#${target}`;
+  return <Button label={label} href={destination} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} variant={secondary ? 'ghost' : 'primary'}
     endContent={secondary ? undefined : <Icon icon={ArrowUpRight} size="sm" />}
     onClick={event => {
+      if (href) return;
       const section = document.getElementById(target);
       if (!section) return;
       event.preventDefault();
