@@ -31,8 +31,6 @@ Strands orchestrates allowed transitions and tool calls. It does not replace the
 ## Target monorepo
 
 ```text
-AGENTS.md
-GLOSSARY.md
 apps/
 ├── api/
 │   ├── src/

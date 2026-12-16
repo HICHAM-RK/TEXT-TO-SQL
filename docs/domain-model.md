@@ -1,6 +1,6 @@
 # Domain Model
 
-Use [the glossary](../GLOSSARY.md) for canonical definitions. This document records ownership, state, relationships, and invariants.
+This document records ownership, state, relationships, and invariants.
 
 ## Context boundary
 

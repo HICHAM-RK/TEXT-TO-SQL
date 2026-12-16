@@ -77,7 +77,7 @@ semantic/       Version-controlled semantic definitions
 ## Project documents
 
 - [Product specification](docs/product-spec.md)
-- [Domain model](docs/domain-model.md) and [glossary](GLOSSARY.md)
+- [Domain model](docs/domain-model.md)
 - [Architecture](docs/architecture.md)
 - [Security model](docs/security-model.md)
 - [Evaluation plan](docs/evaluation-plan.md)

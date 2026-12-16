@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Diff-scoped enforcement of the repository floor in CONSTRAINTS.md.
+// Diff-scoped enforcement of the repository floor in docs/quality-policy.md.
 
 import { execFileSync } from "node:child_process";
 import {readFileSync} from "node:fs";
@@ -79,10 +79,10 @@ const flag = (rule, file, text) => {
   findings.push({ rule, file, text: text.trim().slice(0, 120) });
 };
 const isTest = (file) => /\.(test|spec)\.|_test\.|test_/.test(file);
-const isConstraints = (file) => /CONSTRAINTS\.md$/.test(file);
+const isConstraints = (file) => /CONSTRAINTS\.md$/.test(file) || file === "docs/quality-policy.md";
 const isGuardMetadata = (file) =>
   file === "scripts/floor-guard.mjs" ||
-  file === "CONSTRAINTS.md" ||
+  isConstraints(file) ||
   file.endsWith("package-lock.json") ||
   file.endsWith("uv.lock");
 
@@ -141,22 +141,22 @@ const csvFilenameAssertions = new Map([
   ]],
 ]);
 const allowCsvFilenameMigration = new Date() < new Date('2027-01-04T00:00:00Z')
-  && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV filename assertion migration (reviewed 2026-12-13, owner repository maintainer, expires 2027-01-03)');
+  && readFileSync('docs/quality-policy.md', 'utf8').includes('CSV filename assertion migration (reviewed 2026-12-13, owner repository maintainer, expires 2027-01-03)');
 for (const { file, text } of removed) {
   if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
-    // Narrow, expiring UI-role migration documented in CONSTRAINTS.md.
+    // Narrow, expiring UI-role migration documented in docs/quality-policy.md.
     const previous = "await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();";
     const replacement = "await expect(page.getByRole('textbox', {name: 'Ask a question about your data'})).toBeVisible();";
     const approvedMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
       && text.trim() === previous
       && new Date() < new Date('2026-12-19T00:00:00Z')
-      && readFileSync('CONSTRAINTS.md', 'utf8').includes('Workspace Home assertion migration (reviewed 2026-12-04; owner: repository maintainer, Workspace Home redesign; expires: 2026-12-18)')
+      && readFileSync('docs/quality-policy.md', 'utf8').includes('Workspace Home assertion migration (reviewed 2026-12-04; owner: repository maintainer, Workspace Home redesign; expires: 2026-12-18)')
       && added.some(line => line.file === file && line.text.trim() === replacement);
     const csvReplacements = csvWorkspaceAssertions.get(text.trim());
     const approvedCsvMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
       && csvReplacements != null
       && new Date() < new Date('2026-12-27T00:00:00Z')
-      && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner repository maintainer, expires 2026-12-26)')
+      && readFileSync('docs/quality-policy.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner repository maintainer, expires 2026-12-26)')
       && csvReplacements.every(replacement => added.some(line => line.file === file && line.text.trim() === replacement));
     const approvedCsvFilenameMigration = allowCsvFilenameMigration
       && csvFilenameAssertions.get(file)?.some(([before, after]) =>

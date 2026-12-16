@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 import {execFileSync, spawnSync} from 'node:child_process';
 
 const guard = readFileSync(new URL('./floor-guard.mjs', import.meta.url), 'utf8');
-const constraints = readFileSync(new URL('../CONSTRAINTS.md', import.meta.url), 'utf8');
+const constraints = readFileSync(new URL('../docs/quality-policy.md', import.meta.url), 'utf8');
 const oldAssertion = "await expect(page.getByRole('heading', {name: 'Ask a question about your data'})).toBeVisible();";
 const newAssertion = oldAssertion.replace("'heading'", "'textbox'");
 const oldEntryHeading = "await expect(page.getByRole('heading', {name: 'Start with your data'})).toBeVisible();";
@@ -28,9 +28,10 @@ for (const [name, before, after, succeeds] of [
       git('config', 'user.email', 'test@example.invalid');
       git('config', 'user.name', 'Floor guard test');
       mkdirSync(join(cwd, 'scripts'));
+      mkdirSync(join(cwd, 'docs'));
       mkdirSync(join(cwd, 'apps/web/e2e'), {recursive: true});
       writeFileSync(join(cwd, 'scripts/floor-guard.mjs'), guard);
-      writeFileSync(join(cwd, 'CONSTRAINTS.md'), constraints);
+      writeFileSync(join(cwd, 'docs/quality-policy.md'), constraints);
       const fixture = join(cwd, 'apps/web/e2e/query-workflow.spec.ts');
       writeFileSync(fixture, before + '\n');
       git('add', '.');
