@@ -81,5 +81,4 @@ semantic/       Version-controlled semantic definitions
 - [Architecture](docs/architecture.md)
 - [Security model](docs/security-model.md)
 - [Evaluation plan](docs/evaluation-plan.md)
-- [Implementation plan](docs/implementation-plan.md)
 - [Landscape research](research/landscape-agent.md)

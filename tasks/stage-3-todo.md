@@ -40,6 +40,6 @@
 
 ## Stage checkpoint
 
-- [x] All Stage 3 “Done when” criteria in `docs/implementation-plan.md` are proven.
+- [x] All Stage 3 acceptance criteria are verified.
 - [x] Five-axis review has no unresolved required findings.
 - [x] `make check` and CI pass.

@@ -52,8 +52,7 @@ docs/
 ├── domain-model.md
 ├── architecture.md
 ├── evaluation-plan.md
-├── security-model.md
-└── implementation-plan.md
+└── security-model.md
 ```
 
 `apps/web` contains the accepted UI starting point. Evolve it in place; do not rebuild the interaction from scratch.
