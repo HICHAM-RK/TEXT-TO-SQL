@@ -1,6 +1,6 @@
 # Schema Explorer · 6 December 2026
 
-The implementation is local on `codex/google-stitch-redesign`. The [Data Sources review](../data-sources-implementation/VERIFICATION.md) precedes checkpoint `c6b0ec2`. That phase established one active CSV collection, file review, relationship approval and deletion. Reloading the browser still clears the selected collection.
+The implementation is local on `archive/google-stitch-redesign`. The [Data Sources review](../data-sources-implementation/VERIFICATION.md) precedes checkpoint `c6b0ec2`. That phase established one active CSV collection, file review, relationship approval and deletion. Reloading the browser still clears the selected collection.
 
 ## Try the flow
 

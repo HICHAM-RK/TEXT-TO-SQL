@@ -4,7 +4,7 @@ Open [Saved Insights](http://localhost:5173/#insights) locally. Start with a com
 
 ## Reference and scope
 
-The dedicated branch is `codex/google-stitch-redesign`. Local commit `4e8736b` checkpoints the verified Query History phase. The [Query History report](../history-implementation/VERIFICATION.md) records its tests and limitations.
+The dedicated branch is `archive/google-stitch-redesign`. Local commit `4e8736b` checkpoints the verified Query History phase. The [Query History report](../history-implementation/VERIFICATION.md) records its tests and limitations.
 
 Google Stitch project `9538267694280435357`, screen `node_10954599661753751864`, supplied the [desktop HTML](../screens/saved-insights/source.html) at 1440 × 1024. The screenshot field was empty. The reference captures here render that HTML at its native size. The reference's screen-state controls are design review aids. In the application, the contents of the library, navigation and actions determine which screen appears.
 
@@ -53,4 +53,4 @@ The end-to-end fixture uploads the repository's sales CSV. It monitors execution
 
 The API and PostgreSQL contract suite passed 227 tests with 91.49% coverage, including architecture boundaries. Evaluation smoke passed. The PostgreSQL restart case reopens a saved artifact with its retained chart and unavailable full rows. Separate assertions check stale artifact versions, SQL revision changes, workspace isolation and chart sorting and offsets. The floor guard, Ruff, mypy, frontend lint, production build and Astryx doctor passed. Existing project lint, bundle-size and Astryx warnings remain. A standalone browser opened the local library against the development API.
 
-The full `make check` run passed all 23 browser tests, Markdown links and dependency audits. npm reported zero vulnerabilities. pip-audit found no known vulnerabilities in audited dependencies and skipped the local application package, which is not distributed on PyPI. The deployment remains local on `codex/google-stitch-redesign`.
+The full `make check` run passed all 23 browser tests, Markdown links and dependency audits. npm reported zero vulnerabilities. pip-audit found no known vulnerabilities in audited dependencies and skipped the local application package, which is not distributed on PyPI. The deployment remains local on `archive/google-stitch-redesign`.

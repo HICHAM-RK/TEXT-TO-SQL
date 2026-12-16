@@ -1,6 +1,6 @@
 # AI Analysis review
 
-Local branch `codex/google-stitch-redesign`. Workspace Home and shell checkpoint `a2f934a`. Open the [workspace](http://127.0.0.1:5173/#ask), upload the demo sales CSV, approve its catalog, select the reviewed question, and approve the validated SQL to see the result.
+Local branch `archive/google-stitch-redesign`. Workspace Home and shell checkpoint `a2f934a`. Open the [workspace](http://127.0.0.1:5173/#ask), upload the demo sales CSV, approve its catalog, select the reviewed question, and approve the validated SQL to see the result.
 
 ## Design comparison
 

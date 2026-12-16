@@ -141,7 +141,7 @@ const csvFilenameAssertions = new Map([
   ]],
 ]);
 const allowCsvFilenameMigration = new Date() < new Date('2027-01-04T00:00:00Z')
-  && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV filename assertion migration (reviewed 2026-12-13, owner Codex, expires 2027-01-03)');
+  && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV filename assertion migration (reviewed 2026-12-13, owner repository maintainer, expires 2027-01-03)');
 for (const { file, text } of removed) {
   if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
     // Narrow, expiring UI-role migration documented in CONSTRAINTS.md.
@@ -150,13 +150,13 @@ for (const { file, text } of removed) {
     const approvedMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
       && text.trim() === previous
       && new Date() < new Date('2026-12-19T00:00:00Z')
-      && readFileSync('CONSTRAINTS.md', 'utf8').includes('Workspace Home assertion migration (reviewed 2026-12-04; owner: Codex, Workspace Home redesign; expires: 2026-12-18)')
+      && readFileSync('CONSTRAINTS.md', 'utf8').includes('Workspace Home assertion migration (reviewed 2026-12-04; owner: repository maintainer, Workspace Home redesign; expires: 2026-12-18)')
       && added.some(line => line.file === file && line.text.trim() === replacement);
     const csvReplacements = csvWorkspaceAssertions.get(text.trim());
     const approvedCsvMigration = file === 'apps/web/e2e/query-workflow.spec.ts'
       && csvReplacements != null
       && new Date() < new Date('2026-12-27T00:00:00Z')
-      && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner Codex, expires 2026-12-26)')
+      && readFileSync('CONSTRAINTS.md', 'utf8').includes('CSV workspace assertion migration (reviewed 2026-12-12, owner repository maintainer, expires 2026-12-26)')
       && csvReplacements.every(replacement => added.some(line => line.file === file && line.text.trim() === replacement));
     const approvedCsvFilenameMigration = allowCsvFilenameMigration
       && csvFilenameAssertions.get(file)?.some(([before, after]) =>

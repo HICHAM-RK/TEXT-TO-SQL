@@ -1,6 +1,6 @@
 # Settings and workspace states
 
-[Open Settings locally](http://localhost:5173/#settings). The branch is `codex/google-stitch-redesign`.
+[Open Settings locally](http://localhost:5173/#settings). The branch is `archive/google-stitch-redesign`.
 
 ## Design and scope
 

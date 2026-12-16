@@ -1,7 +1,7 @@
 # Query History
 
 Open [Query History locally](http://localhost:5173/#history). The previous phase is the
-SQL Studio checkpoint `8d34d1b` on `codex/google-stitch-redesign`.
+SQL Studio checkpoint `8d34d1b` on `archive/google-stitch-redesign`.
 
 ## Design verification
 

@@ -1,6 +1,6 @@
 # Workspace Home and shared shell review
 
-Date: 2026-12-04. Branch: `codex/google-stitch-redesign`. Landing checkpoint: `718882f`. No push or merge.
+Date: 2026-12-04. Branch: `archive/google-stitch-redesign`. Landing checkpoint: `718882f`. No push or merge.
 
 ## Reference
 
